@@ -11,3 +11,5 @@
 
 /* Native password masking needs system glyphs, not the decorative Korean webfont. */
 #password{font-family:Arial,"Segoe UI",system-ui,sans-serif;font-weight:400;font-synthesis:none;letter-spacing:.08em;color:#29313d;-webkit-text-fill-color:#29313d;caret-color:#29313d}
+
+.header-account{display:flex;align-items:center;gap:12px}.header-account button{font-size:13px;white-space:nowrap}.profile-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:16px;margin-top:24px}.profile-details{display:grid;grid-template-columns:auto 1fr;gap:14px;margin:24px 0}.profile-details dt{color:var(--muted)}.profile-details dd{margin:0;overflow-wrap:anywhere}#profile form{margin-top:20px}#profile input[type=password]{font-family:Arial,"Segoe UI",system-ui,sans-serif;font-weight:400;font-synthesis:none;letter-spacing:.08em;color:#29313d;-webkit-text-fill-color:#29313d;caret-color:#29313d}@media(max-width:760px){.profile-grid{grid-template-columns:1fr}.header-account{gap:6px}.header-account button{padding:9px 12px}}
