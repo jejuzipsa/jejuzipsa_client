@@ -1,13 +1,11 @@
 'use strict';
 const $=s=>document.querySelector(s), won=n=>Number(n).toLocaleString('ko-KR')+'원';
-const monthly=[530,580,550,620,570,640,590,610,630,590,620,250];
-const sample={building_name:'예시 건물 1',updated_at:'2026-12-04T20:00:00+09:00',units:[503,502,501,303,302,301,203,202,201,103,102,101].map((number,i)=>({number:String(number),status:i===2?'미납':i===5||i===11?'공실':'완납',rent_unpaid:i===2?600000:0,fee_unpaid:i===2?40000:0})),rent_received:monthly.reduce((a,b)=>a+b,0)*10000,fee_received:4800000,rent_unpaid:600000,fee_unpaid:40000,monthly};
 let current=null,account=null,epoch=0;
 function make(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
 function tab(name){for(const el of document.querySelectorAll('[data-tab]'))el.setAttribute('aria-pressed',String(el.dataset.tab===name));for(const id of ['overview','units','reports'])$('#'+id).hidden=id!==name;}
 function drawUnits(){const grid=$('#unit-grid');grid.replaceChildren();if(!current)return;const filter=$('#unit-filter').value;for(const u of current.units){if(filter!=='all'&&u.status!==filter)continue;const el=make('div','unit '+(u.status==='미납'?'bad':u.status==='공실'?'empty':''));el.append(make('strong','',u.number+'호'),make('p','',u.status));if(u.status==='미납')el.append(make('p','','차임 '+won(u.rent_unpaid)),make('p','','관리비 '+won(u.fee_unpaid)));grid.append(el);}}
 function renderBuilding(data){current=data;$('#building-list').hidden=true;$('#login').hidden=true;$('#dashboard').hidden=false;$('#building-title').textContent=data.building_name;$('#stamp').textContent='예시 기준일 '+new Date(data.updated_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});const grid=$('#metrics');grid.replaceChildren();for(const [label,v,cls] of [['전체 호실',data.units.length+'호실'],['공실',data.units.filter(u=>u.status==='공실').length+'호실'],['차임 수납',won(data.rent_received)],['관리비 수납',won(data.fee_received)],['차임 미납',won(data.rent_unpaid),'alert'],['관리비 미납',won(data.fee_unpaid),'alert']]){const x=make('div','metric '+(cls||''));x.append(make('span','',label),make('strong','',v));grid.append(x);}const chart=$('#chart');chart.replaceChildren();const max=Math.max(1,...data.monthly);data.monthly.forEach((n,i)=>{const g=make('div','bar-group'),b=make('i');b.style.height=(n/max*130)+'px';b.title=(i+1)+'월 '+n+'만원';g.append(b,make('span','',i+1+'월'));chart.append(g);});$('#unit-filter').value='all';drawUnits();tab('overview');}
-$('#demo').addEventListener('click',()=>{epoch++;account=null;$('#mode').textContent='체험 화면 / 가상 데이터';$('#back-buildings').hidden=true;$('#logout').textContent='로그인 화면';renderBuilding(sample);});$('#unit-filter').addEventListener('change',drawUnits);document.querySelectorAll('[data-tab]').forEach(el=>el.addEventListener('click',()=>tab(el.dataset.tab)));
+$('#unit-filter').addEventListener('change',drawUnits);document.querySelectorAll('[data-tab]').forEach(el=>el.addEventListener('click',()=>tab(el.dataset.tab)));
 
 const messages={AUTH_STORAGE_NOT_CONFIGURED:'관리자 인증 설정이 아직 완료되지 않았습니다.',AUTH_STORAGE_UNAVAILABLE:'인증 서버에 연결할 수 없습니다.',INVALID_CREDENTIALS:'아이디 또는 비밀번호를 확인해 주세요.',TOO_MANY_ATTEMPTS:'로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.',LOGIN_REQUIRED:'로그인 시간이 만료되었습니다. 다시 로그인해 주세요.',ORIGIN_DENIED:'정식 접속 주소에서 로그인해 주세요.'};
 async function request(path,body){
@@ -17,13 +15,13 @@ async function request(path,body){
 }
 function resetLogin(message=''){
  epoch++;account=null;current=null;$('#building-grid').replaceChildren();$('#metrics').replaceChildren();$('#unit-grid').replaceChildren();$('#chart').replaceChildren();
- $('#building-list').hidden=true;$('#dashboard').hidden=true;$('#login').hidden=false;$('#header-role').textContent='건물주 전용 서비스';$('#login-form').reset();$('#error').textContent=message;
+ $('#building-list').hidden=true;$('#dashboard').hidden=true;$('#login').hidden=false;$('#header-role').textContent='';$('#header-role').hidden=true;$('#login-form').reset();$('#error').textContent=message;
 }
 async function showBuildings(){
  const ticket=++epoch;$('#list-error').textContent='';
  try{
   const data=await request('/api/buildings');if(ticket!==epoch)return;
-  account=data.account;current=null;$('#header-role').textContent=account.roleLabel;$('#list-role').textContent=account.roleLabel;
+  account=data.account;current=null;$('#header-role').textContent=account.roleLabel;$('#header-role').hidden=false;$('#list-role').textContent=account.roleLabel;
   $('#login').hidden=true;$('#dashboard').hidden=true;$('#building-list').hidden=false;
   const grid=$('#building-grid');grid.replaceChildren();
   for(const b of data.buildings){
