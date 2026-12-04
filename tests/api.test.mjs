@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import login from '../api/login.js';import building from '../api/building.js';import logout from '../api/logout.js';import snapshots from '../api/v1/snapshots.js';
+test('all private endpoints fail closed',()=>{for(const fn of [login,building,logout,snapshots]){let status,body;const headers={};const res={setHeader(k,v){headers[k]=v},status(n){status=n;return this},json(v){body=v}};fn({},res);assert.equal(status,503);assert.equal(body.error,'AUTH_STORAGE_NOT_CONFIGURED');assert.equal(headers['Cache-Control'],'no-store');}});
