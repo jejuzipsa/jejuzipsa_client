@@ -8,3 +8,6 @@
 
 ## 개발용 Redis 공유 결정 (C0007 후속)
 2026-12-04 22:24:58 KST | 사용자 결정: 개발 단계에는 기존 gichul-law-api Upstash Redis를 임시 공유, 실제 고객 정보 연동 전 독립 저장소로 분리. 이전 별도 저장소 강제 방침의 개발 전용 예외이며 키 접두사 jejuzipsa-client:v1: 유지, 기출문제 키 변경/삭제 금지. 공유 Redis 자격 증명 및 사용량은 분리되지 않음. 기존 프로젝트 KV_REST_API_URL/TOKEN Sensitive 등록 확인, 값 재조회 불가로 복사 미실행. Vercel Storage에서 기존 데이터베이스를 새 프로젝트 Production에 추가 연결할 필요. 연결 후 재배포 및 관리자 로그인 검증. 고객 자료 전송 API 503 유지.
+
+## Redis 연결 및 재배포 확인
+2026-12-04 22:36:42 KST | C0007 후속: 사용자 기존 Redis Production 연결 완료. KV_REST_API_URL/TOKEN 포함 KV 5종 및 JZ 3종 키/타입/환경 확인(비밀값 미조회/미기록). 기존 생성 scrypt 검증값과 지정 임시 비밀번호 일치 로컬 검증. 공유 Redis CI 47343582849 success. 운영 재배포 dpl_769g1yT5T1DFm6adeZzSNpYorS6A READY, 대상 커밋 722b3b6ba9cf4471b8ef6605245991975d8831c7, 정식 도메인 alias 성공. 실행 환경 DNS 제한으로 실제 HTTPS 로그인/Redis 통신 검증 전. 사용자 브라우저에서 로그인 테스트 필요. 실고객 데이터 및 MFA 미연동, 독립 Redis 전환 예정.
