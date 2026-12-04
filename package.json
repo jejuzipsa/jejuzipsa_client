@@ -1,11 +1,12 @@
 {
   "name": "jejuzipsa_client",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "setup:admin": "node scripts/setup-admin.mjs"
   },
   "engines": {
     "node": "22.x"
