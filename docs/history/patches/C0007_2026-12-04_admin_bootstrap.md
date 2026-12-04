@@ -5,3 +5,6 @@
 
 ## C0007 후속 설정 (2026-12-04 22:18 KST)
 2026-12-04 22:18 KST | C0007 후속 설정: 사용자 Vercel 팀 접근 승인 후 jejuzipsa_client 프로젝트 확인. Production에 관리자 아이디, scrypt 해시(Sensitive), 정식 접속 origin(Encrypted) 환경변수 3종 등록 및 키/타입/환경만 재확인. 값 및 비밀번호는 Git 기록 제외. C0007 CI 47341953023 completed/success. Upstash 통합 설치 확인, 새 Redis 인스턴스 생성/프로젝트 연결은 현재 도구에서 지원되지 않아 사용자 대시보드 작업 필요. 기존 기출문제 Redis/자격 증명 재사용 금지, 무료 플랜 가능 여부 확인 후 생성(유료 변경은 사용자 승인 필요). Redis 연결 후 Production 재배포 및 실제 로그인/세션 검증 진행. 실고객 데이터 미연동.
+
+## 개발용 Redis 공유 결정 (C0007 후속)
+2026-12-04 22:24:58 KST | 사용자 결정: 개발 단계에는 기존 gichul-law-api Upstash Redis를 임시 공유, 실제 고객 정보 연동 전 독립 저장소로 분리. 이전 별도 저장소 강제 방침의 개발 전용 예외이며 키 접두사 jejuzipsa-client:v1: 유지, 기출문제 키 변경/삭제 금지. 공유 Redis 자격 증명 및 사용량은 분리되지 않음. 기존 프로젝트 KV_REST_API_URL/TOKEN Sensitive 등록 확인, 값 재조회 불가로 복사 미실행. Vercel Storage에서 기존 데이터베이스를 새 프로젝트 Production에 추가 연결할 필요. 연결 후 재배포 및 관리자 로그인 검증. 고객 자료 전송 API 503 유지.
