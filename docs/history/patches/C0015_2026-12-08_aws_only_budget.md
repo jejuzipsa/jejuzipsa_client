@@ -1,0 +1,5 @@
+# C0015 — AWS 단일 운영 검토
+
+
+## C0015 — AWS 단일 운영 기반 및 월 $10 목표 검토
+2026-12-08 21:25 KST | 기준 02b96a3ccc6e7e21f81e32aee7a64dd00fdd137a. 사용자 방향: AWS 사용 시 Vercel 별도 유지 불필요, 이미지 업로드 제외 시 월 $10 이내 운영 가능성 확인. AWS 단일 운영 후보(서울 리전 API Gateway HTTP/Lambda/DynamoDB/Cognito, 비공개 S3 정적 사이트+CloudFront), Vercel은 AWS 배포/인증/PC 전송/권한 검증 및 전환 완료 후 종료 검토, 현재 삭제/해지 금지. 월 $10은 세전 운영비 목표이지 보장/하드캡 아님; 카드 등록과 유료 계정 전환 구분, 무료 크레딧 종료 후 요금도 고려. 기존 3PC 10분 12,960회/월(1회당 1요청 가정), 30분 4,320회; 실제 요청 수/DB 작업 수/로그/백업/인증 부가 비용에 따라 달라짐. 이미지 및 원본 계약 로컬 보관 우선, 클라우드 허용 데이터 최소화. DynamoDB Standard 25GB 및 프로비저닝 25 RCU/WCU, Cognito Lite/Essentials 일반 로그인 10,000 MAU, CloudFront 무료 플랜 100GB/100만 요청 조건 확인; HTTP API 무료 혜택 기간제. 비용 알림 $1/$5/$10, 요청 제한/로그 보존/최소 권한, EC2/RDS/NAT 등 상시 비용 회피. 공식 참고 https://aws.amazon.com/dynamodb/pricing/ https://aws.amazon.com/cognito/pricing/ https://aws.amazon.com/api-gateway/pricing/ https://docs.aws.amazon.com/PricingPlanManager/latest/UserGuide/plans.html https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html . P0071/C0014 보충, AWS 생성/결제/코드/DB/배포 설정 변경 없음, 테스트 없음. 기존 기록 보존.
