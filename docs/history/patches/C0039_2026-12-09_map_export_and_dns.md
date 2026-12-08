@@ -1,0 +1,4 @@
+# C0039
+
+## C0039 — 지도 내보내기 방향 확정 및 도메인 인증 진행 상태
+2026-12-09T01:31:12.481+09:00 (KST) | 사용자 결정: 네이버 개인 저장 목록 직접 등록을 무리하게 구현하지 않고, 제주집사에서 CSV 등 파일로 물건 목록을 내보내 Google My Maps에 일괄 가져오기하는 방향 우선. C0037 외부 지도 열기 및 길찾기는 유지, C0038 네이버 저장 자동화는 필수 아님. CSV 기본, KML 등은 필요에 따라 고려. 내보내기 범위 및 필드는 추후 사용자 요구에 따라 결정. Google 공식 참고 https://support.google.com/mymaps/answer/3024836?hl=ko . 도메인 진행: 사용자 전달 Codex 보고 및 C0036 기준 PR #1 병합과 AWS 자동 배포 성공(48105194149), jejuzipsa.kr 및 www.jejuzipsa.kr ACM 인증서 DNS 검증 대기. 가비아의 기존 www CNAME 유지 및 ACM 검증 CNAME 두 개 추가 안내; 저장/발급/CloudFront 별칭 적용은 아직 확인 전. 검증 레코드 유지 시 자동 갱신에 사용. 루트 도메인 DNS 연결 방식은 추후 결정, Route 53 영역 생성 또는 네임서버 변경은 이번에 하지 않음. 공식 참고 https://docs.aws.amazon.com/acm/latest/userguide/dns-validation.html ; https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-to-cloudfront-distribution.html . 이번 작업은 기록만, 앱 코드 및 AWS 설정 변경 없음.
