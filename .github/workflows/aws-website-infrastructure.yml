@@ -1,0 +1,89 @@
+name: AWS website infrastructure
+on:
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: aws-website-infrastructure
+  cancel-in-progress: false
+env:
+  STACK: jejuzipsa-website
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: aws-infra-plan
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      changeset: ${{ steps.plan.outputs.changeset }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Authenticate to AWS
+        uses: aws-actions/configure-aws-credentials@a7f813323b74cca5ad725a7438839cc3654d731d # v6
+        with:
+          role-to-assume: ${{ secrets.AWS_INFRA_PLAN_ROLE_ARN }}
+          aws-region: ap-southeast-2
+          role-duration-seconds: 900
+          mask-aws-account-id: true
+          output-credentials: false
+      - name: Create and summarize the change set
+        id: plan
+        env:
+          SERVICE_ROLE: ${{ secrets.AWS_INFRA_SERVICE_ROLE_ARN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="github-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          aws cloudformation create-change-set --stack-name "$STACK" --change-set-name "$name" \
+            --change-set-type UPDATE --role-arn "$SERVICE_ROLE" \
+            --template-body file://infrastructure/website.json >/dev/null 2>&1 || {
+            echo "Unable to create the CloudFormation change set."
+            exit 1
+          }
+          aws cloudformation wait change-set-create-complete --stack-name "$STACK" --change-set-name "$name" >/dev/null 2>&1 || true
+          aws cloudformation describe-change-set --stack-name "$STACK" --change-set-name "$name" > "$RUNNER_TEMP/changes.json" 2>/dev/null
+          if jq -e '.Status=="FAILED" and (.StatusReason|test("didn.t contain changes|No updates"; "i"))' "$RUNNER_TEMP/changes.json" >/dev/null; then
+            echo "No infrastructure changes."
+            exit 0
+          fi
+          jq -e '.Status=="CREATE_COMPLETE"' "$RUNNER_TEMP/changes.json" >/dev/null
+          jq -r '.Changes[].ResourceChange | [.Action,.LogicalResourceId,.Replacement] | @tsv' "$RUNNER_TEMP/changes.json" >> "$GITHUB_STEP_SUMMARY"
+          jq -e 'all(.Changes[].ResourceChange; .Action!="Remove" and .Replacement!="True" and .Replacement!="Conditional")' "$RUNNER_TEMP/changes.json" >/dev/null
+          echo "changeset=$name" >> "$GITHUB_OUTPUT"
+  apply:
+    if: needs.plan.outputs.changeset != ''
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: aws-infra
+    permissions:
+      id-token: write
+    steps:
+      - name: Authenticate to AWS
+        uses: aws-actions/configure-aws-credentials@a7f813323b74cca5ad725a7438839cc3654d731d # v6
+        with:
+          role-to-assume: ${{ secrets.AWS_INFRA_APPLY_ROLE_ARN }}
+          aws-region: ap-southeast-2
+          role-duration-seconds: 900
+          mask-aws-account-id: true
+          output-credentials: false
+      - name: Apply the reviewed change set
+        env:
+          CHANGE_SET: ${{ needs.plan.outputs.changeset }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          aws cloudformation execute-change-set --stack-name "$STACK" --change-set-name "$CHANGE_SET" >/dev/null 2>&1 || {
+            echo "CloudFormation rejected the change set execution."
+            exit 1
+          }
+          aws cloudformation wait stack-update-complete --stack-name "$STACK" >/dev/null 2>&1 || {
+            echo "Stack update did not reach UPDATE_COMPLETE. Inspect the AWS console."
+            exit 1
+          }
+          echo "Infrastructure update completed."

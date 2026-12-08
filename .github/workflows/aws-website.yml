@@ -1,0 +1,61 @@
+name: AWS website deploy
+on:
+  push:
+    branches: [main]
+    paths: ['public/**', '.github/workflows/aws-website.yml', 'scripts/aws-website-assets.txt']
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: aws-website-deploy
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: npm test
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: aws-site
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Authenticate to AWS
+        uses: aws-actions/configure-aws-credentials@a7f813323b74cca5ad725a7438839cc3654d731d # v6
+        with:
+          role-to-assume: ${{ secrets.AWS_SITE_ROLE_ARN }}
+          aws-region: ap-southeast-2
+          role-duration-seconds: 900
+          mask-aws-account-id: true
+          output-credentials: false
+      - name: Publish approved website assets and verify HTTPS
+        env:
+          BUCKET: ${{ vars.AWS_SITE_BUCKET }}
+          SITE_URL: ${{ vars.AWS_SITE_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$BUCKET" && test -n "$SITE_URL"
+          while IFS= read -r object; do
+            test -f "public/$object" && test ! -L "public/$object"
+            aws s3 cp "public/$object" "s3://$BUCKET/$object" --only-show-errors >/dev/null 2>&1 || {
+              echo "Website asset upload failed."
+              exit 1
+            }
+          done < scripts/aws-website-assets.txt
+          curl --fail --silent --retry 3 --output "$RUNNER_TEMP/site.html" "$SITE_URL"
+          cmp --silent public/index.html "$RUNNER_TEMP/site.html"
+          echo "Website uploaded and HTTPS content verified."
