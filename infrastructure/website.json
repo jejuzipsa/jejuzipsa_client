@@ -164,7 +164,31 @@
             }
           },
           "ViewerCertificate": {
-            "CloudFrontDefaultCertificate": true
+            "Fn::If": [
+              "HasWebsiteCertificate",
+              {
+                "AcmCertificateArn": {
+                  "Ref": "WebsiteCertificateArn"
+                },
+                "SslSupportMethod": "sni-only",
+                "MinimumProtocolVersion": "TLSv1.2_2025"
+              },
+              {
+                "CloudFrontDefaultCertificate": true
+              }
+            ]
+          },
+          "Aliases": {
+            "Fn::If": [
+              "HasWebsiteCertificate",
+              [
+                "jejuzipsa.kr",
+                "www.jejuzipsa.kr"
+              ],
+              {
+                "Ref": "AWS::NoValue"
+              }
+            ]
           }
         }
       }
@@ -244,6 +268,28 @@
       "Value": {
         "Fn::Sub": "https://${Distribution.DomainName}/"
       }
+    }
+  },
+  "Parameters": {
+    "WebsiteCertificateArn": {
+      "Type": "String",
+      "Default": "",
+      "NoEcho": true,
+      "Description": "ARN of the issued ACM certificate in us-east-1. Leave empty to use only the CloudFront domain."
+    }
+  },
+  "Conditions": {
+    "HasWebsiteCertificate": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "WebsiteCertificateArn"
+            },
+            ""
+          ]
+        }
+      ]
     }
   }
 }
