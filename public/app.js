@@ -77,8 +77,8 @@ function initCleaning(data){
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
  const part=k=>today.find(x=>x.type===k)?.value;
  const fallback=dateKey(Number(part('year')),Number(part('month'))-1,Number(part('day')));
- const sample=String(data.updated_at||'').slice(0,10);
- const key=/^\d{4}-\d{2}-\d{2}$/.test(sample)?sample:fallback;
+ const snapshotDate=String(data.updated_at||'').slice(0,10);
+ const key=/^\d{4}-\d{2}-\d{2}$/.test(snapshotDate)?snapshotDate:fallback;
  const [y,m]=key.split('-').map(Number);
  cleanView={y,m:m-1,day:null,items:Array.isArray(data.cleaning)?data.cleaning:[]};
  drawCleaning();
