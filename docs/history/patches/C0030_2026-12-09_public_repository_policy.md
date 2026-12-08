@@ -1,0 +1,4 @@
+# C0030
+
+## C0030 — 공개 GitHub 저장소 유지 방향
+2026-12-08T15:02:36.454Z (UTC, 기록 시각) | 기준 83c0c61c9ea2cc251b5dfc490a4887e43a454f8b / v0.1.12. 사용자 문의: 실제 자료는 AWS에 저장하는데 GitHub를 Private으로 전환할 필요가 있는지, Codex 명령 수정 여부. 기존 Public 유지 방향으로 정리, Private 전환을 필수 단계로 취급하지 않음. GitHub 직접 조회 public 확인. Git에는 소스/공개 자산/비민감 인프라 정의/개발 이력/합성 테스트 자료만, 계정 식별자/비밀값/실자료/계약/DB 덤프/민감 로그 및 산출물 금지. 원본 SQLite와 계약은 PC 로컬 유지, 허용 업무 데이터는 인증 및 리전 정책 검증 후 AWS 비공개 저장소로 분리. 공개 소스의 복제 및 보안 구조 노출 가능성을 감안, 정확한 OIDC subject/환경 제한, 최소권한, main 및 워크플로 변경 보호, 단독 관리자 사용 가능한 승인 방식 유지. PR에 비밀값 및 운영 권한 미부여. C0029의 Private 전환 검토를 필수 단계에서 제외하고 Codex 전달 명령에 Public 유지 명시. FREE 유지, 기존 Vercel 유지, 홈페이지 S3/CloudFront 우선, 백엔드 구축은 홈페이지 검증 이후. 문서만 누적, GitHub 공개 설정/IAM/AWS 리소스/앱 코드/DB/버전 변경 없음. 공식 참고 https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets ; https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws . 기존 기록 보존.
