@@ -15,7 +15,7 @@ test('admin login, secure cookie, list/detail, logout and password rotation',asy
  assert.equal((await invoke(p('login'),{...post,body:{...post.body,password:'wrong'}})).status,401);
  let r=await invoke(p('login'),post);assert.equal(r.status,200);assert.equal(r.body.account.role,ROLES.SITE);assert.match(r.headers['Set-Cookie'],/HttpOnly; Secure; SameSite=Strict/);
  let req={method:'GET',headers:{cookie:r.headers['Set-Cookie'].split(';')[0]}};assert.equal((await invoke(p('session'),req)).status,200);r=await invoke(p('buildings'),req);assert.equal(r.body.buildings.length,3);assert.equal(r.body.demo,true);
- assert.equal((await invoke(p('building'),{...req,query:{id:'demo-2'}})).body.building.id,'demo-2');assert.equal((await invoke(p('building'),{...req,query:{id:'unknown'}})).status,404);
+ const detail=await invoke(p('building'),{...req,query:{id:'demo-2'}});assert.equal(detail.body.building.id,'demo-2');assert.equal(detail.body.demo,true);assert.ok(detail.body.building.cleaning.some(t=>t.status==='완료'));assert.ok(detail.body.building.cleaning.every(t=>t.id.startsWith('demo-2-clean-')));assert.equal((await invoke(p('building'),{...req,method:'POST',query:{id:'demo-2'}})).status,405);assert.equal((await invoke(p('building'),{...req,query:{id:'unknown'}})).status,404);
  const out=await invoke(p('logout'),{method:'POST',headers:{...req.headers,origin:env.JZ_PORTAL_ORIGIN}});assert.equal(out.status,200);assert.match(out.headers['Set-Cookie'],/Max-Age=0/);assert.equal((await invoke(p('session'),req)).status,401);
  r=await invoke(p('login'),post);req.headers.cookie=r.headers['Set-Cookie'].split(';')[0];
  const second=await invoke(p('login'),post),other={method:'GET',headers:{cookie:second.headers['Set-Cookie'].split(';')[0]}};
