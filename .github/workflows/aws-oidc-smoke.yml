@@ -1,0 +1,56 @@
+name: AWS OIDC smoke test
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  authenticate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - name: Verify temporary AWS credentials
+        env:
+          AWS_TEST_ROLE_ARN: ${{ secrets.AWS_OIDC_TEST_ROLE_ARN }}
+          AWS_DEFAULT_REGION: ap-southeast-2
+          AWS_PAGER: ''
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import tempfile
+          import urllib.request
+          from pathlib import Path
+
+          role = os.environ.get("AWS_TEST_ROLE_ARN")
+          if not role:
+              raise SystemExit("Configure the AWS_OIDC_TEST_ROLE_ARN repository secret.")
+
+          try:
+              url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"] + "&audience=sts.amazonaws.com"
+              headers = {"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]}
+              with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=20) as response:
+                  token = json.load(response)["value"]
+
+              with tempfile.TemporaryDirectory() as directory:
+                  token_file = Path(directory) / "oidc-token"
+                  token_file.write_text(token, encoding="utf-8")
+                  env = os.environ.copy()
+                  for key in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_PROFILE"):
+                      env.pop(key, None)
+                  env.update(AWS_ROLE_ARN=role, AWS_WEB_IDENTITY_TOKEN_FILE=str(token_file),
+                             AWS_ROLE_SESSION_NAME="github-oidc-smoke", AWS_EC2_METADATA_DISABLED="true")
+                  caller = subprocess.run(["aws", "sts", "get-caller-identity", "--output", "json"],
+                                          env=env, capture_output=True, check=True, timeout=60)
+                  expected = role.replace(":iam:", ":sts:").replace(":role/", ":assumed-role/")
+                  if json.loads(caller.stdout)["Arn"] != expected + "/github-oidc-smoke":
+                      raise ValueError("Unexpected identity.")
+          except Exception:
+              raise SystemExit("AWS OIDC authentication or STS identity verification failed.") from None
+
+          print("AWS OIDC authentication and STS identity verification passed.")
+          PY
