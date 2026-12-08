@@ -6,3 +6,4 @@
 - jejuzipsa.kr CloudFront 대상 직접 검증: HTTPS 200, TLS 1.3, 올바른 인증서 확인. 공개 DNS에 A/AAAA 접속 레코드가 없어 일반 접속은 아직 대기.
 - 기존 CloudFront 기본 도메인: 공개 DNS HTTPS 200.
 - FREE / ACTIVE 확인. DNS 사업자 현황과 기존 Vercel 경로를 유지한다.
+- AWS MCP 재조회에서 CloudFormation UPDATE_COMPLETE 및 CloudFront Deployed 상태를 확인했다.
