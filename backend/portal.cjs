@@ -206,7 +206,7 @@ async function refreshEndpoint(refresh,op='token'){
 
 const infoKey=sub=>key('MEMBER_INFO',sub);
 const validContact=value=>typeof value==='string'&&value.length<=40&&/^[+\d(). -]+$/.test(value)&&value.replace(/\D/g,'').length>=7&&value.replace(/\D/g,'').length<=15;
-const validInitialPassword=p=>typeof p==='string'&&p.length>=12&&p.length<=256&&!/\s/.test(p)&&/[A-Z]/.test(p)&&/[a-z]/.test(p)&&/\d/.test(p)&&/[^A-Za-z0-9]/.test(p);
+const validInitialPassword=p=>typeof p==='string'&&p.length>=8&&p.length<=256&&!/\s/.test(p)&&/[A-Za-z]/.test(p)&&/\d/.test(p)&&/[!-/:-@[-\x60{-~]/.test(p);
 async function ownInfo(store,sub,profile){
  const info=await store.get(infoKey(sub));
  return {contact:info?.contact??profile.contact??'',email:info?.email??'',address:info?.address??''};
@@ -328,6 +328,11 @@ function createMembers(store,now,cognito){
   if(action==='update'){
    const fields=await validate(body,actor,sub,name,old);
    if(!fields)return error(400,'INVALID_MEMBER_SCOPE');
+   if(Object.hasOwn(body,'password')){
+    if(user.UserStatus!=='FORCE_CHANGE_PASSWORD')return error(400,'PASSWORD_NOT_PENDING');
+    if(!validInitialPassword(body.password))return error(400,'INVALID_INITIAL_PASSWORD');
+    try{await cognito.setPermanent(username,body.password);}catch(e){if(e.name==='InvalidPasswordException')return error(400,'INVALID_INITIAL_PASSWORD');throw e;}
+   }
    await store.put({...profileKey(target),...old,...fields,active:old?old.active===true:user.Enabled===true,revokedBefore:Math.max(old?.revokedBefore||0,sec(now())),updated_at:now(),updated_by:sub});
    return reply(200,{ok:true});
   }
@@ -350,7 +355,12 @@ function memberDirectory(){
   const r=await call('ListUsers',{Limit:20,...(prefix?{Filter:'username ^= "'+prefix+'"'}:{}),...(cursor?{PaginationToken:cursor}:{})});
   return {users:r.Users||[],next:r.PaginationToken};
  },
- async create(username,password){const r=await call('AdminCreateUser',{Username:username,TemporaryPassword:password,MessageAction:'SUPPRESS'});return r.User;},
+ async create(username,password){
+  const r=await call('AdminCreateUser',{Username:username,TemporaryPassword:password,MessageAction:'SUPPRESS'});
+  await call('AdminSetUserPassword',{Username:username,Password:password,Permanent:true});
+  return {...r.User,UserStatus:'CONFIRMED'};
+ },
+ setPermanent: (username,password)=>call('AdminSetUserPassword',{Username:username,Password:password,Permanent:true}),
  async changePassword(token,currentPassword,newPassword){
   return client.send(new sdk.ChangePasswordCommand({AccessToken:token,PreviousPassword:currentPassword,ProposedPassword:newPassword}),{abortSignal:AbortSignal.timeout(6000)});
  },

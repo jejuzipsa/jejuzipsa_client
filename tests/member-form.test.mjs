@@ -8,3 +8,13 @@ test('direct issue UI, no email invitation, personal info and building count',as
  assert.match(b,/TemporaryPassword:password,MessageAction:'SUPPRESS'/);
  assert.ok(h.includes('id="myinfo-form"'));assert.ok(h.includes('<th>담당 물건</th>'));
 });
+
+test('permanent account issuance and pool policy',async()=>{
+ const b=await read('backend/portal.cjs'),h=await read('public/index.html'),j=JSON.parse(await read('infrastructure/backend.json'));
+ assert.match(b,/AdminSetUserPassword.*Permanent:true/);
+ const p=j.Resources.Pool.Properties.Policies.PasswordPolicy;
+ assert.equal(p.MinimumLength,8);assert.equal(p.RequireUppercase,false);assert.equal(p.RequireLowercase,false);
+ assert.equal(p.RequireSymbols,true);assert.equal(p.RequireNumbers,true);
+ assert.ok(j.Resources.Execution.Properties.Policies[0].PolicyDocument.Statement.some(s=>s.Action.includes('cognito-idp:AdminSetUserPassword')));
+ assert.ok(h.includes('발급한 비밀번호로 바로 로그인합니다.'));assert.ok(!h.includes('최초 로그인 시 본인이 변경합니다.'));
+});

@@ -25,9 +25,9 @@
         "DeletionProtection": "ACTIVE",
         "Policies": {
           "PasswordPolicy": {
-            "MinimumLength": 12,
-            "RequireLowercase": true,
-            "RequireUppercase": true,
+            "MinimumLength": 8,
+            "RequireLowercase": false,
+            "RequireUppercase": false,
             "RequireNumbers": true,
             "RequireSymbols": true
           }
@@ -224,7 +224,8 @@
                     "cognito-idp:AdminGetUser",
                     "cognito-idp:AdminCreateUser",
                     "cognito-idp:AdminDisableUser",
-                    "cognito-idp:AdminEnableUser"
+                    "cognito-idp:AdminEnableUser",
+                    "cognito-idp:AdminSetUserPassword"
                   ],
                   "Resource": {
                     "Fn::GetAtt": [

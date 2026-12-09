@@ -53,3 +53,11 @@ test('AWS profile shows password form when supported and uses authenticated acti
  assert.ok(a.includes("sessionPost('members',{action:'self-password',currentPassword,newPassword},true)"));
  assert.ok(a.includes("request('/api/change-password',{currentPassword,newPassword})"));
 });
+
+test('self-service password change also accepts the new eight-character policy',async()=>{
+ const f=fixture();
+ assert.equal((await f.call({...change,newPassword:'abcde12!'})).statusCode,200);
+ for(const password of ['abcdef12','1234567!','abc12!','abcdefg!']){
+  const g=fixture();assert.equal((await g.call({...change,newPassword:password})).statusCode,400);
+ }
+});

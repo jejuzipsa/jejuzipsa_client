@@ -73,8 +73,9 @@ async function checkActiveSession(){
  }catch(error){if(error.status===401||error.status===403)resetLogin(error.message);}
 }
 
+function validNewPassword(p){return typeof p==='string'&&p.length>=8&&p.length<=256&&!/\s/.test(p)&&/[A-Za-z]/.test(p)&&/\d/.test(p)&&/[!-/:-@[-\x60{-~]/.test(p);}
 function cognitoMessage(code){
- const messages={NotAuthorizedException:'아이디 또는 비밀번호를 확인해 주세요.',UserNotFoundException:'아이디 또는 비밀번호를 확인해 주세요.',PasswordResetRequiredException:'비밀번호 재설정이 필요합니다. 관리인에게 문의해 주세요.',UserNotConfirmedException:'계정 활성화가 필요합니다. 관리인에게 문의해 주세요.',InvalidPasswordException:'비밀번호는 12자 이상이며 대문자, 소문자, 숫자, 특수문자를 포함해야 합니다.',CodeMismatchException:'인증번호를 확인해 주세요.',EnableSoftwareTokenMFAException:'인증번호를 확인해 주세요.',ExpiredCodeException:'인증 시간이 만료되었습니다. 다시 로그인해 주세요.',TooManyRequestsException:'요청이 많습니다. 잠시 후 다시 시도해 주세요.',LimitExceededException:'요청이 많습니다. 잠시 후 다시 시도해 주세요.'};
+ const messages={NotAuthorizedException:'아이디 또는 비밀번호를 확인해 주세요.',UserNotFoundException:'아이디 또는 비밀번호를 확인해 주세요.',PasswordResetRequiredException:'비밀번호 재설정이 필요합니다. 관리인에게 문의해 주세요.',UserNotConfirmedException:'계정 활성화가 필요합니다. 관리인에게 문의해 주세요.',InvalidPasswordException:'비밀번호는 8자 이상이며 영문, 숫자, 특수문자를 포함해야 합니다.',CodeMismatchException:'인증번호를 확인해 주세요.',EnableSoftwareTokenMFAException:'인증번호를 확인해 주세요.',ExpiredCodeException:'인증 시간이 만료되었습니다. 다시 로그인해 주세요.',TooManyRequestsException:'요청이 많습니다. 잠시 후 다시 시도해 주세요.',LimitExceededException:'요청이 많습니다. 잠시 후 다시 시도해 주세요.'};
  return messages[code]||'로그인 요청을 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.';
 }
 async function cognitoCall(operation,body){
@@ -137,6 +138,7 @@ async function continueDirectLogin(){
   const password=$('#auth-new-password').value,confirm=$('#auth-confirm-password').value;
   $('#auth-new-password').value='';$('#auth-confirm-password').value='';
   if(password!==confirm)throw Error('새 비밀번호 확인이 일치하지 않습니다.');
+  if(!validNewPassword(password))throw Error('비밀번호는 8자 이상, 영문·숫자·특수문자를 포함하고 공백은 없어야 합니다.');
   result=await cognitoCall('RespondToAuthChallenge',{ClientId:awsPortalConfig.clientId,ChallengeName:kind,Session:session,ChallengeResponses:{USERNAME:username,NEW_PASSWORD:password}});
  }else{
   const code=$('#auth-otp').value.trim();$('#auth-otp').value='';
@@ -190,7 +192,7 @@ function drawUnits(){const grid=$('#unit-grid');grid.replaceChildren();if(!curre
 function renderBuilding(data){current=data;$('#building-list').hidden=true;$('#profile').hidden=true;$('#login').hidden=true;$('#dashboard').hidden=false;$('#building-title').textContent=data.building_name;$('#stamp').textContent=(data.source==='aws'?'AWS 마지막 갱신 ':data.source==='pc-test'?'PC 마지막 수신 ':'예시 기준일 ')+new Date(data.updated_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});const grid=$('#metrics');grid.replaceChildren();for(const [label,v,cls] of [['전체 호실',data.units.length+'호실'],['공실',data.units.filter(u=>u.status==='공실').length+'호실'],['차임 수납',won(data.rent_received)],['관리비 수납',won(data.fee_received)],['차임 미납',won(data.rent_unpaid),'alert'],['관리비 미납',won(data.fee_unpaid),'alert']]){const x=make('div','metric '+(cls||''));x.append(make('span','',label),make('strong','',v));grid.append(x);}const chart=$('#chart');chart.replaceChildren();const max=Math.max(1,...data.monthly);data.monthly.forEach((n,i)=>{const g=make('div','bar-group'),b=make('i');b.style.height=(n/max*130)+'px';b.title=(i+1)+'월 '+n+'만원';g.append(b,make('span','',i+1+'월'));chart.append(g);});$('#unit-filter').value='all';drawUnits();initCleaning(data);const pc=data.source==='pc-test';for(const el of document.querySelectorAll('[data-tab]'))el.hidden=pc&&el.dataset.tab!=='cleaning';$('#clean-source').textContent=data.source==='aws'?'AWS에 저장된 일정입니다.':pc?'PC에서 수신한 테스트 일정 · 실제 고객 자료 아님':'가상 일정입니다. 실제 PC 일정 동기화 및 관리자 완료 처리는 아직 연결되지 않았습니다.';$('#dashboard-note').textContent=data.source==='aws'?'AWS에서 조회한 관리 현황입니다.':pc?'PC 연동 테스트 전용 · 수신 자료는 7일 후 만료됩니다.':'이 화면은 가상 데이터로 구성된 개발용 샘플입니다.';tab(pc?'cleaning':'overview');}
 $('#unit-filter').addEventListener('change',drawUnits);document.querySelectorAll('[data-tab]').forEach(el=>el.addEventListener('click',()=>tab(el.dataset.tab)));
 
-const messages={SESSION_REVOKED:'로그인 세션이 종료되었습니다. 다시 로그인해 주세요.',AUTH_STORAGE_NOT_CONFIGURED:'관리자 인증 설정이 아직 완료되지 않았습니다.',AUTH_STORAGE_UNAVAILABLE:'인증 서버에 연결할 수 없습니다.',INVALID_CREDENTIALS:'아이디 또는 비밀번호를 확인해 주세요.',TOO_MANY_ATTEMPTS:'로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.',LOGIN_REQUIRED:'로그인 시간이 만료되었습니다. 다시 로그인해 주세요.',ORIGIN_DENIED:'정식 접속 주소에서 로그인해 주세요.',INVALID_CURRENT_PASSWORD:'현재 비밀번호가 일치하지 않습니다.',PASSWORD_LENGTH:'새 비밀번호는 12~256자로 설정해 주세요.',PASSWORD_UNCHANGED:'기존 비밀번호와 다른 비밀번호를 입력하세요.',PASSWORD_CHANGE_CONFLICT:'계정 상태가 변경되었습니다. 다시 로그인해 주세요.'};
+const messages={SESSION_REVOKED:'로그인 세션이 종료되었습니다. 다시 로그인해 주세요.',AUTH_STORAGE_NOT_CONFIGURED:'관리자 인증 설정이 아직 완료되지 않았습니다.',AUTH_STORAGE_UNAVAILABLE:'인증 서버에 연결할 수 없습니다.',INVALID_CREDENTIALS:'아이디 또는 비밀번호를 확인해 주세요.',TOO_MANY_ATTEMPTS:'로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.',LOGIN_REQUIRED:'로그인 시간이 만료되었습니다. 다시 로그인해 주세요.',ORIGIN_DENIED:'정식 접속 주소에서 로그인해 주세요.',INVALID_CURRENT_PASSWORD:'현재 비밀번호가 일치하지 않습니다.',PASSWORD_LENGTH:'새 비밀번호는 8~256자로 설정해 주세요.',PASSWORD_UNCHANGED:'기존 비밀번호와 다른 비밀번호를 입력하세요.',PASSWORD_CHANGE_CONFLICT:'계정 상태가 변경되었습니다. 다시 로그인해 주세요.'};
 async function request(path,body){
  const options={credentials:'same-origin',cache:'no-store'};
  if(body!==undefined){options.method='POST';options.headers={'Content-Type':'application/json'};options.body=JSON.stringify(body);}
@@ -257,7 +259,7 @@ function clearMembers(){
  $('#member-rows').replaceChildren();$('#member-form').hidden=true;$('#member-panel').hidden=true;$('#members-view').hidden=true;$('#member-message').textContent='';$('#member-password').value='';$('#member-contact').value='';$('#member-user').value='';$('#member-search').value='';$('#member-scope').replaceChildren();
 }
 function memberError(error){
- const map={MEMBER_EXISTS:'이미 등록된 아이디입니다. 목록에서 찾아 관리하세요.',MEMBER_PROTECTED:'현재 계정의 관리 범위에 속하지 않는 회원입니다.',INVALID_MEMBER:'아이디·연락처·권한을 확인하세요.',INVALID_INITIAL_PASSWORD:'비밀번호는 12자 이상, 영문 대소문자·숫자·특수문자를 포함하고 공백은 없어야 합니다.',INVALID_MEMBER_SCOPE:'담당 건물 또는 회사 범위를 확인하세요.',MEMBER_MAPPING_REQUIRED:'Cognito와 업무 계정의 연결 상태를 확인해야 합니다.'};
+ const map={PASSWORD_NOT_PENDING:'이미 정식 비밀번호가 설정된 계정입니다. 내 정보에서 변경하세요.',MEMBER_EXISTS:'이미 등록된 아이디입니다. 목록에서 찾아 관리하세요.',MEMBER_PROTECTED:'현재 계정의 관리 범위에 속하지 않는 회원입니다.',INVALID_MEMBER:'아이디·연락처·권한을 확인하세요.',INVALID_INITIAL_PASSWORD:'비밀번호는 8자 이상, 영문·숫자·특수문자를 포함하고 공백은 없어야 합니다.',INVALID_MEMBER_SCOPE:'담당 건물 또는 회사 범위를 확인하세요.',MEMBER_MAPPING_REQUIRED:'Cognito와 업무 계정의 연결 상태를 확인해야 합니다.'};
  $('#member-message').textContent=map[error.code]||error.message||'회원 정보를 처리하지 못했습니다.';
 }
 function renderMemberScope(selected=[]){
@@ -274,8 +276,9 @@ function renderMemberScope(selected=[]){
 function editMember(member=null){
  memberSelected=member;
  $('#member-form').hidden=false;$('#member-user').value=member?.username||'';$('#member-user').readOnly=!!member;
- $('#member-password').value='';$('#member-password').required=!member;$('#member-password').disabled=!!member;$('#member-password-row').hidden=!!member;
- $('#member-contact').value=member?.contact||'';$('#member-contact').required=!member;$('#member-contact').readOnly=!!member;$('#member-initial-note').hidden=!!member;
+ const canSetPassword=!member||member.status==='FORCE_CHANGE_PASSWORD';
+ $('#member-password').value='';$('#member-password').required=!member;$('#member-password').disabled=!canSetPassword;$('#member-password-row').hidden=!canSetPassword;
+ $('#member-contact').value=member?.contact||'';$('#member-contact').required=!member;$('#member-contact').readOnly=!!member;$('#member-initial-note').hidden=!canSetPassword;$('#member-initial-note').textContent=member?'기존 임시 비밀번호를 정식 비밀번호로 변경하려면 입력하세요. 8자 이상, 영문·숫자·특수문자 포함.':'발급한 비밀번호로 바로 로그인합니다. 8자 이상, 영문·숫자·특수문자 포함.';
  const options=$('#member-role');options.replaceChildren();for(const role of allowedMemberRoles()){const option=make('option','',memberRolesText[role]);option.value=role;options.append(option);}
  options.value=allowedMemberRoles().includes(member?.role)?member.role:allowedMemberRoles()[0];
  renderMemberScope(member?.role==='company_admin'?member.companyIds:member?.buildingIds);
@@ -291,7 +294,7 @@ function renderMembers(){
  function row(m,depth=0){
   const tr=make('tr',depth?'member-child':'');
   const locked=root?!(m.role==='company_admin'||!m.role):!['sub_admin','owner'].includes(m.role);
-  for(const value of [m.username,m.contact,m.roleLabel,m.buildingCount==null?'—':m.buildingCount+'개',m.active&&m.enabled?'사용 중':m.role?'중지':'권한 미등록',m.status==='FORCE_CHANGE_PASSWORD'?'최초 비밀번호 변경 필요':m.status==='CONFIRMED'?'확인 완료':m.status])tr.append(make('td','',value||'—'));
+  for(const value of [m.username,m.contact,m.roleLabel,m.buildingCount==null?'—':m.buildingCount+'개',m.active&&m.enabled?'사용 중':m.role?'중지':'권한 미등록',m.status==='FORCE_CHANGE_PASSWORD'?'기존 임시 비밀번호 상태':m.status==='CONFIRMED'?'확인 완료':m.status])tr.append(make('td','',value||'—'));
   const actions=make('td');
   const add=(label,fn)=>{const el=make('button','secondary small',label);el.type='button';el.addEventListener('click',fn);actions.append(el);};
   if(!locked){
@@ -359,7 +362,7 @@ async function changeMember(body,ask=false){
   $('#member-form').hidden=true;$('#member-password').value='';$('#member-contact').value='';$('#member-user').value='';memberSelected=null;done=true;
  }catch(error){if(ticket===epoch)memberError(error);}
  finally{memberBusy=false;$('#member-save').disabled=false;}
- if(done&&ticket===epoch){await loadMembers();$('#member-message').textContent=body.action==='create'?'회원 발급 완료. 등록한 초기 비밀번호로 로그인하세요.':'회원 정보 처리 완료.';}
+ if(done&&ticket===epoch){await loadMembers();$('#member-message').textContent=body.action==='create'?'회원 발급 완료. 등록한 비밀번호로 로그인하세요.':'회원 정보 처리 완료.';}
 }
 
 async function showOperations(){
@@ -510,7 +513,8 @@ $('#member-role').addEventListener('change',()=>renderMemberScope());
 $('#member-form').addEventListener('submit',event=>{
  event.preventDefault();
  const body={action:memberSelected?'update':'create',username:$('#member-user').value.trim(),role:$('#member-role').value,scope:Array.from($('#member-scope').selectedOptions,o=>o.value)};
- if(!memberSelected){body.password=$('#member-password').value;body.contact=$('#member-contact').value.trim();$('#member-password').value='';}
+ if(!memberSelected){body.password=$('#member-password').value;body.contact=$('#member-contact').value.trim();}else if(memberSelected.status==='FORCE_CHANGE_PASSWORD'&&$('#member-password').value){body.password=$('#member-password').value;}
+ $('#member-password').value='';
  void changeMember(body);
 });
 $('#ops-logout-all').addEventListener('click',async()=>{
@@ -553,6 +557,7 @@ $('#password-form').addEventListener('submit',async e=>{
  const currentPassword=$('#current-password').value,newPassword=$('#new-password').value,confirm=$('#confirm-password').value;
  if(newPassword!==confirm){$('#profile-error').textContent='새 비밀번호 확인이 일치하지 않습니다.';return;}
  if(newPassword===currentPassword){$('#profile-error').textContent=messages.PASSWORD_UNCHANGED;return;}
+ if(awsPortalConfig&&!validNewPassword(newPassword)){$('#profile-error').textContent='새 비밀번호는 8자 이상, 영문·숫자·특수문자를 포함하고 공백은 없어야 합니다.';return;}
  btn.disabled=true;$('#profile-error').textContent='';e.currentTarget.reset();const ticket=++epoch;
  try{
   if(awsPortalConfig){
@@ -573,7 +578,7 @@ $('#password-form').addEventListener('submit',async e=>{
    await request('/api/change-password',{currentPassword,newPassword});resetLogin('비밀번호를 변경했습니다. 새 비밀번호로 로그인하세요.');
   }
  }
- catch(err){if(ticket===epoch){if(err.status===401||err.status===409)resetLogin(err.message);else $('#profile-error').textContent=({INVALID_CURRENT_PASSWORD:'현재 비밀번호를 확인해 주세요. 로그인 상태가 만료되었다면 다시 로그인하세요.',INVALID_INITIAL_PASSWORD:'새 비밀번호는 12자 이상, 영문 대소문자·숫자·특수문자를 포함하고 공백이 없어야 합니다. 이전에 사용한 비밀번호는 제한될 수 있습니다.',PASSWORD_UNCHANGED:messages.PASSWORD_UNCHANGED,TOO_MANY_ATTEMPTS:messages.TOO_MANY_ATTEMPTS,PASSWORD_CHANGE_UNCONFIRMED:'변경 결과를 확인하지 못했습니다. 잠시 후 새 비밀번호로 로그인할 수 있는지 확인하세요.'})[err.code]||err.message;}}
+ catch(err){if(ticket===epoch){if(err.status===401||err.status===409)resetLogin(err.message);else $('#profile-error').textContent=({INVALID_CURRENT_PASSWORD:'현재 비밀번호를 확인해 주세요. 로그인 상태가 만료되었다면 다시 로그인하세요.',INVALID_INITIAL_PASSWORD:'새 비밀번호는 8자 이상, 영문·숫자·특수문자를 포함하고 공백이 없어야 합니다. 이전에 사용한 비밀번호는 제한될 수 있습니다.',PASSWORD_UNCHANGED:messages.PASSWORD_UNCHANGED,TOO_MANY_ATTEMPTS:messages.TOO_MANY_ATTEMPTS,PASSWORD_CHANGE_UNCONFIRMED:'변경 결과를 확인하지 못했습니다. 잠시 후 새 비밀번호로 로그인할 수 있는지 확인하세요.'})[err.code]||err.message;}}
  finally{btn.disabled=false;}
 });
 

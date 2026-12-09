@@ -8,7 +8,7 @@ function fixture(){
  const user=(username,sub,status='CONFIRMED')=>({Username:username,Enabled:true,UserStatus:status,Attributes:[{Name:'sub',Value:sub},{Name:'email',Value:'fake@example.test'}]});
  const users=new Map(Object.keys(profiles).map(k=>[k,user(k,k)]));let invitations=0;
  const store={get:async k=>db.get(key(k)),put:async x=>db.set(key(x),x),insertOnce:async x=>{if(db.has(key(x)))return false;db.set(key(x),x);return true;},buildings:async()=>({items:buildings})};
- const directory={list:async()=>({users:[...users.values()]}),get:async name=>users.get(name),create:async name=>{invitations++;const u=user(name,'new'+invitations,'FORCE_CHANGE_PASSWORD');users.set(name,u);return u;},disable:async name=>{users.get(name).Enabled=false;},enable:async name=>{users.get(name).Enabled=true;},resend:async()=>{}};
+ const directory={list:async()=>({users:[...users.values()]}),get:async name=>users.get(name),create:async name=>{invitations++;const u=user(name,'new'+invitations,'CONFIRMED');users.set(name,u);return u;},disable:async name=>{users.get(name).Enabled=false;},enable:async name=>{users.get(name).Enabled=true;},setPermanent:async(name,password)=>{users.get(name).UserStatus='CONFIRMED';},resend:async()=>{}};
  const handler=createHandler(store,now,null,null,createMembers(store,now,directory));
  const call=(sub,body,view='members',auth_time=t+1,origin='https://jejuzipsa.kr')=>handler({routeKey:body?'POST /api/session/members':view==='buildings'?'GET /api/buildings':'GET /api/session',queryStringParameters:body?{}:{view},headers:{origin},body:JSON.stringify(body),requestContext:{authorizer:{jwt:{claims:{sub,username:sub,token_use:'access',auth_time}}}}});
  return {call,db,users,inviteCount:()=>invitations};
@@ -69,4 +69,22 @@ test('member counts use actual assigned accessible buildings, and personal info 
  assert.equal(JSON.parse((await f.call('childB',null,'myinfo')).body).info.address,'');
  assert.equal(JSON.parse((await f.call('mainA')).body).users[0].contact,'010-1111-2222');
  assert.equal(f.db.get('ACCOUNT/childA').role,'owner');
+});
+
+test('eight-character password policy accepts either case and rejects missing character classes',async()=>{
+ for(const password of ['abcde12!','ABCDE12!']){
+  const f=fixture(),p=await f.call('root',{...create('company_admin'),password});
+  assert.equal(p.statusCode,201);assert.equal(JSON.parse(p.body).member.status,'CONFIRMED');
+ }
+ for(const password of ['abc12!','abcdef12','abcdefg!','1234567!']){
+  const f=fixture();assert.equal((await f.call('root',{...create('company_admin'),password})).statusCode,400);
+ }
+});
+test('authorized manager can convert a pending existing password, but not reset a confirmed account through this path',async()=>{
+ const f=fixture();f.users.get('childA').UserStatus='FORCE_CHANGE_PASSWORD';
+ const body={action:'update',username:'childA',role:'owner',scope:['b1'],password:'abcde12!'};
+ assert.equal((await f.call('mainB',body)).statusCode,403);
+ assert.equal((await f.call('mainA',body)).statusCode,200);
+ assert.equal(f.users.get('childA').UserStatus,'CONFIRMED');
+ assert.equal((await f.call('mainA',body)).statusCode,400);
 });
