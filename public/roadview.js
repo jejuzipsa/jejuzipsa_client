@@ -2,10 +2,11 @@
 (() => {
  const notice=document.getElementById('notice'),reset=document.getElementById('reset');
  const fail=(s)=>{notice.textContent=s;notice.hidden=false;reset.disabled=true;};
+ window.addEventListener('hashchange',()=>location.reload());
  const p=new URLSearchParams(location.hash.slice(1));
  const latRaw=p.get('lat'),lonRaw=p.get('lon');
  const lat=Number(latRaw),lon=Number(lonRaw);
- if(!latRaw||!lonRaw||!Number.isFinite(lat)||!Number.isFinite(lon)||lat<32||lat>39||lon<124||lon>132){fail('건물 좌표를 지정한 후 로드뷰를 열어 주세요.');return;}
+ if(!latRaw||!lonRaw||!Number.isFinite(lat)||!Number.isFinite(lon)||lat<32||lat>39.5||lon<124||lon>132){fail('건물 좌표를 지정한 후 로드뷰를 열어 주세요.');return;}
  if(!/^[a-f0-9]{32}$/i.test(window.jejuRoadviewKey||'')){fail('카카오맵 배포 설정이 필요합니다.');return;}
  let timer=setTimeout(()=>fail('로드뷰 연결 시간을 초과했습니다. 도메인 설정과 네트워크를 확인하세요.'),18000);
  const script=document.createElement('script');

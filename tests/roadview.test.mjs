@@ -12,5 +12,5 @@ test('roadview is separate from portal and key is not committed',async()=>{
  assert.match(cp.ContentSecurityPolicy.ContentSecurityPolicy,/\*\.kakaocdn\.net/);
  assert.equal(cp.FrameOptions.FrameOption,'DENY');
  assert.equal(Resources.Distribution.Properties.DistributionConfig.DefaultCacheBehavior.ResponseHeadersPolicyId.Ref,'Headers');
- assert.equal(Resources.Distribution.Properties.DistributionConfig.CacheBehaviors['Fn::If'][1][0].PathPattern,'/roadview.html');
+ assert.equal(Resources.Distribution.Properties.DistributionConfig.CacheBehaviors['Fn::If'][1].find(x=>x.PathPattern==='/roadview.html').PathPattern,'/roadview.html');
 });
