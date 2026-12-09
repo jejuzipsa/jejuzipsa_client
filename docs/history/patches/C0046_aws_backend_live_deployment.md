@@ -14,3 +14,5 @@
 2026-12-09 11:06:20 UTC | 운영 초기 관리자 Cognito 이메일 초대 요청 성공, FORCE_CHANGE_PASSWORD 확인. DynamoDB에 활성 site_admin 역할을 등록했다. 관리자 주소는 기록에서 제외했다. 초대 수신, 임시 비밀번호 변경, TOTP 등록 및 로그인 완료 여부는 확인 대기다.
 
 2026-12-09 11:10:11 UTC | 사용자 완료 응답 후 Cognito AdminGetUser에서 CONFIRMED 및 활성 상태 확인. 관리자 ID로 배포 Lambda를 직접 호출해 200 및 site_admin 권한 확인. 사용자 풀은 TOTP 필수이며 사용자별 MFA 목록에는 등록 요인이 표시되지 않았다. 로그인 이벤트 조회는 현재 풀의 부가 기능 미사용으로 확인할 수 없었다. 직접 Lambda 호출은 브라우저 토큰 검증을 포함하지 않는다. 이 세션의 AWS CLI NoCredentials와 GitHub CLI 인증 실패는 재확인했다.
+
+2026-12-09 11:57:56 UTC | 현재 문서에서 AWS 계정 식별자를 제거했다. 기존 Git 이력은 개발 지침에 따라 보존했다. 사이트 인프라 워크플로에 두 포털 파라미터의 기존 값 재사용을 명시했고 PR CI 성공과 main 병합 가능 상태를 확인했다. 기존 GitHub OIDC 공급자를 재사용할 두 IAM 역할을 만들고 CloudFormation 실행 역할의 변경 세트 사전 점검을 통과했다. 기존 aws-site는 main만 허용한다. 새 aws-backend 환경에 main 규칙을 확인하기 전까지 배포 역할의 연동을 비활성화했다. CLI 기기 인증 승인 뒤 환경 변수·시크릿 구성, 웹 병합 및 실제 인증 검증을 계속한다.
