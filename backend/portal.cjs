@@ -1,6 +1,6 @@
 const {createHash} = require('node:crypto');
 
-const roles = {site_admin:'사이트 관리자', company_admin:'위탁관리자', owner:'건물주'};
+const roles = {site_admin:'사이트 관리자', company_admin:'관리인', sub_admin:'부관리인', owner:'건물주'};
 const idPattern = /^[A-Za-z0-9_-]{1,120}$/;
 const idIsValid = value => typeof value === 'string' && idPattern.test(value);
 const key = (pk, sk) => ({pk, sk});
@@ -18,7 +18,7 @@ function canAccess(profile, building) {
   if (!building) return false;
   if (profile.role === 'site_admin') return true;
   if (profile.role === 'company_admin') return profile.companyIds?.includes(building.company_id) === true;
-  return profile.role === 'owner' && profile.buildingIds?.includes(building.id) === true;
+  return ['owner','sub_admin'].includes(profile.role) && profile.buildingIds?.includes(building.id) === true;
 }
 
 function accountView(profile, claims) {
@@ -79,7 +79,7 @@ function createHandler(store, now = () => new Date().toISOString()) {
       }
       const kind = event.pathParameters?.kind;
       if (!idIsValid(kind)) return error(400,'INVALID_RECORD_TYPE');
-      if (profile.role === 'owner') return error(403,'FORBIDDEN');
+      if (['owner','sub_admin'].includes(profile.role)) return error(403,'FORBIDDEN');
       const record = recordKey(id,kind);
       if (event.routeKey === 'GET /api/v1/buildings/{buildingId}/records/{kind}') {
         const previous = await store.get(record);

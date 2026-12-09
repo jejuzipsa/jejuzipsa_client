@@ -2,6 +2,85 @@
 const awsPortalConfig = null; // deployment configuration marker
 let awsAccessToken = '';
 
+const cognitoEndpoint='https://cognito-idp.ap-southeast-2.amazonaws.com/';
+let directSession=null,directRefreshToken='',authMode='',authBusy=false;
+function cognitoMessage(code){
+ const messages={NotAuthorizedException:'아이디 또는 비밀번호를 확인해 주세요.',UserNotFoundException:'아이디 또는 비밀번호를 확인해 주세요.',PasswordResetRequiredException:'비밀번호 재설정이 필요합니다. 관리인에게 문의해 주세요.',UserNotConfirmedException:'계정 활성화가 필요합니다. 관리인에게 문의해 주세요.',InvalidPasswordException:'비밀번호는 12자 이상이며 대문자, 소문자, 숫자, 특수문자를 포함해야 합니다.',CodeMismatchException:'인증번호를 확인해 주세요.',EnableSoftwareTokenMFAException:'인증번호를 확인해 주세요.',ExpiredCodeException:'인증 시간이 만료되었습니다. 다시 로그인해 주세요.',TooManyRequestsException:'요청이 많습니다. 잠시 후 다시 시도해 주세요.',LimitExceededException:'요청이 많습니다. 잠시 후 다시 시도해 주세요.'};
+ return messages[code]||'로그인 요청을 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.';
+}
+async function cognitoCall(operation,body){
+ let response;
+ try{response=await fetch(cognitoEndpoint,{method:'POST',headers:{'Content-Type':'application/x-amz-json-1.1','X-Amz-Target':'AWSCognitoIdentityProviderService.'+operation},body:JSON.stringify(body),credentials:'omit',cache:'no-store',redirect:'error'});}
+ catch{throw Error('일반 로그인 인증 서버에 연결할 수 없습니다. 연결 설정을 확인해 주세요.');}
+ let data;try{data=await response.json();}catch{throw Error('인증 서버 응답을 확인할 수 없습니다.');}
+ if(!response.ok){const code=String(data.__type||'').split('#').pop();throw Object.assign(Error(cognitoMessage(code)),{code});}
+ return data;
+}
+function clearDirectChallenge(){
+ directSession=null;
+ const form=$('#auth-challenge');form.reset();form.hidden=true;
+ $('#auth-key').textContent='';$('#auth-key-box').hidden=true;$('#auth-error').textContent='';
+ $('#login-form').hidden=false;
+}
+function showDirectChallenge(kind,secret=''){
+ const password=kind==='NEW_PASSWORD_REQUIRED';
+ $('#login-form').hidden=true;$('#auth-challenge').hidden=false;
+ $('#auth-title').textContent=password?'새 비밀번호 설정':kind==='MFA_SETUP'?'OTP 최초 등록':'OTP 인증';
+ $('#auth-help').textContent=password?'임시 비밀번호를 변경해 주세요.':kind==='MFA_SETUP'?'인증 앱에서 시간 기반 계정을 추가하고 아래 설정 키를 직접 입력한 뒤 6자리 코드를 입력하세요.':'인증 앱에 표시되는 6자리 코드를 입력하세요.';
+ $('#auth-new-password').hidden=!password;$('#auth-new-password').disabled=!password;$('#auth-new-password').required=password;
+ $('#auth-confirm-password').hidden=!password;$('#auth-confirm-password').disabled=!password;$('#auth-confirm-password').required=password;
+ $('#auth-new-label').hidden=!password;$('#auth-confirm-label').hidden=!password;
+ $('#auth-otp').hidden=password;$('#auth-otp').disabled=password;$('#auth-otp').required=!password;$('#auth-otp-label').hidden=password;
+ $('#auth-key-box').hidden=!secret;$('#auth-key').textContent=secret;
+ $('#auth-error').textContent='';
+ (password?$('#auth-new-password'):$('#auth-otp')).focus();
+}
+async function acceptDirectResult(result,username){
+ if(result.AuthenticationResult?.AccessToken){
+  const token=result.AuthenticationResult.AccessToken;
+  awsAccessToken=token;directRefreshToken=result.AuthenticationResult.RefreshToken||'';authMode='direct';
+  clearDirectChallenge();
+  // Verify account membership through the authenticated API, not user-selected role.
+  try{const data=await request('/api/session');account=data.account;await showBuildings();}
+  catch(error){awsAccessToken='';directRefreshToken='';authMode='';resetLogin(error.message);}
+  return;
+ }
+ const kind=result.ChallengeName;
+ if(typeof result.Session!=='string'||!['NEW_PASSWORD_REQUIRED','SOFTWARE_TOKEN_MFA','MFA_SETUP'].includes(kind))throw Error('이 계정의 인증 절차를 확인할 수 없습니다. 관리인에게 문의해 주세요.');
+ const canonical=result.ChallengeParameters?.USER_ID_FOR_SRP||result.ChallengeParameters?.USERNAME||username;
+ directSession={kind,username:canonical,session:result.Session};
+ if(kind==='MFA_SETUP'){
+  const setup=await cognitoCall('AssociateSoftwareToken',{Session:result.Session});
+  if(!setup.Session||!setup.SecretCode)throw Error('OTP 설정을 시작할 수 없습니다.');
+  directSession.session=setup.Session;showDirectChallenge(kind,setup.SecretCode);
+ }else showDirectChallenge(kind);
+}
+async function beginDirectLogin(username,password){
+ clearDirectChallenge();
+ const result=await cognitoCall('InitiateAuth',{AuthFlow:'USER_PASSWORD_AUTH',ClientId:awsPortalConfig.clientId,AuthParameters:{USERNAME:username,PASSWORD:password}});
+ await acceptDirectResult(result,username);
+}
+async function continueDirectLogin(){
+ if(!directSession)throw Error('로그인 요청이 만료되었습니다.');
+ const {kind,username,session}=directSession;
+ let result;
+ if(kind==='NEW_PASSWORD_REQUIRED'){
+  const password=$('#auth-new-password').value,confirm=$('#auth-confirm-password').value;
+  $('#auth-new-password').value='';$('#auth-confirm-password').value='';
+  if(password!==confirm)throw Error('새 비밀번호 확인이 일치하지 않습니다.');
+  result=await cognitoCall('RespondToAuthChallenge',{ClientId:awsPortalConfig.clientId,ChallengeName:kind,Session:session,ChallengeResponses:{USERNAME:username,NEW_PASSWORD:password}});
+ }else{
+  const code=$('#auth-otp').value.trim();$('#auth-otp').value='';
+  if(!/^\d{6}$/.test(code))throw Error('6자리 인증번호를 입력해 주세요.');
+  if(kind==='MFA_SETUP'){
+   const verified=await cognitoCall('VerifySoftwareToken',{Session:session,UserCode:code});
+   if(verified.Status!=='SUCCESS'||!verified.Session)throw Error('OTP 등록을 확인하지 못했습니다.');
+   result=await cognitoCall('RespondToAuthChallenge',{ClientId:awsPortalConfig.clientId,ChallengeName:'MFA_SETUP',Session:verified.Session,ChallengeResponses:{USERNAME:username}});
+  }else result=await cognitoCall('RespondToAuthChallenge',{ClientId:awsPortalConfig.clientId,ChallengeName:kind,Session:session,ChallengeResponses:{USERNAME:username,SOFTWARE_TOKEN_MFA_CODE:code}});
+ }
+ await acceptDirectResult(result,username);
+}
+
 async function startAwsLogin() {
  const bytes=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
  const verifier=bytes(),state=bytes();
@@ -30,6 +109,7 @@ async function completeAwsLogin() {
  const token=await response.json();
  if(typeof token.access_token!=='string')throw Error('AWS 로그인 응답을 확인할 수 없습니다.');
  awsAccessToken=token.access_token;
+ authMode='hosted';
  return true;
 }
 const $=s=>document.querySelector(s), won=n=>Number(n).toLocaleString('ko-KR')+'원';
@@ -53,9 +133,10 @@ async function request(path,body){
  const res=await fetch(path,options);const data=await res.json();if(!res.ok){const e=new Error(messages[data.error]||'요청을 처리하지 못했습니다.');e.status=res.status;throw e;}return data;
 }
 function resetLogin(message=''){
+ if(awsPortalConfig){awsAccessToken='';directRefreshToken='';authMode='';clearDirectChallenge();}
  clearCleaningDetail();
  epoch++;account=null;current=null;$('#building-grid').replaceChildren();$('#metrics').replaceChildren();$('#unit-grid').replaceChildren();$('#chart').replaceChildren();$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#clean-summary').textContent='';$('#clean-date').textContent='';$('#clean-month').textContent='';cleanView=null;
- $('#building-list').hidden=true;$('#dashboard').hidden=true;$('#login').hidden=false;$('#header-role').textContent='';$('#header-role').hidden=true;$('#profile-open').hidden=true;$('#profile').hidden=true;$('#password-form').reset();$('#profile-user').textContent='';$('#profile-role').textContent='';$('#profile-error').textContent='';$('#login-form').reset();$('#error').textContent=message;
+ $('#building-list').hidden=true;$('#dashboard').hidden=true;$('#login').hidden=false;$('#admin-login').hidden=!awsPortalConfig;$('#header-role').textContent='';$('#header-role').hidden=true;$('#profile-open').hidden=true;$('#profile').hidden=true;$('#password-form').reset();$('#profile-user').textContent='';$('#profile-role').textContent='';$('#profile-error').textContent='';$('#login-form').reset();$('#error').textContent=message;
 }
 async function showBuildings(){
  clearCleaningDetail();
@@ -67,7 +148,7 @@ async function showBuildings(){
    data.buildings.push(...page.buildings);next=page.next;
   }
   account=data.account;current=null;cleanView=null;$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#header-role').textContent=account.roleLabel;$('#header-role').hidden=false;$('#profile-open').hidden=false;$('#profile').hidden=true;$('#password-form').reset();$('#list-role').textContent=account.roleLabel;
-  $('#login').hidden=true;$('#dashboard').hidden=true;$('#building-list').hidden=false;
+  $('#login').hidden=true;$('#dashboard').hidden=true;$('#building-list').hidden=false;$('#admin-login').hidden=true;
   const grid=$('#building-grid');grid.replaceChildren();
   for(const b of data.buildings){
    const card=make('button','building-card');card.type='button';
@@ -85,16 +166,40 @@ async function openBuilding(id){
 $('#login-form').addEventListener('submit',async e=>{
  e.preventDefault();const btn=e.currentTarget.querySelector('button[type=submit]');if(btn.disabled)return;btn.disabled=true;$('#error').textContent='';
  if(awsPortalConfig){
-  try{await startAwsLogin();}catch{$('#error').textContent='AWS 로그인을 시작할 수 없습니다.';}finally{btn.disabled=false;}
+  if(authBusy){btn.disabled=false;return;}
+  authBusy=true;const username=$('#user').value.trim(),password=$('#password').value;$('#password').value='';
+  $('#admin-login').disabled=true;
+  try{await beginDirectLogin(username,password);}catch(error){clearDirectChallenge();$('#error').textContent=error.message;}finally{authBusy=false;btn.disabled=false;$('#admin-login').disabled=false;}
   return;
  }
  const ticket=++epoch;const username=$('#user').value,password=$('#password').value;$('#password').value='';
  try{const data=await request('/api/login',{username,password});if(ticket!==epoch)return;account=data.account;await showBuildings();}
  catch(err){if(ticket===epoch)$('#error').textContent=err.message;}finally{btn.disabled=false;}
 });
+$('#admin-login').addEventListener('click',async()=>{
+ if(!awsPortalConfig||authBusy)return;
+ authBusy=true;$('#admin-login').disabled=true;
+ clearDirectChallenge();$('#password').value='';
+ try{await startAwsLogin();}catch{$('#error').textContent='관리자 로그인을 시작할 수 없습니다.';}
+ finally{authBusy=false;$('#admin-login').disabled=false;}
+});
+$('#auth-challenge').addEventListener('submit',async event=>{
+ event.preventDefault();if(authBusy||!directSession)return;
+ authBusy=true;const button=$('#auth-submit');button.disabled=true;$('#auth-cancel').disabled=true;$('#admin-login').disabled=true;$('#auth-error').textContent='';
+ try{await continueDirectLogin();}catch(error){
+  if(error.code==='NotAuthorizedException'||error.code==='ExpiredCodeException'){clearDirectChallenge();$('#error').textContent='인증 시간이 만료되었습니다. 다시 로그인해 주세요.';}
+  else $('#auth-error').textContent=error.message;
+ }finally{authBusy=false;button.disabled=false;$('#auth-cancel').disabled=false;$('#admin-login').disabled=false;}
+});
+$('#auth-cancel').addEventListener('click',()=>{if(!authBusy)clearDirectChallenge();});
 async function logout(){
  if(awsPortalConfig){
+  const hosted=authMode==='hosted',refresh=directRefreshToken;
   awsAccessToken='';resetLogin();
+  if(!hosted){
+   if(refresh)try{await cognitoCall('RevokeToken',{ClientId:awsPortalConfig.clientId,Token:refresh});}catch{$('#error').textContent='로그아웃했습니다. 서버 세션 폐기 확인은 실패했습니다.';}
+   return;
+  }
   const url=new URL('/logout',awsPortalConfig.loginOrigin);
   url.search=new URLSearchParams({client_id:awsPortalConfig.clientId,logout_uri:location.origin+'/'});
   location.assign(url);return;
@@ -109,11 +214,10 @@ $('#logout').addEventListener('click',logout);$('#list-logout').addEventListener
  const ticket=epoch;
  try{
   if(awsPortalConfig){
-   for(const field of ['user','password']){
-    const input=document.getElementById(field);input.hidden=true;input.disabled=true;
-    document.querySelector('label[for='+field+']').hidden=true;
-   }
+   $('#admin-login').hidden=false;
    $('#password-form').hidden=true;
+   $('#aws-profile-note').hidden=false;
+   $('#legacy-profile-note').hidden=true;
    if(!await completeAwsLogin())return;
   }
   const data=await request('/api/session');if(ticket!==epoch)return;account=data.account;await showBuildings();

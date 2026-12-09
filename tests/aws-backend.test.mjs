@@ -10,6 +10,7 @@ function fixture() {
   seed('ACCOUNT','root',{active:true,role:'site_admin'});
   seed('ACCOUNT','staff',{active:true,role:'company_admin',companyIds:['c1']});
   seed('ACCOUNT','customer',{active:true,role:'owner',buildingIds:['b1']});
+  seed('ACCOUNT','deputy',{active:true,role:'sub_admin',buildingIds:['b2']});
   seed('BUILDING','b1',{id:'b1',company_id:'c1',building_name:'Example'});
   seed('BUILDING','b2',{id:'b2',company_id:'c2',building_name:'Other'});
   const handler=createHandler({
@@ -61,4 +62,13 @@ test('sync preserves configurable types and retains the calendar projection acro
   assert.equal(view.building.cleaning[0].day,'2026-12-09');
   assert.equal(Object.hasOwn(view.building.cleaning[0],'internal'),false);
   assert.equal((await call(write,'staff','b1','future-module',{...body,payload:{additional:{field:1}}}))[0],200);
+});
+
+test('deputy accounts can read only their assigned buildings',async()=>{
+  const call=fixture();
+  assert.equal((await call('GET /api/session','deputy'))[1].account.roleLabel,'부관리인');
+  assert.deepEqual((await call('GET /api/buildings','deputy'))[1].buildings.map(b=>b.id),['b2']);
+  assert.equal((await call('GET /api/building','deputy','b1'))[0],404);
+  assert.equal((await call('GET /api/building','deputy','b2'))[0],200);
+  assert.equal((await call(write,'deputy','b2','portal-summary',{}))[0],403);
 });

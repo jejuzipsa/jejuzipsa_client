@@ -100,7 +100,7 @@
                 "Fn::If": [
                   "HasPortalOrigins",
                   {
-                    "Fn::Sub": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; connect-src 'self' ${PortalApiOrigin} ${PortalLoginOrigin}"
+                    "Fn::Sub": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; connect-src 'self' ${PortalApiOrigin} ${PortalLoginOrigin} https://cognito-idp.ap-southeast-2.amazonaws.com"
                   },
                   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
                 ]
