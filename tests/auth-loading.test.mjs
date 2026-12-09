@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';import vm from 'node:vm';
 const read=p=>readFile(new URL('../'+p,import.meta.url),'utf8');
-const a=await read('public/app.js'),h=await read('public/index.html');
+const a=(await read('public/app.js')).replace(/\r\n/g,'\n'),h=await read('public/index.html');
 function boot(search,{fail=false,role='site_admin'}={}){
  const nodes=new Map(),events=[];let resolve;
  const gate=new Promise(r=>resolve=r);
