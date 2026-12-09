@@ -13,7 +13,7 @@ function fixture(){
  const call=(sub,body,view='members',auth_time=t+1,origin='https://jejuzipsa.kr')=>handler({routeKey:body?'POST /api/session/members':view==='buildings'?'GET /api/buildings':'GET /api/session',queryStringParameters:body?{}:{view},headers:{origin},body:JSON.stringify(body),requestContext:{authorizer:{jwt:{claims:{sub,username:sub,token_use:'access',auth_time}}}}});
  return {call,db,users,inviteCount:()=>invitations};
 }
-const create=(role,scope=[])=>({action:'create',username:'newuser',email:'fake@example.test',role,scope});
+const create=(role,scope=[])=>({action:'create',username:'newuser',password:'SyntheticPassword12!',contact:'010-0000-0000',role,scope});
 test('site creates main administrators only; main creates own scoped children only',async()=>{
  const f=fixture();
  assert.equal((await f.call('root',create('owner'))).statusCode,400);
@@ -47,4 +47,26 @@ test('child building access is bounded by active parent company and cutoff',asyn
  assert.equal((await f.call('root',{action:'enable',username:'mainA'})).statusCode,200);
  assert.equal((await f.call('childA',null,'buildings',t-1)).statusCode,401);
  assert.equal((await f.call('childA',null,'buildings',t+1)).statusCode,200);
+});
+
+test('direct issuance validates password and contact, never stores or returns password',async()=>{
+ const f=fixture();
+ assert.equal((await f.call('root',{...create('company_admin'),password:'short'})).statusCode,400);
+ assert.equal((await f.call('root',{...create('company_admin'),contact:''})).statusCode,400);
+ const p=await f.call('root',create('company_admin'));
+ assert.equal(p.statusCode,201);assert.equal(f.db.get('ACCOUNT/new1').contact,'010-0000-0000');
+ assert.ok(!p.body.includes('SyntheticPassword12!'));assert.ok(!JSON.stringify([...f.db.values()]).includes('SyntheticPassword12!'));
+});
+test('member counts use actual assigned accessible buildings, and personal info is self-only',async()=>{
+ const f=fixture(),list=JSON.parse((await f.call('root')).body);
+ assert.equal(list.users.find(x=>x.username==='mainA').buildingCount,1);
+ assert.equal(list.users.find(x=>x.username==='childA').buildingCount,1);
+ const own={action:'self-info',contact:'010-1111-2222',email:'owner@example.test',address:'Example street'};
+ assert.equal((await f.call('childA',{...own,sub:'childB'})).statusCode,400);
+ assert.equal((await f.call('childA',own,'members',t+1,'https://foreign.example')).statusCode,403);
+ assert.equal((await f.call('childA',own)).statusCode,200);
+ assert.equal(JSON.parse((await f.call('childA',null,'myinfo')).body).info.address,'Example street');
+ assert.equal(JSON.parse((await f.call('childB',null,'myinfo')).body).info.address,'');
+ assert.equal(JSON.parse((await f.call('mainA')).body).users[0].contact,'010-1111-2222');
+ assert.equal(f.db.get('ACCOUNT/childA').role,'owner');
 });
