@@ -31,3 +31,15 @@ test('OAuth callback does not reveal login form before admin screen',async()=>{
 test('callback failure restores usable login form',async()=>{
  const f=boot('?code=example',{fail:true});f.resolve();await f.done;assert.equal(f.$('#login').hidden,false);assert.equal(f.$('#auth-loading').hidden,true);assert.deepEqual(f.events,['callback','login failed']);
 });
+
+test('loading uses the approved brand icon and indeterminate segmented bar',async()=>{
+ const c=await read('public/style.css');
+ const loading=h.split('<section id="auth-loading"')[1].split('</section>')[0];
+ assert.match(loading,/class="auth-brand-mark" src="\.\/assets\/brand\/dolhareubang-head\.svg"/);
+ assert.match(loading,/class="auth-pulse-bar" aria-hidden="true"/);
+ assert.equal((loading.match(/<span><\/span>/g)||[]).length,8);
+ assert.ok(!loading.includes('auth-spinner'));
+ assert.match(c,/\.auth-loading-card h2\{font-family:'Jeju Gothic'/);
+ assert.match(c,/@keyframes jz-auth-pulse-8/);
+ assert.match(c,/prefers-reduced-motion:reduce/);
+});
