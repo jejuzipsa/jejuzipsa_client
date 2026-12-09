@@ -133,6 +133,7 @@ async function request(path,body){
  const res=await fetch(path,options);const data=await res.json();if(!res.ok){const e=new Error(messages[data.error]||'요청을 처리하지 못했습니다.');e.status=res.status;throw e;}return data;
 }
 function resetLogin(message=''){
+ $('#auth-loading').hidden=true;
  $('#operations').hidden=true;$('#operations-open').hidden=true;clearOps();
  if(awsPortalConfig){awsAccessToken='';directRefreshToken='';authMode='';clearDirectChallenge();}
  clearCleaningDetail();
@@ -158,7 +159,7 @@ async function showOperations(){
  const ticket=++epoch;
  clearCleaningDetail();
  for(const id of ['#login','#dashboard','#profile','#building-list','#admin-login'])$(id).hidden=true;
- $('#operations').hidden=false;$('#header-role').textContent=account.roleLabel;$('#header-role').hidden=false;$('#profile-open').hidden=false;$('#operations-open').hidden=false;
+ $('#auth-loading').hidden=true;$('#operations').hidden=false;$('#header-role').textContent=account.roleLabel;$('#header-role').hidden=false;$('#profile-open').hidden=false;$('#operations-open').hidden=false;
  clearOps();$('#ops-refresh').disabled=true;
  try{
   const data=await request('/api/session?view=operations');if(ticket!==epoch)return;
@@ -191,7 +192,7 @@ async function showBuildings(){
    data.buildings.push(...page.buildings);next=page.next;
   }
   account=data.account;$('#operations-open').hidden=!(awsPortalConfig&&account.role==='site_admin');current=null;cleanView=null;$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#header-role').textContent=account.roleLabel;$('#header-role').hidden=false;$('#profile-open').hidden=false;$('#profile').hidden=true;$('#password-form').reset();$('#list-role').textContent=account.roleLabel;
-  $('#login').hidden=true;$('#dashboard').hidden=true;$('#building-list').hidden=false;$('#admin-login').hidden=true;
+  $('#auth-loading').hidden=true;$('#login').hidden=true;$('#dashboard').hidden=true;$('#building-list').hidden=false;$('#admin-login').hidden=true;
   const grid=$('#building-grid');grid.replaceChildren();
   for(const b of data.buildings){
    const card=make('button','building-card');card.type='button';
@@ -257,14 +258,24 @@ $('#logout').addEventListener('click',logout);$('#list-logout').addEventListener
  const ticket=epoch;
  try{
   if(awsPortalConfig){
-   $('#admin-login').hidden=false;
    $('#password-form').hidden=true;
    $('#aws-profile-note').hidden=false;
    $('#legacy-profile-note').hidden=true;
-   if(!await completeAwsLogin())return;
+   // Keep the neutral initial screen visible during the OAuth callback,
+   // never briefly reveal the sign-in form before membership is verified.
+   const params=new URLSearchParams(location.search);
+   if(!params.has('code')&&!params.has('error')){
+    $('#auth-loading').hidden=true;$('#login').hidden=false;$('#admin-login').hidden=false;
+    return;
+   }
+   $('#auth-loading-title').textContent='로그인 확인 중';
+   $('#auth-loading-message').textContent='인증 및 계정 권한을 확인하고 있습니다.';
+   if(!await completeAwsLogin()){resetLogin();return;}
+  }else{
+   $('#auth-loading').hidden=true;$('#login').hidden=false;
   }
   const data=await request('/api/session');if(ticket!==epoch)return;account=data.account;if(awsPortalConfig&&account.role==='site_admin')await showOperations();else await showBuildings();
- }catch(error){if(awsPortalConfig&&ticket===epoch)$('#error').textContent=error.message;}
+ }catch(error){if(ticket===epoch)resetLogin(awsPortalConfig?error.message:'');}
 })();
 
 $('#operations-open').addEventListener('click',showOperations);

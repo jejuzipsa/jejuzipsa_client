@@ -1,0 +1,33 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';import vm from 'node:vm';
+const read=p=>readFile(new URL('../'+p,import.meta.url),'utf8');
+const a=await read('public/app.js'),h=await read('public/index.html');
+function boot(search,{fail=false,role='site_admin'}={}){
+ const nodes=new Map(),events=[];let resolve;
+ const gate=new Promise(r=>resolve=r);
+ const $=id=>{if(!nodes.has(id))nodes.set(id,{hidden:id!=='#auth-loading',textContent:''});return nodes.get(id);};
+ const start=a.indexOf('(async()=>{\n const ticket=epoch;');
+ const end=a.indexOf('\n})();',start)+5;
+ const ctx=vm.createContext({$,epoch:0,awsPortalConfig:{},location:{search},URLSearchParams,account:null,
+  completeAwsLogin:async()=>{events.push('callback');await gate;if(fail)throw Error('login failed');return true;},
+  request:async()=>({account:{role}}),
+  showOperations:async()=>{events.push('operations');$('#auth-loading').hidden=true;},
+  showBuildings:async()=>{events.push('buildings');$('#auth-loading').hidden=true;},
+  resetLogin:message=>{events.push(message);$('#auth-loading').hidden=true;$('#login').hidden=false;}});
+ const done=vm.runInContext(a.slice(start,end),ctx);
+ return {$,events,resolve,done};
+}
+test('initial screen is visible and login form initially hidden',()=>{
+ assert.match(h,/<section id="auth-loading" class="auth-loading"/);
+ assert.match(h,/<section id="login" class="login-shell" hidden>/);
+});
+test('normal visit reveals regular login immediately',async()=>{
+ const f=boot('');await f.done;assert.equal(f.$('#login').hidden,false);assert.equal(f.$('#auth-loading').hidden,true);assert.deepEqual(f.events,[]);
+});
+test('OAuth callback does not reveal login form before admin screen',async()=>{
+ const f=boot('?code=example&state=test');
+ assert.equal(f.$('#login').hidden,true);assert.equal(f.$('#auth-loading').hidden,false);
+ f.resolve();await f.done;assert.deepEqual(f.events,['callback','operations']);assert.equal(f.$('#login').hidden,true);
+});
+test('callback failure restores usable login form',async()=>{
+ const f=boot('?code=example',{fail:true});f.resolve();await f.done;assert.equal(f.$('#login').hidden,false);assert.equal(f.$('#auth-loading').hidden,true);assert.deepEqual(f.events,['callback','login failed']);
+});
