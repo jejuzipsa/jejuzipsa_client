@@ -2,7 +2,7 @@ name: AWS website deploy
 on:
   push:
     branches: [main]
-    paths: ['public/**', '.github/workflows/aws-website.yml', 'scripts/aws-website-assets.txt', 'scripts/configure-aws-portal.mjs']
+    paths: ['public/**', '.github/workflows/aws-website.yml', 'scripts/aws-website-assets.txt', 'scripts/configure-aws-portal.mjs', 'scripts/configure-roadview.mjs']
   workflow_dispatch:
 
 permissions: {}
@@ -45,6 +45,10 @@ jobs:
         env:
           AWS_BACKEND_CONFIG: ${{ vars.AWS_BACKEND_CONFIG }}
         run: node scripts/configure-aws-portal.mjs
+      - name: Configure shared roadview
+        env:
+          KAKAO_MAP_JS_KEY: ${{ secrets.KAKAO_MAP_JS_KEY }}
+        run: node scripts/configure-roadview.mjs
       - name: Publish approved website assets and verify HTTPS
         env:
           BUCKET: ${{ vars.AWS_SITE_BUCKET }}

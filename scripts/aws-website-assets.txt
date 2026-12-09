@@ -12,4 +12,8 @@ favicon.ico
 favicon.svg
 robots.txt
 style.css
+roadview.html
+roadview.js
+roadview.css
+roadview-config.js
 index.html
