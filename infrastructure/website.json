@@ -96,7 +96,15 @@
               "Override": true
             },
             "ContentSecurityPolicy": {
-              "ContentSecurityPolicy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+              "ContentSecurityPolicy": {
+                "Fn::If": [
+                  "HasPortalOrigins",
+                  {
+                    "Fn::Sub": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; connect-src 'self' ${PortalApiOrigin} ${PortalLoginOrigin}"
+                  },
+                  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+                ]
+              },
               "Override": true
             }
           },
@@ -276,6 +284,16 @@
       "Default": "",
       "NoEcho": true,
       "Description": "ARN of the issued ACM certificate in us-east-1. Leave empty to use only the CloudFront domain."
+    },
+    "PortalApiOrigin": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "(^$|https://[a-z0-9]+\\.execute-api\\.ap-southeast-2\\.amazonaws\\.com)"
+    },
+    "PortalLoginOrigin": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "(^$|https://[a-z0-9-]+\\.auth\\.ap-southeast-2\\.amazoncognito\\.com)"
     }
   },
   "Conditions": {
@@ -287,6 +305,34 @@
               "Ref": "WebsiteCertificateArn"
             },
             ""
+          ]
+        }
+      ]
+    },
+    "HasPortalOrigins": {
+      "Fn::And": [
+        {
+          "Fn::Not": [
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "PortalApiOrigin"
+                },
+                ""
+              ]
+            }
+          ]
+        },
+        {
+          "Fn::Not": [
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "PortalLoginOrigin"
+                },
+                ""
+              ]
+            }
           ]
         }
       ]

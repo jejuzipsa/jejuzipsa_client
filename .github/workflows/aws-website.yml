@@ -2,7 +2,7 @@ name: AWS website deploy
 on:
   push:
     branches: [main]
-    paths: ['public/**', '.github/workflows/aws-website.yml', 'scripts/aws-website-assets.txt']
+    paths: ['public/**', '.github/workflows/aws-website.yml', 'scripts/aws-website-assets.txt', 'scripts/configure-aws-portal.mjs']
   workflow_dispatch:
 
 permissions: {}
@@ -41,6 +41,10 @@ jobs:
           role-duration-seconds: 900
           mask-aws-account-id: true
           output-credentials: false
+      - name: Apply AWS portal configuration
+        env:
+          AWS_BACKEND_CONFIG: ${{ vars.AWS_BACKEND_CONFIG }}
+        run: node scripts/configure-aws-portal.mjs
       - name: Publish approved website assets and verify HTTPS
         env:
           BUCKET: ${{ vars.AWS_SITE_BUCKET }}
