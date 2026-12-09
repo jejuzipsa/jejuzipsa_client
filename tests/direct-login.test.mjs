@@ -4,14 +4,14 @@ import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 const read=p=>readFile(new URL('../'+p,import.meta.url),'utf8');
 const source=await read('public/app.js');
-function fixture(responses){
- const els=new Map(),calls=[],shown=[];
+function fixture(responses,{siteAdmin=false,role='owner'}={}){
+ const els=new Map(),calls=[],shown=[],resets=[];
  const $=key=>{if(!els.has(key))els.set(key,{value:'',textContent:'',hidden:false,disabled:false,required:false,reset(){},focus(){}});return els.get(key);};
- const ctx=vm.createContext({$,awsPortalConfig:{clientId:'test-client'},awsAccessToken:'',account:null,
+ const ctx=vm.createContext({$,location:{search:siteAdmin?'?site-admin=1':''},URLSearchParams,awsPortalConfig:{clientId:'test-client'},awsAccessToken:'',account:null,
   fetch:async(url,opt)=>{calls.push({url,operation:opt.headers['X-Amz-Target'],body:JSON.parse(opt.body),credentials:opt.credentials});const r=responses.shift();return {ok:!r.__type,json:async()=>r};},
-  request:async()=>({account:{role:'owner'}}),showBuildings:async()=>shown.push(true),resetLogin:()=>{},Error});
+  request:async()=>({account:{role}}),showBuildings:async()=>shown.push(true),showOperations:async()=>shown.push('admin'),resetLogin:(message,preserve)=>{resets.push([message,preserve]);ctx.awsAccessToken='';ctx.account=null;},Error});
  vm.runInContext(source.slice(source.indexOf('const cognitoEndpoint='),source.indexOf('async function startAwsLogin()')),ctx);
- return {run:s=>vm.runInContext(s,ctx),$,calls,shown};
+ return {run:s=>vm.runInContext(s,ctx),$,calls,shown,resets};
 }
 test('separate footer administrator login and original user fields',async()=>{
  const h=await read('public/index.html'),c=await read('public/style.css'),backend=JSON.parse(await read('infrastructure/backend.json')),site=await read('infrastructure/website.json');
@@ -56,4 +56,14 @@ test('existing OTP challenge and wrong credentials are not accepted as authentic
  const bad=fixture([{__type:'NotAuthorizedException'}]);
  await assert.rejects(bad.run("beginDirectLogin('ordinary','wrong')"),/아이디 또는 비밀번호/);
  assert.equal(bad.run('awsAccessToken'),'');
+});
+
+
+test('desktop administrator entry only accepts verified site administrator',async()=>{
+ const token={AuthenticationResult:{AccessToken:'access'}};
+ const ordinary=fixture([token],{siteAdmin:true});
+ await ordinary.run("beginDirectLogin('ordinary','synthetic')");
+ assert.equal(ordinary.shown.length,0);assert.match(ordinary.resets[0][0],/사이트 관리자/);assert.equal(ordinary.run('awsAccessToken'),'');
+ const admin=fixture([token],{siteAdmin:true,role:'site_admin'});
+ await admin.run("beginDirectLogin('admin','synthetic')");assert.deepEqual(admin.shown,['admin']);
 });

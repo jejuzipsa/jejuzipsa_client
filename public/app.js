@@ -3,6 +3,8 @@ const awsPortalConfig = null; // deployment configuration marker
 let awsAccessToken = '';
 
 const cognitoEndpoint='https://cognito-idp.ap-southeast-2.amazonaws.com/';
+// Navigation intent only; every account role is still verified by the server.
+const siteAdminEntry=typeof location!=='undefined'&&new URLSearchParams(location.search).get('site-admin')==='1';
 let directSession=null,directRefreshToken='',authMode='',authBusy=false;
 
 let rememberedSession=false,refreshPending=null,sessionVersion=0,sessionFeatures=null,lastSessionCheck=0;
@@ -111,7 +113,7 @@ async function acceptDirectResult(result,username){
   awsAccessToken=token;directRefreshToken=result.AuthenticationResult.RefreshToken||'';authMode='direct';
   clearDirectChallenge();
   // Verify account membership through the authenticated API, not user-selected role.
-  try{const data=await request('/api/session');account=data.account;sessionFeatures=data.sessionFeatures||null;await rememberCurrentSession();if(account.role==='site_admin')await showOperations();else await showBuildings();}
+  try{const data=await request('/api/session');account=data.account;if(siteAdminEntry&&account.role!=='site_admin'){resetLogin('사이트 관리자 계정으로 로그인해 주세요.',true);return;}sessionFeatures=data.sessionFeatures||null;await rememberCurrentSession();if(account.role==='site_admin')await showOperations();else await showBuildings();}
   catch(error){awsAccessToken='';directRefreshToken='';authMode='';resetLogin(error.message);}
   return;
  }
@@ -211,7 +213,7 @@ function updateFooterAccount(){
  const button=$('#admin-login');
  const administrator=Boolean(awsPortalConfig&&awsAccessToken&&account?.role==='site_admin');
  button.textContent=administrator?'관리자페이지':'관리자 로그인';
- button.hidden=!awsPortalConfig||Boolean(account&&!administrator)||(administrator&&!$('#operations').hidden);
+ button.hidden=!awsPortalConfig||(siteAdminEntry&&!account)||Boolean(account&&!administrator)||(administrator&&!$('#operations').hidden);
 }
 function navigateAccountHome(){
  if(!account||(awsPortalConfig&&!awsAccessToken))return false;
@@ -222,6 +224,7 @@ function navigateAccountHome(){
 }
 function restoreSignedOutHome(){
  $('#login-form').hidden=false;
+ if(siteAdminEntry){$('#login-title').textContent='사이트 관리자 로그인';$('#login-description').textContent='사이트 관리자 계정으로 접속하세요.';}
  updateFooterAccount();
 }
 
@@ -478,7 +481,7 @@ $('#logout').addEventListener('click',logout);$('#list-logout').addEventListener
    const params=new URLSearchParams(location.search);
    if(!params.has('code')&&!params.has('error')){
     if(!await restoreRememberedSession()){
-     $('#auth-loading').hidden=true;$('#login').hidden=false;$('#admin-login').hidden=false;return;
+     $('#auth-loading').hidden=true;$('#login').hidden=false;$('#admin-login').hidden=false;if(siteAdminEntry)restoreSignedOutHome();return;
     }
    }else{
     $('#auth-loading-title').textContent='로그인 확인 중';
@@ -488,7 +491,7 @@ $('#logout').addEventListener('click',logout);$('#list-logout').addEventListener
   }else{
    $('#auth-loading').hidden=true;$('#login').hidden=false;
   }
-  const data=await request('/api/session');if(ticket!==epoch)return;account=data.account;if(awsPortalConfig){sessionFeatures=data.sessionFeatures||null;if(!rememberedSession)await rememberCurrentSession();}if(awsPortalConfig&&account.role==='site_admin')await showOperations();else await showBuildings();
+  const data=await request('/api/session');if(ticket!==epoch)return;account=data.account;if(awsPortalConfig&&siteAdminEntry&&account.role!=='site_admin'){resetLogin('다른 계정으로 로그인되어 있습니다. 사이트 관리자 계정으로 로그인하면 브라우저 계정이 전환됩니다.',true);return;}if(awsPortalConfig){sessionFeatures=data.sessionFeatures||null;if(!rememberedSession)await rememberCurrentSession();}if(awsPortalConfig&&account.role==='site_admin')await showOperations();else await showBuildings();
  }catch(error){if(ticket===epoch)resetLogin(awsPortalConfig?error.message:'',Boolean(awsPortalConfig&&error.status!==401&&error.status!==403));}
 })();
 
