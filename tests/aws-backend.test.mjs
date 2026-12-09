@@ -15,7 +15,8 @@ function fixture() {
   seed('BUILDING','b2',{id:'b2',company_id:'c2',building_name:'Other'});
   const handler=createHandler({
     get:k=>items.get(name(k)),
-    buildings:()=>({items:[items.get('BUILDING/b1'),items.get('BUILDING/b2')]}),
+    buildings:()=>({items:[...items.entries()].filter(([k])=>k.startsWith('BUILDING/')).map(([,v])=>v)}),
+    insertOnce(item){if(items.has(name(item)))return false;items.set(name(item),item);return true;},
     write(item,receipt,expected){
       if((items.get(name(item))?.revision||0)!==expected||items.has(name(receipt)))return false;
       items.set(name(item),item);items.set(name(receipt),receipt);return true;
@@ -89,4 +90,19 @@ test('OTP is optional per enrolled account and TOTP remains available', async()=
  const pool=template.Resources.Pool.Properties;
  assert.equal(pool.MfaConfiguration,'OPTIONAL');
  assert.ok(pool.EnabledMfas.includes('SOFTWARE_TOKEN_MFA'));
+});
+
+test('PC registration uses authenticated company scope and is idempotent',async()=>{
+ const call=fixture(), id='pc-'+ 'a'.repeat(32);
+ const body={baseRevision:0,schemaVersion:1,requestId:'register',payload:{building_name:'Synthetic building'}};
+ for(const role of ['root','customer','deputy'])assert.equal((await call(write,role,id,'portal-registration',body))[0],403);
+ assert.equal((await call(write,'staff',id,'portal-registration',body))[0],200);
+ assert.equal((await call(write,'staff',id,'portal-registration',body))[0],200);
+ assert.equal((await call(write,'staff',id,'portal-registration',{...body,payload:{building_name:'Changed'}}))[0],409);
+ assert.equal((await call(write,'staff','b2','portal-registration',body))[0],400);
+ assert.equal((await call(write,'staff',id,'portal-summary',{baseRevision:0,schemaVersion:1,requestId:'summary',payload:{units:[{number:'101',status:'공실'}],rent_unpaid:100}}))[0],200);
+ const catalog=(await call('GET /api/buildings','staff'))[1].buildings;
+ const building=catalog.find(b=>b.id===id);
+ assert.equal(building.total_units,1);assert.equal(building.vacant_units,1);assert.equal(building.unpaid,100);
+ assert.equal((await call('GET /api/building','deputy',id))[0],404);
 });

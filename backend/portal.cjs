@@ -414,14 +414,39 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
         const last = event.queryStringParameters?.after;
         if (last !== undefined && !idIsValid(last)) return error(400,'INVALID_CURSOR');
         const page = await store.buildings(last);
-        const buildings = page.items.filter(b => canAccess(profile,b)).map(b => ({
-          id:b.id, building_name:b.building_name, source:'aws', updated_at:b.updated_at,
-          total_units:b.total_units ?? 0, vacant_units:b.vacant_units ?? 0, unpaid:b.unpaid ?? 0
-        }));
+        const visible=page.items.filter(b=>canAccess(profile,b));
+        const buildings=[];
+        // Only read summaries of authorized PC-registered buildings; keep
+        // existing manual catalog entries compatible and cap concurrency.
+        for(let i=0;i<visible.length;i+=8){
+          buildings.push(...await Promise.all(visible.slice(i,i+8).map(async b=>{
+            const base={id:b.id,building_name:b.building_name,source:'aws',updated_at:b.updated_at,total_units:b.total_units??0,vacant_units:b.vacant_units??0,unpaid:b.unpaid??0};
+            if(!b.pc_registered)return base;
+            const record=await store.get(recordKey(b.id,'portal-summary'));
+            if(!record)return base;
+            const summary=summaryOf(b,record);
+            return {...base,updated_at:summary.updated_at,total_units:summary.units.length,vacant_units:summary.units.filter(u=>u.status==='공실').length,unpaid:summary.rent_unpaid+summary.fee_unpaid};
+          })));
+        }
         return reply(200, {account, buildings, next:page.next ?? null});
       }
       const id = event.pathParameters?.buildingId ?? event.queryStringParameters?.id;
       if (!idIsValid(id)) return error(400,'INVALID_BUILDING');
+      // Reserved operation on the existing authenticated PUT route, so no new
+      // infrastructure permissions or public route are needed for registration.
+      if(event.routeKey==='PUT /api/v1/buildings/{buildingId}/records/{kind}'&&event.pathParameters?.kind==='portal-registration'){
+        if(profile.role!=='company_admin')return error(403,'FORBIDDEN');
+        const companies=[...new Set(profile.companyIds||[])].filter(idIsValid);
+        if(companies.length!==1)return error(409,'COMPANY_SELECTION_REQUIRED');
+        const body=decodeBody(event),name=body?.payload?.building_name;
+        if(!/^pc-[a-f0-9]{32}$/.test(id)||body?.baseRevision!==0||body?.schemaVersion!==1||!idIsValid(body?.requestId)||typeof name!=='string'||!name.trim()||name.trim().length>200||Object.keys(body.payload).length!==1)return error(400,'INVALID_BUILDING');
+        const item={...buildingKey(id),id,company_id:companies[0],building_name:name.trim(),registered_by:claims.sub,pc_registered:true,updated_at:now()};
+        const created=await store.insertOnce(item);
+        const current=created?item:await store.get(buildingKey(id));
+        if(!current||!canAccess(profile,current)||current.registered_by!==claims.sub||current.pc_registered!==true)return error(409,'BUILDING_CONFLICT');
+        if(current.building_name!==name.trim())return error(409,'BUILDING_NAME_CONFLICT');
+        return reply(200,{id,building_name:current.building_name,revision:0,updated_at:current.updated_at});
+      }
       const building = await store.get(buildingKey(id));
       if (!canAccess(profile, building)) return error(404,'BUILDING_NOT_FOUND');
       if (event.routeKey === 'GET /api/building') {
