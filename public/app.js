@@ -20,7 +20,7 @@ async function sessionPost(action,body={},authenticated=false){
  if(authenticated)headers.Authorization='Bearer '+awsAccessToken;
  const r=await fetch('/api/session/'+action,{method:'POST',headers,body:JSON.stringify(body),credentials:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)});
  let data;try{data=await r.json();}catch{throw Error('세션 서버에 연결할 수 없습니다.');}
- if(!r.ok)throw Object.assign(Error(data.error==='SESSION_REVOKED'?'관리자가 모든 사용자 로그아웃을 실행했습니다. 다시 로그인해 주세요.':'로그인 세션을 확인할 수 없습니다.'),{status:r.status,code:data.error});
+ if(!r.ok)throw Object.assign(Error(data.error==='SESSION_REVOKED'?'로그인 세션이 종료되었습니다. 다시 로그인해 주세요.':'로그인 세션을 확인할 수 없습니다.'),{status:r.status,code:data.error});
  return data;
 }
 async function rememberCurrentSession(){
@@ -190,7 +190,7 @@ function drawUnits(){const grid=$('#unit-grid');grid.replaceChildren();if(!curre
 function renderBuilding(data){current=data;$('#building-list').hidden=true;$('#profile').hidden=true;$('#login').hidden=true;$('#dashboard').hidden=false;$('#building-title').textContent=data.building_name;$('#stamp').textContent=(data.source==='aws'?'AWS 마지막 갱신 ':data.source==='pc-test'?'PC 마지막 수신 ':'예시 기준일 ')+new Date(data.updated_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});const grid=$('#metrics');grid.replaceChildren();for(const [label,v,cls] of [['전체 호실',data.units.length+'호실'],['공실',data.units.filter(u=>u.status==='공실').length+'호실'],['차임 수납',won(data.rent_received)],['관리비 수납',won(data.fee_received)],['차임 미납',won(data.rent_unpaid),'alert'],['관리비 미납',won(data.fee_unpaid),'alert']]){const x=make('div','metric '+(cls||''));x.append(make('span','',label),make('strong','',v));grid.append(x);}const chart=$('#chart');chart.replaceChildren();const max=Math.max(1,...data.monthly);data.monthly.forEach((n,i)=>{const g=make('div','bar-group'),b=make('i');b.style.height=(n/max*130)+'px';b.title=(i+1)+'월 '+n+'만원';g.append(b,make('span','',i+1+'월'));chart.append(g);});$('#unit-filter').value='all';drawUnits();initCleaning(data);const pc=data.source==='pc-test';for(const el of document.querySelectorAll('[data-tab]'))el.hidden=pc&&el.dataset.tab!=='cleaning';$('#clean-source').textContent=data.source==='aws'?'AWS에 저장된 일정입니다.':pc?'PC에서 수신한 테스트 일정 · 실제 고객 자료 아님':'가상 일정입니다. 실제 PC 일정 동기화 및 관리자 완료 처리는 아직 연결되지 않았습니다.';$('#dashboard-note').textContent=data.source==='aws'?'AWS에서 조회한 관리 현황입니다.':pc?'PC 연동 테스트 전용 · 수신 자료는 7일 후 만료됩니다.':'이 화면은 가상 데이터로 구성된 개발용 샘플입니다.';tab(pc?'cleaning':'overview');}
 $('#unit-filter').addEventListener('change',drawUnits);document.querySelectorAll('[data-tab]').forEach(el=>el.addEventListener('click',()=>tab(el.dataset.tab)));
 
-const messages={SESSION_REVOKED:'관리자가 모든 사용자 로그아웃을 실행했습니다. 다시 로그인해 주세요.',AUTH_STORAGE_NOT_CONFIGURED:'관리자 인증 설정이 아직 완료되지 않았습니다.',AUTH_STORAGE_UNAVAILABLE:'인증 서버에 연결할 수 없습니다.',INVALID_CREDENTIALS:'아이디 또는 비밀번호를 확인해 주세요.',TOO_MANY_ATTEMPTS:'로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.',LOGIN_REQUIRED:'로그인 시간이 만료되었습니다. 다시 로그인해 주세요.',ORIGIN_DENIED:'정식 접속 주소에서 로그인해 주세요.',INVALID_CURRENT_PASSWORD:'현재 비밀번호가 일치하지 않습니다.',PASSWORD_LENGTH:'새 비밀번호는 12~256자로 설정해 주세요.',PASSWORD_UNCHANGED:'기존 비밀번호와 다른 비밀번호를 입력하세요.',PASSWORD_CHANGE_CONFLICT:'계정 상태가 변경되었습니다. 다시 로그인해 주세요.'};
+const messages={SESSION_REVOKED:'로그인 세션이 종료되었습니다. 다시 로그인해 주세요.',AUTH_STORAGE_NOT_CONFIGURED:'관리자 인증 설정이 아직 완료되지 않았습니다.',AUTH_STORAGE_UNAVAILABLE:'인증 서버에 연결할 수 없습니다.',INVALID_CREDENTIALS:'아이디 또는 비밀번호를 확인해 주세요.',TOO_MANY_ATTEMPTS:'로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.',LOGIN_REQUIRED:'로그인 시간이 만료되었습니다. 다시 로그인해 주세요.',ORIGIN_DENIED:'정식 접속 주소에서 로그인해 주세요.',INVALID_CURRENT_PASSWORD:'현재 비밀번호가 일치하지 않습니다.',PASSWORD_LENGTH:'새 비밀번호는 12~256자로 설정해 주세요.',PASSWORD_UNCHANGED:'기존 비밀번호와 다른 비밀번호를 입력하세요.',PASSWORD_CHANGE_CONFLICT:'계정 상태가 변경되었습니다. 다시 로그인해 주세요.'};
 async function request(path,body){
  const options={credentials:'same-origin',cache:'no-store'};
  if(body!==undefined){options.method='POST';options.headers={'Content-Type':'application/json'};options.body=JSON.stringify(body);}
@@ -533,7 +533,7 @@ $('#profile-open').addEventListener('click',async()=>{
  clearMembers();
  clearCleaningDetail();
  const ticket=++epoch;
- try{const data=await request('/api/session');if(ticket!==epoch)return;account=data.account;$('#profile-user').textContent=account.username;$('#profile-role').textContent=account.roleLabel;$('#password-form').reset();$('#profile-error').textContent='';$('#login').hidden=true;$('#building-list').hidden=true;$('#dashboard').hidden=true;$('#operations').hidden=true;$('#profile').hidden=false;updateFooterAccount();$('#myinfo-panel').hidden=!(awsPortalConfig&&sessionFeatures?.myInfo);$('#myinfo-form').reset();$('#myinfo-message').textContent='';if(!$('#myinfo-panel').hidden){try{const result=await request('/api/session?view=myinfo');if(ticket===epoch)fillMyInfo(result.info);}catch(err){if(ticket===epoch)$('#myinfo-message').textContent='내 정보를 불러오지 못했습니다.';}}}
+ try{const data=await request('/api/session');if(ticket!==epoch)return;account=data.account;if(awsPortalConfig)sessionFeatures=data.sessionFeatures||null;$('#password-form').hidden=!!awsPortalConfig&&!sessionFeatures?.changePassword;$('#profile-user').textContent=account.username;$('#profile-role').textContent=account.roleLabel;$('#password-form').reset();$('#profile-error').textContent='';$('#login').hidden=true;$('#building-list').hidden=true;$('#dashboard').hidden=true;$('#operations').hidden=true;$('#profile').hidden=false;updateFooterAccount();$('#myinfo-panel').hidden=!(awsPortalConfig&&sessionFeatures?.myInfo);$('#myinfo-form').reset();$('#myinfo-message').textContent='';if(!$('#myinfo-panel').hidden){try{const result=await request('/api/session?view=myinfo');if(ticket===epoch)fillMyInfo(result.info);}catch(err){if(ticket===epoch)$('#myinfo-message').textContent='내 정보를 불러오지 못했습니다.';}}}
  catch(e){if(ticket===epoch)resetLogin(e.message);}
 });
 function fillMyInfo(info){for(const key of ['contact','email','address'])$('#myinfo-'+key).value=info?.[key]||'';}
@@ -554,8 +554,26 @@ $('#password-form').addEventListener('submit',async e=>{
  if(newPassword!==confirm){$('#profile-error').textContent='새 비밀번호 확인이 일치하지 않습니다.';return;}
  if(newPassword===currentPassword){$('#profile-error').textContent=messages.PASSWORD_UNCHANGED;return;}
  btn.disabled=true;$('#profile-error').textContent='';e.currentTarget.reset();const ticket=++epoch;
- try{await request('/api/change-password',{currentPassword,newPassword});resetLogin('비밀번호를 변경했습니다. 새 비밀번호로 로그인하세요.');}
- catch(err){if(ticket===epoch){if(err.status===401||err.status===409)resetLogin(err.message);else $('#profile-error').textContent=err.message;}}
+ try{
+  if(awsPortalConfig){
+   if(!sessionFeatures?.changePassword)throw Error('비밀번호 변경 서버가 아직 준비되지 않았습니다.');
+   const expires=tokenExpiry(awsAccessToken);
+   if(expires&&expires-Date.now()<60000)await refreshAccessToken();
+   const result=await sessionPost('members',{action:'self-password',currentPassword,newPassword},true);
+   if(!result.changed)throw Error('비밀번호 변경 결과를 확인할 수 없습니다.');
+   const hosted=authMode==='hosted',message=result.sessionsRevoked?'비밀번호를 변경했습니다. 새 비밀번호로 로그인하세요.':'비밀번호를 변경했습니다. 일부 세션 종료 확인이 완료되지 않았습니다. 새 비밀번호로 로그인하세요.';
+   resetLogin(message);
+   if(hosted){
+    alert(message);
+    const url=new URL('/logout',awsPortalConfig.loginOrigin);
+    url.search=new URLSearchParams({client_id:awsPortalConfig.clientId,logout_uri:location.origin+'/'});
+    location.assign(url);
+   }
+  }else{
+   await request('/api/change-password',{currentPassword,newPassword});resetLogin('비밀번호를 변경했습니다. 새 비밀번호로 로그인하세요.');
+  }
+ }
+ catch(err){if(ticket===epoch){if(err.status===401||err.status===409)resetLogin(err.message);else $('#profile-error').textContent=({INVALID_CURRENT_PASSWORD:'현재 비밀번호를 확인해 주세요. 로그인 상태가 만료되었다면 다시 로그인하세요.',INVALID_INITIAL_PASSWORD:'새 비밀번호는 12자 이상, 영문 대소문자·숫자·특수문자를 포함하고 공백이 없어야 합니다. 이전에 사용한 비밀번호는 제한될 수 있습니다.',PASSWORD_UNCHANGED:messages.PASSWORD_UNCHANGED,TOO_MANY_ATTEMPTS:messages.TOO_MANY_ATTEMPTS,PASSWORD_CHANGE_UNCONFIRMED:'변경 결과를 확인하지 못했습니다. 잠시 후 새 비밀번호로 로그인할 수 있는지 확인하세요.'})[err.code]||err.message;}}
  finally{btn.disabled=false;}
 });
 

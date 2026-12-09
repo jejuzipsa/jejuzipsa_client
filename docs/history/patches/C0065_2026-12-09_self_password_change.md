@@ -1,0 +1,4 @@
+# C0065
+
+## C0065 — 내 정보 본인 비밀번호 변경 / v0.1.25
+2026-12-09T23:44:36.334+09:00 (KST) | 기준 dbe15357ff61f3e81c39bd012679d0f8f6a9c1df. 사용자 요구: 내 정보에서 본인 비밀번호 변경. 기존 Vercel 비밀번호 변경 폼 및 API는 보존. AWS 로그인 시 서버 기능 지원 확인 후 현재 비밀번호/새 비밀번호/확인 폼 표시. 기존 POST /api/session/members self-password action 재사용(서버 JWT 본인 및 Origin 확인, 요청 계정 지정 불가), Cognito ChangePassword AccessToken 및 현재/새 비밀번호로 검증, 기존 12자 정책 유지. 비밀번호 미저장/미출력, 입력값 초기화. 성공 후 계정별 AUTH#USER_CUTOFF 조건부 기록 및 Cognito GlobalSignOut, 기존 access/refresh 및 서버 세션 복원 차단, 동일 계정만 재로그인. Hosted UI 쿠키 로그아웃 경로 사용. 부분 실패는 비밀번호 변경 성공과 세션 폐기 미완료 구분, 실제 재인증/네트워크 확인 필요. 기존 DB/IAM/CloudFront 경로 재사용, 추가 리소스 없음. 모든 역할 본인 변경 가능, 관리자의 다른 회원 비밀번호 초기화는 별도 후속. 참고 https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_ChangePassword.html ; https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_GlobalSignOut.html ; C0064. 테스트 추가, CI/자동 배포/실제 계정 테스트 미확인. 실제 운영 비밀번호 변경 없음. 이전 기록 보존.

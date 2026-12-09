@@ -127,9 +127,10 @@ const lifetime=30*86400;
 const sec=iso=>Math.floor(Date.parse(iso)/1000);
 const originOK=e=>['https://jejuzipsa.kr','https://www.jejuzipsa.kr'].includes(e.headers?.origin||e.headers?.Origin);
 const authTime=c=>Number.isSafeInteger(Number(c?.auth_time))&&Number(c.auth_time)>0?Number(c.auth_time):0;
+const userCutoffKey=sub=>key('AUTH#USER_CUTOFF',sub);
 async function isRevoked(store,claims){
- const cutoff=await store.get(cutoffKey);
- return !!cutoff&&authTime(claims)<=cutoff.revision;
+ const [global,personal]=await Promise.all([store.get(cutoffKey),idIsValid(claims?.sub)?store.get(userCutoffKey(claims.sub)):null]);
+ return [global,personal].some(c=>Number.isSafeInteger(c?.revision)&&authTime(claims)<=c.revision);
 }
 const cookieName='__Host-jz-session';
 const cookieHandle=e=>{
@@ -260,6 +261,28 @@ function createMembers(store,now,cognito){
     !!old&&childRoles.includes(old.role)&&old.parentSub===sub;
  }
  return {
+ async selfPassword(event,claims){
+  if(!originOK(event))return error(403,'ORIGIN_DENIED');
+  const body=decodeBody(event);
+  if(!body||Object.keys(body).some(k=>!['action','currentPassword','newPassword'].includes(k)))return error(400,'INVALID_PASSWORD_REQUEST');
+  if(typeof body.currentPassword!=='string'||!body.currentPassword.length||body.currentPassword.length>256)return error(400,'INVALID_CURRENT_PASSWORD');
+  if(!validInitialPassword(body.newPassword))return error(400,'INVALID_INITIAL_PASSWORD');
+  if(body.currentPassword===body.newPassword)return error(400,'PASSWORD_UNCHANGED');
+  const token=(event.headers?.authorization||event.headers?.Authorization||'').match(/^Bearer ([A-Za-z0-9_.-]+)$/i)?.[1];
+  if(!token||!authTime(claims))return error(401,'LOGIN_REQUIRED');
+  try{await cognito.changePassword(token,body.currentPassword,body.newPassword);}
+  catch(e){
+   if(e.name==='NotAuthorizedException')return error(400,'INVALID_CURRENT_PASSWORD');
+   if(e.name==='InvalidPasswordException'||e.name==='PasswordHistoryPolicyViolationException')return error(400,'INVALID_INITIAL_PASSWORD');
+   if(['TooManyRequestsException','LimitExceededException'].includes(e.name))return error(429,'TOO_MANY_ATTEMPTS');
+   return error(503,'PASSWORD_CHANGE_UNCONFIRMED');
+  }
+  // Never report the change as failed after Cognito has confirmed it.
+  let cutoff=false,signout=false;
+  try{await store.setCutoff({...userCutoffKey(claims.sub),revision:sec(now()),updated_at:now()});cutoff=true;}catch{}
+  try{await cognito.signOut(token);signout=true;}catch{}
+  return cookieReply(reply(200,{changed:true,sessionsRevoked:cutoff&&signout,applicationSessionsRevoked:cutoff}));
+ },
  async list(event,actor,sub){
   const p=event.queryStringParameters||{},prefix=(p.prefix||'').trim(),cursor=p.cursor;
   if(prefix&&!/^[A-Za-z0-9_.@+-]{1,100}$/.test(prefix)||cursor&&(typeof cursor!=='string'||cursor.length>8192))return error(400,'INVALID_MEMBER_QUERY');
@@ -328,6 +351,10 @@ function memberDirectory(){
   return {users:r.Users||[],next:r.PaginationToken};
  },
  async create(username,password){const r=await call('AdminCreateUser',{Username:username,TemporaryPassword:password,MessageAction:'SUPPRESS'});return r.User;},
+ async changePassword(token,currentPassword,newPassword){
+  return client.send(new sdk.ChangePasswordCommand({AccessToken:token,PreviousPassword:currentPassword,ProposedPassword:newPassword}),{abortSignal:AbortSignal.timeout(6000)});
+ },
+ async signOut(token){return client.send(new sdk.GlobalSignOutCommand({AccessToken:token}),{abortSignal:AbortSignal.timeout(4000)});},
  get:username=>call('AdminGetUser',{Username:username}),
  disable:username=>call('AdminDisableUser',{Username:username}),
  enable:username=>call('AdminEnableUser',{Username:username})
@@ -348,6 +375,7 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
       if(profile.parentSub){const parent=await parentFor(store,profile);if(!parent)return error(403,'FORBIDDEN');if(profileRevoked(parent,claims))return error(401,'SESSION_REVOKED');profile={...profile,parentCompanyIds:parent.companyIds||[]};}
       const account = accountView(profile, claims);
       if(event.routeKey==='GET /api/session'&&event.queryStringParameters?.view==='myinfo')return reply(200,{info:await ownInfo(store,claims.sub,profile)});
+      if(event.routeKey==='POST /api/session/members'&&decodeBody(event)?.action==='self-password')return members?await members.selfPassword(event,claims):error(503,'MEMBER_DIRECTORY_UNAVAILABLE');
       if(event.routeKey==='POST /api/session/members'&&decodeBody(event)?.action==='self-info')return saveOwnInfo(store,event,claims.sub,profile,now);
       if(event.routeKey==='POST /api/session/members'||(event.routeKey==='GET /api/session'&&event.queryStringParameters?.view==='members')){
         if(!['site_admin','company_admin'].includes(profile.role))return error(403,'FORBIDDEN');
@@ -370,7 +398,7 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
         if(store.markActive){
           try{await store.markActive(claims.sub,now());}catch{/* statistics must not interrupt authentication */}
         }
-        return reply(200,{account,sessionFeatures:{globalLogout:!!sessions,persistent:!!sessions,myInfo:true,members:!!members&&['site_admin','company_admin'].includes(profile.role)}});
+        return reply(200,{account,sessionFeatures:{globalLogout:!!sessions,persistent:!!sessions,myInfo:true,changePassword:!!members,members:!!members&&['site_admin','company_admin'].includes(profile.role)}});
       }
       if (event.routeKey === 'GET /api/buildings') {
         const last = event.queryStringParameters?.after;
