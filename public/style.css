@@ -90,3 +90,6 @@
 
 /* C0062 member directory */
 .member-search{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}.member-search input{flex:1;min-width:140px}.ops-table td button{margin:3px 4px 3px 0}.ops-panel #member-form{max-width:620px;padding:18px 0;margin-top:18px;border-top:1px solid var(--line)}#member-form select{font:inherit;width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:white;color:inherit}#member-next{margin-top:12px}
+
+/* C0063: parent / child membership directory */
+.member-group td{background:#e9e5df;font-weight:700;color:#443f38;border-top:1px solid #d4cec5}.member-group.branch td{background:#f5f2ee;padding-left:2rem;font-size:.9rem}.member-child td:first-child{padding-left:3rem}.member-child td:first-child:before{content:'└ ';color:#958b7d}#members-view .ops-table{min-width:760px}

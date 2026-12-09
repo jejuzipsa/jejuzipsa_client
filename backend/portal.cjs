@@ -1,6 +1,6 @@
 const {createHash,randomBytes} = require('node:crypto');
 
-const roles = {site_admin:'사이트 관리자', company_admin:'관리인', sub_admin:'부관리인', owner:'건물주'};
+const roles = {site_admin:'사이트 관리자', company_admin:'메인관리자', sub_admin:'부관리자', owner:'건물주'};
 const idPattern = /^[A-Za-z0-9_-]{1,120}$/;
 const idIsValid = value => typeof value === 'string' && idPattern.test(value);
 const key = (pk, sk) => ({pk, sk});
@@ -18,7 +18,7 @@ function canAccess(profile, building) {
   if (!building) return false;
   if (profile.role === 'site_admin') return true;
   if (profile.role === 'company_admin') return profile.companyIds?.includes(building.company_id) === true;
-  return ['owner','sub_admin'].includes(profile.role) && profile.buildingIds?.includes(building.id) === true;
+  return ['owner','sub_admin'].includes(profile.role) && profile.buildingIds?.includes(building.id) === true && (!profile.parentSub || profile.parentCompanyIds?.includes(building.company_id) === true);
 }
 
 function accountView(profile, claims) {
@@ -170,6 +170,7 @@ function createSessionService(store,now,exchange,revoke){
   if(!s||s.revoked||s.expires_at<=sec(now())||!s.refresh)return denied('LOGIN_REQUIRED');
   const profile=await store.get(profileKey(s.sub));
   if(profile?.active!==true||!Object.hasOwn(roles,profile.role)||profileRevoked(profile,s)||await isRevoked(store,s))return denied('SESSION_REVOKED');
+  if(profile.parentSub){const parent=await parentFor(store,profile);if(!parent||profileRevoked(parent,s))return denied('SESSION_REVOKED');}
   const result=await exchange(s.refresh);
   if(!result)return denied('LOGIN_REQUIRED');
   const latest=await store.get(k);
@@ -201,72 +202,88 @@ async function refreshEndpoint(refresh,op='token'){
 }
 
 
-const memberRoles=['company_admin','sub_admin','owner'];
+const childRoles=['sub_admin','owner'];
+const memberRolesFor=profile=>profile.role==='site_admin'?['company_admin']:childRoles;
 const memberAttr=(user,name)=>(user.Attributes||user.UserAttributes||[]).find(x=>x.Name===name)?.Value;
 const membershipView=(user,profile)=>({
  username:user.Username,sub:memberAttr(user,'sub'),email:memberAttr(user,'email')||'',
  status:user.UserStatus||'',enabled:user.Enabled===true,created:user.UserCreateDate?.toISOString?.()||null,
  role:profile?.role||null,roleLabel:roles[profile?.role]||'미지정',active:profile?.active===true,
- companyIds:profile?.companyIds||[],buildingIds:profile?.buildingIds||[]
+ companyIds:profile?.companyIds||[],buildingIds:profile?.buildingIds||[],
+ parentSub:profile?.parentSub||null,parentUsername:profile?.parentUsername||null
 });
 const profileRevoked=(profile,claims)=>Number(profile?.revokedBefore||0)>0&&authTime(claims)<=profile.revokedBefore;
+async function parentFor(store,profile){
+ if(!childRoles.includes(profile.role)||!idIsValid(profile.parentSub))return null;
+ const parent=await store.get(profileKey(profile.parentSub));
+ return parent?.role==='company_admin'&&parent.active===true?parent:null;
+}
 function createMembers(store,now,cognito){
- async function scopes(){
+ async function scopes(actor){
   const rows=[];let cursor;
   do{const page=await store.buildings(cursor);rows.push(...page.items);cursor=page.next;}while(cursor&&rows.length<1000);
-  return {buildings:rows.map(x=>({id:x.id,name:x.building_name,companyId:x.company_id})),partial:!!cursor};
+  return {buildings:rows.filter(x=>canAccess(actor,x)).map(x=>({id:x.id,name:x.building_name,companyId:x.company_id})),partial:!!cursor};
  }
- async function validate(body){
-  if(!body||!memberRoles.includes(body.role)||!Array.isArray(body.scope)||body.scope.length>100||!body.scope.every(idIsValid))return null;
-  const scope=[...new Set(body.scope)],catalog=await scopes();
-  const known=new Set(catalog.buildings.map(x=>body.role==='company_admin'?x.companyId:x.id));
+ async function validate(body,actor,sub,name,old=null){
+  if(!body||!memberRolesFor(actor).includes(body.role)||!Array.isArray(body.scope)||body.scope.length>100||!body.scope.every(idIsValid))return null;
+  const scope=[...new Set(body.scope)],catalog=await scopes(actor);
+  if(body.role==='company_admin'){
+   const known=new Set([...catalog.buildings.map(x=>x.companyId),...(old?.companyIds||[])]);
+   if(scope.some(x=>!known.has(x)))return null;
+   return {role:body.role,companyIds:scope.length?scope:old?.companyIds?.length?old.companyIds:['company-'+randomBytes(12).toString('hex')],buildingIds:[],parentSub:null,parentUsername:null};
+  }
+  const known=new Set(catalog.buildings.map(x=>x.id));
   if(scope.some(x=>!known.has(x)))return null;
-  return {role:body.role,companyIds:body.role==='company_admin'?scope:[],buildingIds:body.role==='company_admin'?[]:scope};
+  return {role:body.role,companyIds:[],buildingIds:scope,parentSub:sub,parentUsername:name};
+ }
+ function manageable(actor,sub,old){
+  return actor.role==='site_admin'?(!old||old.role==='company_admin'):
+    !!old&&childRoles.includes(old.role)&&old.parentSub===sub;
  }
  return {
- async list(event){
+ async list(event,actor,sub){
   const p=event.queryStringParameters||{},prefix=(p.prefix||'').trim(),cursor=p.cursor;
   if(prefix&&!/^[A-Za-z0-9_.@+-]{1,100}$/.test(prefix)||cursor&&(typeof cursor!=='string'||cursor.length>8192))return error(400,'INVALID_MEMBER_QUERY');
   const result=await cognito.list(prefix,cursor);
-  const users=await Promise.all(result.users.map(async u=>membershipView(u,await store.get(profileKey(memberAttr(u,'sub'))))));
-  return reply(200,{users,next:result.next||null,...await scopes()});
+  const all=await Promise.all(result.users.map(async u=>membershipView(u,await store.get(profileKey(memberAttr(u,'sub'))))));
+  const users=actor.role==='site_admin'?all:all.filter(u=>childRoles.includes(u.role)&&u.parentSub===sub);
+  return reply(200,{users,next:result.next||null,...await scopes(actor)});
  },
- async change(event,actor){
+ async change(event,sub,actor,name){
   if(!originOK(event))return error(403,'ORIGIN_DENIED');
   const body=decodeBody(event),username=body?.username?.trim?.();
   if(typeof username!=='string'||!/^[A-Za-z0-9_.@+-]{1,100}$/.test(username))return error(400,'INVALID_MEMBER');
   const action=body.action;
   if(action==='create'){
-   const fields=await validate(body),email=body.email?.trim?.();
+   const fields=await validate(body,actor,sub,name),email=body.email?.trim?.();
    if(!fields||typeof email!=='string'||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return error(400,'INVALID_MEMBER');
-   // Cognito owns the invitation and temporary password; never return or log either.
    let user;
    try{user=await cognito.create(username,email);}catch(e){if(e.name==='UsernameExistsException')return error(409,'MEMBER_EXISTS');throw e;}
-   const sub=memberAttr(user,'sub');
-   if(!idIsValid(sub))return error(503,'MEMBER_MAPPING_REQUIRED');
-   if(!await store.insertOnce({...profileKey(sub),...fields,active:true,created_at:now(),updated_at:now(),updated_by:actor}))return error(409,'MEMBER_MAPPING_REQUIRED');
+   const target=memberAttr(user,'sub');
+   if(!idIsValid(target))return error(503,'MEMBER_MAPPING_REQUIRED');
+   if(!await store.insertOnce({...profileKey(target),...fields,active:true,created_at:now(),updated_at:now(),updated_by:sub}))return error(409,'MEMBER_MAPPING_REQUIRED');
    return reply(201,{member:membershipView(user,{...fields,active:true})});
   }
   if(!['update','disable','enable','resend'].includes(action))return error(400,'INVALID_MEMBER');
   let user;try{user=await cognito.get(username);}catch(e){if(e.name==='UserNotFoundException')return error(404,'MEMBER_NOT_FOUND');throw e;}
-  const sub=memberAttr(user,'sub');
-  if(!idIsValid(sub)||sub===actor)return error(403,'MEMBER_PROTECTED');
-  const old=await store.get(profileKey(sub));
-  if(old?.role==='site_admin')return error(403,'MEMBER_PROTECTED');
+  if(!user)return error(404,'MEMBER_NOT_FOUND');
+  const target=memberAttr(user,'sub');
+  if(!idIsValid(target)||target===sub)return error(403,'MEMBER_PROTECTED');
+  const old=await store.get(profileKey(target));
+  if(!manageable(actor,sub,old))return error(403,'MEMBER_PROTECTED');
   if(action==='resend'){
-   if(!old||!memberRoles.includes(old.role)||user.UserStatus!=='FORCE_CHANGE_PASSWORD')return error(400,'INVITE_NOT_PENDING');
+   if(!old||user.UserStatus!=='FORCE_CHANGE_PASSWORD')return error(400,'INVITE_NOT_PENDING');
    await cognito.resend(username);
    return reply(200,{ok:true});
   }
   if(action==='update'){
-   const fields=await validate(body);
+   const fields=await validate(body,actor,sub,name,old);
    if(!fields)return error(400,'INVALID_MEMBER_SCOPE');
-   await store.put({...profileKey(sub),...old,...fields,active:old?old.active===true:user.Enabled===true,revokedBefore:Math.max(old?.revokedBefore||0,sec(now())),updated_at:now(),updated_by:actor});
+   await store.put({...profileKey(target),...old,...fields,active:old?old.active===true:user.Enabled===true,revokedBefore:Math.max(old?.revokedBefore||0,sec(now())),updated_at:now(),updated_by:sub});
    return reply(200,{ok:true});
   }
-  if(!old||!memberRoles.includes(old.role))return error(400,'MEMBER_MAPPING_REQUIRED');
-  const next={...profileKey(sub),...old,active:false,revokedBefore:Math.max(old.revokedBefore||0,sec(now())),updated_at:now(),updated_by:actor};
-  // Application authorization is disabled before touching Cognito; failure stays closed.
+  if(!old)return error(400,'MEMBER_MAPPING_REQUIRED');
+  const next={...profileKey(target),...old,active:false,revokedBefore:Math.max(old.revokedBefore||0,sec(now())),updated_at:now(),updated_by:sub};
   await store.put(next);
   if(action==='disable'){await cognito.disable(username);return reply(200,{ok:true});}
   await cognito.enable(username);
@@ -300,14 +317,15 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
       const claims = event.requestContext?.authorizer?.jwt?.claims;
       if (claims?.token_use !== 'access' || !idIsValid(claims.sub)) return error(401,'LOGIN_REQUIRED');
       if(await isRevoked(store,claims))return error(401,'SESSION_REVOKED');
-      const profile = await store.get(profileKey(claims.sub));
+      let profile = await store.get(profileKey(claims.sub));
       if (profile?.active !== true || !Object.hasOwn(roles, profile.role)) return error(403,'FORBIDDEN');
       if(profileRevoked(profile,claims))return error(401,'SESSION_REVOKED');
+      if(profile.parentSub){const parent=await parentFor(store,profile);if(!parent)return error(403,'FORBIDDEN');if(profileRevoked(parent,claims))return error(401,'SESSION_REVOKED');profile={...profile,parentCompanyIds:parent.companyIds||[]};}
       const account = accountView(profile, claims);
       if(event.routeKey==='POST /api/session/members'||(event.routeKey==='GET /api/session'&&event.queryStringParameters?.view==='members')){
-        if(profile.role!=='site_admin')return error(403,'FORBIDDEN');
+        if(!['site_admin','company_admin'].includes(profile.role))return error(403,'FORBIDDEN');
         if(!members)return error(503,'MEMBER_DIRECTORY_UNAVAILABLE');
-        return event.routeKey.startsWith('POST')?await members.change(event,claims.sub):await members.list(event);
+        return event.routeKey.startsWith('POST')?await members.change(event,claims.sub,profile,claims.username||claims.sub):await members.list(event,profile,claims.sub);
       }
       if(event.routeKey==='POST /api/session/persist')return sessions?await sessions.persist(event,claims):error(503,'AUTH_STORAGE_UNAVAILABLE');
       if(event.routeKey==='POST /api/session/logout-all'){
@@ -325,7 +343,7 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
         if(store.markActive){
           try{await store.markActive(claims.sub,now());}catch{/* statistics must not interrupt authentication */}
         }
-        return reply(200,{account,sessionFeatures:{globalLogout:!!sessions,persistent:!!sessions,members:!!members}});
+        return reply(200,{account,sessionFeatures:{globalLogout:!!sessions,persistent:!!sessions,members:!!members&&['site_admin','company_admin'].includes(profile.role)}});
       }
       if (event.routeKey === 'GET /api/buildings') {
         const last = event.queryStringParameters?.after;

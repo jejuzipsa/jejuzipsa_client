@@ -66,7 +66,7 @@ test('sync preserves configurable types and retains the calendar projection acro
 
 test('deputy accounts can read only their assigned buildings',async()=>{
   const call=fixture();
-  assert.equal((await call('GET /api/session','deputy'))[1].account.roleLabel,'부관리인');
+  assert.equal((await call('GET /api/session','deputy'))[1].account.roleLabel,'부관리자');
   assert.deepEqual((await call('GET /api/buildings','deputy'))[1].buildings.map(b=>b.id),['b2']);
   assert.equal((await call('GET /api/building','deputy','b1'))[0],404);
   assert.equal((await call('GET /api/building','deputy','b2'))[0],200);

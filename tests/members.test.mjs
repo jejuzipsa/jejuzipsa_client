@@ -1,35 +1,50 @@
 import test from 'node:test';import assert from 'node:assert/strict';import portal from '../backend/portal.cjs';
 const {createHandler,createMembers}=portal;
-const now=()=> '2026-12-09T14:00:00Z';
+const now=()=> '2026-12-09T14:00:00Z',t=Date.parse(now())/1000;
 function fixture(){
- const db=new Map([['ACCOUNT/root',{role:'site_admin',active:true}],['ACCOUNT/owner',{role:'owner',active:true,buildingIds:['b1']}]]),key=x=>x.pk+'/'+x.sk;
+ const profiles={root:{role:'site_admin',active:true},mainA:{role:'company_admin',active:true,companyIds:['c1']},mainB:{role:'company_admin',active:true,companyIds:['c2']},childA:{role:'owner',active:true,parentSub:'mainA',parentUsername:'mainA',buildingIds:['b1','b2']},childB:{role:'sub_admin',active:true,parentSub:'mainB',buildingIds:['b2']}};
+ const buildings=[{id:'b1',company_id:'c1',building_name:'A'},{id:'b2',company_id:'c2',building_name:'B'}];
+ const db=new Map([...Object.entries(profiles).map(([k,v])=>['ACCOUNT/'+k,v]),...buildings.map(x=>['BUILDING/'+x.id,x])]),key=x=>x.pk+'/'+x.sk;
  const user=(username,sub,status='CONFIRMED')=>({Username:username,Enabled:true,UserStatus:status,Attributes:[{Name:'sub',Value:sub},{Name:'email',Value:'fake@example.test'}]});
- const users=new Map([['root',user('root','root')],['owner',user('owner','owner')]]);let invitations=0;
- const store={get:async k=>db.get(key(k)),put:async x=>db.set(key(x),x),insertOnce:async x=>{if(db.has(key(x)))return false;db.set(key(x),x);return true;},buildings:async()=>({items:[{id:'b1',company_id:'c1',building_name:'Example'}]})};
- const directory={list:async()=>({users:[...users.values()]}),get:async name=>users.get(name),create:async name=>{invitations++;const u=user(name,'newsub','FORCE_CHANGE_PASSWORD');users.set(name,u);return u;},disable:async name=>{users.get(name).Enabled=false;},enable:async name=>{users.get(name).Enabled=true;},resend:async()=>{}};
+ const users=new Map(Object.keys(profiles).map(k=>[k,user(k,k)]));let invitations=0;
+ const store={get:async k=>db.get(key(k)),put:async x=>db.set(key(x),x),insertOnce:async x=>{if(db.has(key(x)))return false;db.set(key(x),x);return true;},buildings:async()=>({items:buildings})};
+ const directory={list:async()=>({users:[...users.values()]}),get:async name=>users.get(name),create:async name=>{invitations++;const u=user(name,'new'+invitations,'FORCE_CHANGE_PASSWORD');users.set(name,u);return u;},disable:async name=>{users.get(name).Enabled=false;},enable:async name=>{users.get(name).Enabled=true;},resend:async()=>{}};
  const handler=createHandler(store,now,null,null,createMembers(store,now,directory));
- const call=(sub,body,origin='https://jejuzipsa.kr',auth_time=Date.parse(now())/1000+1)=>handler({routeKey:body?'POST /api/session/members':'GET /api/session',queryStringParameters:body?{}:{view:'members'},headers:{origin},body:JSON.stringify(body),requestContext:{authorizer:{jwt:{claims:{sub,token_use:'access',auth_time}}}}});
+ const call=(sub,body,view='members',auth_time=t+1,origin='https://jejuzipsa.kr')=>handler({routeKey:body?'POST /api/session/members':view==='buildings'?'GET /api/buildings':'GET /api/session',queryStringParameters:body?{}:{view},headers:{origin},body:JSON.stringify(body),requestContext:{authorizer:{jwt:{claims:{sub,username:sub,token_use:'access',auth_time}}}}});
  return {call,db,users,inviteCount:()=>invitations};
 }
-test('member directory and mutations require administrator, origin and valid building scope',async()=>{
- const f=fixture(),body={action:'create',username:'example-user',email:'fake@example.test',role:'owner',scope:['b1']};
- assert.equal((await f.call('owner')).statusCode,403);
- assert.equal((await f.call('owner',body)).statusCode,403);
- assert.equal((await f.call('root',body,'https://foreign.example')).statusCode,403);
- assert.equal((await f.call('root',{...body,scope:['unknown']})).statusCode,400);
- assert.equal((await f.call('root',{...body,role:'site_admin'})).statusCode,400);
- assert.equal(f.inviteCount(),0);
- assert.equal((await f.call('root',body)).statusCode,201);
- assert.deepEqual(f.db.get('ACCOUNT/newsub').buildingIds,['b1']);
- assert.equal(f.inviteCount(),1);
- const data=JSON.parse((await f.call('root')).body);assert.equal(data.users.length,3);assert.equal(data.buildings[0].companyId,'c1');
-});
-test('protect administrator; disable and re-enable keep prior authentication invalid',async()=>{
+const create=(role,scope=[])=>({action:'create',username:'newuser',email:'fake@example.test',role,scope});
+test('site creates main administrators only; main creates own scoped children only',async()=>{
  const f=fixture();
- assert.equal((await f.call('root',{action:'disable',username:'root'})).statusCode,403);
- assert.equal((await f.call('root',{action:'disable',username:'owner'})).statusCode,200);
- assert.equal(f.db.get('ACCOUNT/owner').active,false);assert.equal(f.users.get('owner').Enabled,false);
- assert.equal((await f.call('root',{action:'enable',username:'owner'})).statusCode,200);
- assert.equal(f.db.get('ACCOUNT/owner').active,true);assert.equal(f.db.get('ACCOUNT/owner').revokedBefore,Date.parse(now())/1000);
- assert.equal((await f.call('owner',null,'https://jejuzipsa.kr',Date.parse(now())/1000-1)).statusCode,401);
+ assert.equal((await f.call('root',create('owner'))).statusCode,400);
+ assert.equal((await f.call('mainA',create('company_admin'))).statusCode,400);
+ assert.equal((await f.call('mainA',create('owner',['b2']))).statusCode,400);
+ assert.equal((await f.call('childA',create('owner'))).statusCode,403);
+ assert.equal((await f.call('mainA',create('owner',['b1']),'members',t+1,'https://foreign.example')).statusCode,403);
+ assert.equal(f.inviteCount(),0);
+ assert.equal((await f.call('root',create('company_admin'))).statusCode,201);
+ assert.match(f.db.get('ACCOUNT/new1').companyIds[0],/^company-/);
+ assert.equal((await f.call('mainA',{...create('owner',['b1']),username:'newowner'})).statusCode,201);
+ assert.equal(f.db.get('ACCOUNT/new2').parentSub,'mainA');
+ assert.deepEqual(f.db.get('ACCOUNT/new2').buildingIds,['b1']);
+});
+test('list and mutations stay within parent hierarchy',async()=>{
+ const f=fixture();
+ assert.equal(JSON.parse((await f.call('root')).body).users.length,5);
+ const list=JSON.parse((await f.call('mainA')).body);
+ assert.deepEqual(list.users.map(x=>x.username),['childA']);
+ assert.deepEqual(list.buildings.map(x=>x.id),['b1']);
+ for(const [sub,target] of [['mainA','childB'],['mainA','mainB'],['root','root'],['root','childA']])
+ assert.equal((await f.call(sub,{action:'disable',username:target})).statusCode,403);
+ assert.equal((await f.call('mainA',{action:'disable',username:'childA'})).statusCode,200);
+ assert.equal(f.db.get('ACCOUNT/childA').active,false);
+});
+test('child building access is bounded by active parent company and cutoff',async()=>{
+ const f=fixture();
+ assert.deepEqual(JSON.parse((await f.call('childA',null,'buildings')).body).buildings.map(x=>x.id),['b1']);
+ assert.equal((await f.call('root',{action:'disable',username:'mainA'})).statusCode,200);
+ assert.equal((await f.call('childA',null,'buildings')).statusCode,403);
+ assert.equal((await f.call('root',{action:'enable',username:'mainA'})).statusCode,200);
+ assert.equal((await f.call('childA',null,'buildings',t-1)).statusCode,401);
+ assert.equal((await f.call('childA',null,'buildings',t+1)).statusCode,200);
 });
