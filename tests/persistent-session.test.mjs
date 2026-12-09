@@ -47,3 +47,17 @@ test('session routes use uncached same-origin CloudFront and browser storage has
  assert.equal(j.Resources.PortalClient.Properties.RefreshTokenValidity,30);
  assert.equal(w.Resources.Distribution.Properties.DistributionConfig.CacheBehaviors['Fn::If'][1][0].PathPattern,'/api/session/*');
 });
+
+test('browser refresh validates the same authenticated account and original session',async()=>{
+ const vm=await import('node:vm');
+ const a=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+ const code=a.slice(a.indexOf('function readToken('),a.indexOf('async function sessionPost('));
+ const ctx=vm.createContext({atob});
+ vm.runInContext(code,ctx);
+ const token=(sub,origin,auth,exp)=>'h.'+Buffer.from(JSON.stringify({sub,origin_jti:origin,auth_time:auth,exp})).toString('base64url')+'.s';
+ const old=token('alice','s1',1,10);
+ ctx.old=old;ctx.valid=token('alice','s1',1,20);ctx.changed=token('bob','s2',2,20);ctx.other=token('alice','s2',1,20);
+ assert.equal(vm.runInContext('sameSession(old,valid)',ctx),true);
+ assert.equal(vm.runInContext('sameSession(old,changed)',ctx),false);
+ assert.equal(vm.runInContext('sameSession(old,other)',ctx),false);
+});

@@ -9,7 +9,12 @@ let rememberedSession=false,refreshPending=null,sessionVersion=0,sessionFeatures
 const rememberMarker='jz-session-present';
 function setRememberMarker(value){try{if(value)localStorage.setItem(rememberMarker,'1');else localStorage.removeItem(rememberMarker);}catch{}}
 function hasRememberMarker(){try{return localStorage.getItem(rememberMarker)==='1';}catch{return false;}}
-function tokenExpiry(token){try{return Number(JSON.parse(atob(token.split('.')[1].replaceAll('-','+').replaceAll('_','/'))).exp)*1000||0;}catch{return 0;}}
+function readToken(token){try{return JSON.parse(atob(token.split('.')[1].replaceAll('-','+').replaceAll('_','/')));}catch{return null;}}
+function tokenExpiry(token){return Number(readToken(token)?.exp)*1000||0;}
+function sameSession(oldToken,newToken){
+ const a=readToken(oldToken),b=readToken(newToken);
+ return !!a&&!!b&&a.sub===b.sub&&a.auth_time===b.auth_time&&!!a.origin_jti&&a.origin_jti===b.origin_jti;
+}
 async function sessionPost(action,body={},authenticated=false){
  const headers={'Content-Type':'application/json'};
  if(authenticated)headers.Authorization='Bearer '+awsAccessToken;
@@ -38,7 +43,7 @@ async function restoreRememberedSession(){
 }
 async function refreshAccessToken(){
  if(refreshPending)return refreshPending;
- const version=sessionVersion;
+ const version=sessionVersion,previous=awsAccessToken;
  refreshPending=(async()=>{
   let token;
   if(rememberedSession){const result=await sessionPost('restore');token=result.accessToken;}
@@ -53,12 +58,12 @@ async function refreshAccessToken(){
     token=result.AuthenticationResult?.AccessToken;
    }
   }
-  if(typeof token!=='string'||version!==sessionVersion)throw Object.assign(Error('다시 로그인해 주세요.'),{status:401});
+  if(typeof token!=='string'||version!==sessionVersion||!sameSession(previous,token))throw Object.assign(Error('로그인 계정이 변경되었거나 세션이 만료되었습니다. 다시 로그인해 주세요.'),{status:401});
   awsAccessToken=token;
  })().finally(()=>{refreshPending=null;});
  return refreshPending;
 }
-function forgetSession(){++sessionVersion;rememberedSession=false;sessionFeatures=null;lastSessionCheck=0;setRememberMarker(false);}
+function forgetSession(preserveMarker=false){++sessionVersion;rememberedSession=false;sessionFeatures=null;lastSessionCheck=0;if(!preserveMarker)setRememberMarker(false);}
 async function checkActiveSession(){
  if(!awsPortalConfig||!account||!awsAccessToken||document.hidden||Date.now()-lastSessionCheck<60000)return;
  lastSessionCheck=Date.now();
@@ -218,10 +223,10 @@ function restoreSignedOutHome(){
  updateFooterAccount();
 }
 
-function resetLogin(message=''){
+function resetLogin(message='',preserveMarker=false){
  $('#auth-loading').hidden=true;
  $('#operations').hidden=true;$('#operations-open').hidden=true;clearOps();
- if(awsPortalConfig){forgetSession();awsAccessToken='';directRefreshToken='';authMode='';clearDirectChallenge();}
+ if(awsPortalConfig){forgetSession(preserveMarker);awsAccessToken='';directRefreshToken='';authMode='';clearDirectChallenge();}
  clearCleaningDetail();
  epoch++;account=null;current=null;$('#building-grid').replaceChildren();$('#metrics').replaceChildren();$('#unit-grid').replaceChildren();$('#chart').replaceChildren();$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#clean-summary').textContent='';$('#clean-date').textContent='';$('#clean-month').textContent='';cleanView=null;
  $('#building-list').hidden=true;$('#dashboard').hidden=true;$('#login').hidden=false;$('#admin-login').hidden=!awsPortalConfig;$('#header-role').textContent='';$('#header-role').hidden=true;$('#profile-open').hidden=true;$('#profile').hidden=true;$('#password-form').reset();$('#profile-user').textContent='';$('#profile-role').textContent='';$('#profile-error').textContent='';$('#login-form').reset();restoreSignedOutHome();$('#error').textContent=message;
@@ -364,7 +369,7 @@ $('#logout').addEventListener('click',logout);$('#list-logout').addEventListener
    $('#auth-loading').hidden=true;$('#login').hidden=false;
   }
   const data=await request('/api/session');if(ticket!==epoch)return;account=data.account;if(awsPortalConfig){sessionFeatures=data.sessionFeatures||null;if(!rememberedSession)await rememberCurrentSession();}if(awsPortalConfig&&account.role==='site_admin')await showOperations();else await showBuildings();
- }catch(error){if(ticket===epoch)resetLogin(awsPortalConfig?error.message:'');}
+ }catch(error){if(ticket===epoch)resetLogin(awsPortalConfig?error.message:'',Boolean(awsPortalConfig&&error.status!==401&&error.status!==403));}
 })();
 
 $('#brand-home').addEventListener('click',event=>{
