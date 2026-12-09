@@ -216,6 +216,22 @@
                     "cloudwatch:GetMetricStatistics"
                   ],
                   "Resource": "*"
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "cognito-idp:ListUsers",
+                    "cognito-idp:AdminGetUser",
+                    "cognito-idp:AdminCreateUser",
+                    "cognito-idp:AdminDisableUser",
+                    "cognito-idp:AdminEnableUser"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "Pool",
+                      "Arn"
+                    ]
+                  }
                 }
               ]
             }
@@ -258,6 +274,9 @@
             },
             "PORTAL_CLIENT_ID": {
               "Ref": "PortalClient"
+            },
+            "PORTAL_POOL": {
+              "Ref": "Pool"
             }
           }
         },
@@ -589,6 +608,30 @@
       "Metadata": {
         "com.aws.cloudformation.Context": {
           "why": "Application session logout-all; verify origin and authorization in Lambda."
+        }
+      }
+    },
+    "SessionMembers": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "POST /api/session/members",
+        "Target": {
+          "Fn::Sub": "integrations/${Integration}"
+        },
+        "AuthorizationType": "JWT",
+        "AuthorizerId": {
+          "Ref": "Authorizer"
+        },
+        "AuthorizationScopes": [
+          "aws.cognito.signin.user.admin"
+        ]
+      },
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Site administrator member management; server checks role and origin."
         }
       }
     }

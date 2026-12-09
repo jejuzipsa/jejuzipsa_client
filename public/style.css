@@ -87,3 +87,6 @@
 
 
 .danger-action{background:#fff5f2;color:#a83936;border:1px solid #e3c5c2;padding:12px 18px}.danger-action:hover{background:#f7e3df}.danger-action:disabled{opacity:.5;cursor:wait}
+
+/* C0062 member directory */
+.member-search{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}.member-search input{flex:1;min-width:140px}.ops-table td button{margin:3px 4px 3px 0}.ops-panel #member-form{max-width:620px;padding:18px 0;margin-top:18px;border-top:1px solid var(--line)}#member-form select{font:inherit;width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:white;color:inherit}#member-next{margin-top:12px}

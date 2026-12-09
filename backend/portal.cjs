@@ -169,7 +169,7 @@ function createSessionService(store,now,exchange,revoke){
   const k=sessionKey(h),s=await store.get(k);
   if(!s||s.revoked||s.expires_at<=sec(now())||!s.refresh)return denied('LOGIN_REQUIRED');
   const profile=await store.get(profileKey(s.sub));
-  if(profile?.active!==true||!Object.hasOwn(roles,profile.role)||await isRevoked(store,s))return denied('SESSION_REVOKED');
+  if(profile?.active!==true||!Object.hasOwn(roles,profile.role)||profileRevoked(profile,s)||await isRevoked(store,s))return denied('SESSION_REVOKED');
   const result=await exchange(s.refresh);
   if(!result)return denied('LOGIN_REQUIRED');
   const latest=await store.get(k);
@@ -200,7 +200,99 @@ async function refreshEndpoint(refresh,op='token'){
  return data;
 }
 
-function createHandler(store, now = () => new Date().toISOString(), operations = null, sessions = null) {
+
+const memberRoles=['company_admin','sub_admin','owner'];
+const memberAttr=(user,name)=>(user.Attributes||user.UserAttributes||[]).find(x=>x.Name===name)?.Value;
+const membershipView=(user,profile)=>({
+ username:user.Username,sub:memberAttr(user,'sub'),email:memberAttr(user,'email')||'',
+ status:user.UserStatus||'',enabled:user.Enabled===true,created:user.UserCreateDate?.toISOString?.()||null,
+ role:profile?.role||null,roleLabel:roles[profile?.role]||'미지정',active:profile?.active===true,
+ companyIds:profile?.companyIds||[],buildingIds:profile?.buildingIds||[]
+});
+const profileRevoked=(profile,claims)=>Number(profile?.revokedBefore||0)>0&&authTime(claims)<=profile.revokedBefore;
+function createMembers(store,now,cognito){
+ async function scopes(){
+  const rows=[];let cursor;
+  do{const page=await store.buildings(cursor);rows.push(...page.items);cursor=page.next;}while(cursor&&rows.length<1000);
+  return {buildings:rows.map(x=>({id:x.id,name:x.building_name,companyId:x.company_id})),partial:!!cursor};
+ }
+ async function validate(body){
+  if(!body||!memberRoles.includes(body.role)||!Array.isArray(body.scope)||body.scope.length>100||!body.scope.every(idIsValid))return null;
+  const scope=[...new Set(body.scope)],catalog=await scopes();
+  const known=new Set(catalog.buildings.map(x=>body.role==='company_admin'?x.companyId:x.id));
+  if(scope.some(x=>!known.has(x)))return null;
+  return {role:body.role,companyIds:body.role==='company_admin'?scope:[],buildingIds:body.role==='company_admin'?[]:scope};
+ }
+ return {
+ async list(event){
+  const p=event.queryStringParameters||{},prefix=(p.prefix||'').trim(),cursor=p.cursor;
+  if(prefix&&!/^[A-Za-z0-9_.@+-]{1,100}$/.test(prefix)||cursor&&(typeof cursor!=='string'||cursor.length>8192))return error(400,'INVALID_MEMBER_QUERY');
+  const result=await cognito.list(prefix,cursor);
+  const users=await Promise.all(result.users.map(async u=>membershipView(u,await store.get(profileKey(memberAttr(u,'sub'))))));
+  return reply(200,{users,next:result.next||null,...await scopes()});
+ },
+ async change(event,actor){
+  if(!originOK(event))return error(403,'ORIGIN_DENIED');
+  const body=decodeBody(event),username=body?.username?.trim?.();
+  if(typeof username!=='string'||!/^[A-Za-z0-9_.@+-]{1,100}$/.test(username))return error(400,'INVALID_MEMBER');
+  const action=body.action;
+  if(action==='create'){
+   const fields=await validate(body),email=body.email?.trim?.();
+   if(!fields||typeof email!=='string'||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return error(400,'INVALID_MEMBER');
+   // Cognito owns the invitation and temporary password; never return or log either.
+   let user;
+   try{user=await cognito.create(username,email);}catch(e){if(e.name==='UsernameExistsException')return error(409,'MEMBER_EXISTS');throw e;}
+   const sub=memberAttr(user,'sub');
+   if(!idIsValid(sub))return error(503,'MEMBER_MAPPING_REQUIRED');
+   if(!await store.insertOnce({...profileKey(sub),...fields,active:true,created_at:now(),updated_at:now(),updated_by:actor}))return error(409,'MEMBER_MAPPING_REQUIRED');
+   return reply(201,{member:membershipView(user,{...fields,active:true})});
+  }
+  if(!['update','disable','enable','resend'].includes(action))return error(400,'INVALID_MEMBER');
+  let user;try{user=await cognito.get(username);}catch(e){if(e.name==='UserNotFoundException')return error(404,'MEMBER_NOT_FOUND');throw e;}
+  const sub=memberAttr(user,'sub');
+  if(!idIsValid(sub)||sub===actor)return error(403,'MEMBER_PROTECTED');
+  const old=await store.get(profileKey(sub));
+  if(old?.role==='site_admin')return error(403,'MEMBER_PROTECTED');
+  if(action==='resend'){
+   if(!old||!memberRoles.includes(old.role)||user.UserStatus!=='FORCE_CHANGE_PASSWORD')return error(400,'INVITE_NOT_PENDING');
+   await cognito.resend(username);
+   return reply(200,{ok:true});
+  }
+  if(action==='update'){
+   const fields=await validate(body);
+   if(!fields)return error(400,'INVALID_MEMBER_SCOPE');
+   await store.put({...profileKey(sub),...old,...fields,active:old?old.active===true:user.Enabled===true,revokedBefore:Math.max(old?.revokedBefore||0,sec(now())),updated_at:now(),updated_by:actor});
+   return reply(200,{ok:true});
+  }
+  if(!old||!memberRoles.includes(old.role))return error(400,'MEMBER_MAPPING_REQUIRED');
+  const next={...profileKey(sub),...old,active:false,revokedBefore:Math.max(old.revokedBefore||0,sec(now())),updated_at:now(),updated_by:actor};
+  // Application authorization is disabled before touching Cognito; failure stays closed.
+  await store.put(next);
+  if(action==='disable'){await cognito.disable(username);return reply(200,{ok:true});}
+  await cognito.enable(username);
+  await store.put({...next,active:true});
+  return reply(200,{ok:true});
+ }
+ };
+}
+function memberDirectory(){
+ const sdk=require('@aws-sdk/client-cognito-identity-provider');
+ const client=new sdk.CognitoIdentityProviderClient({maxAttempts:1});
+ const call=(name,args)=>client.send(new sdk[name+'Command']({UserPoolId:process.env.PORTAL_POOL,...args}),{abortSignal:AbortSignal.timeout(6000)});
+ return {
+ async list(prefix,cursor){
+  const r=await call('ListUsers',{Limit:20,...(prefix?{Filter:'username ^= "'+prefix+'"'}:{}),...(cursor?{PaginationToken:cursor}:{})});
+  return {users:r.Users||[],next:r.PaginationToken};
+ },
+ async create(username,email){const r=await call('AdminCreateUser',{Username:username,UserAttributes:[{Name:'email',Value:email}],DesiredDeliveryMediums:['EMAIL']});return r.User;},
+ get:username=>call('AdminGetUser',{Username:username}),
+ resend:username=>call('AdminCreateUser',{Username:username,MessageAction:'RESEND',DesiredDeliveryMediums:['EMAIL']}),
+ disable:username=>call('AdminDisableUser',{Username:username}),
+ enable:username=>call('AdminEnableUser',{Username:username})
+ };
+}
+
+function createHandler(store, now = () => new Date().toISOString(), operations = null, sessions = null, members = null) {
   return async event => {
     try {
       if(event.routeKey==='POST /api/session/restore')return sessions?await sessions.restore(event):error(503,'AUTH_STORAGE_UNAVAILABLE');
@@ -210,7 +302,13 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
       if(await isRevoked(store,claims))return error(401,'SESSION_REVOKED');
       const profile = await store.get(profileKey(claims.sub));
       if (profile?.active !== true || !Object.hasOwn(roles, profile.role)) return error(403,'FORBIDDEN');
+      if(profileRevoked(profile,claims))return error(401,'SESSION_REVOKED');
       const account = accountView(profile, claims);
+      if(event.routeKey==='POST /api/session/members'||(event.routeKey==='GET /api/session'&&event.queryStringParameters?.view==='members')){
+        if(profile.role!=='site_admin')return error(403,'FORBIDDEN');
+        if(!members)return error(503,'MEMBER_DIRECTORY_UNAVAILABLE');
+        return event.routeKey.startsWith('POST')?await members.change(event,claims.sub):await members.list(event);
+      }
       if(event.routeKey==='POST /api/session/persist')return sessions?await sessions.persist(event,claims):error(503,'AUTH_STORAGE_UNAVAILABLE');
       if(event.routeKey==='POST /api/session/logout-all'){
         if(profile.role!=='site_admin'||!originOK(event))return error(403,'FORBIDDEN');
@@ -227,7 +325,7 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
         if(store.markActive){
           try{await store.markActive(claims.sub,now());}catch{/* statistics must not interrupt authentication */}
         }
-        return reply(200,{account,sessionFeatures:{globalLogout:!!sessions,persistent:!!sessions}});
+        return reply(200,{account,sessionFeatures:{globalLogout:!!sessions,persistent:!!sessions,members:!!members}});
       }
       if (event.routeKey === 'GET /api/buildings') {
         const last = event.queryStringParameters?.after;
@@ -281,7 +379,7 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
   };
 }
 
-module.exports = {createHandler, canAccess, createSessionService};
+module.exports = {createHandler, canAccess, createSessionService, createMembers};
 
 let handler;
 module.exports.handler = async event => {
@@ -346,7 +444,7 @@ module.exports.handler = async event => {
       }
     };
     const now=()=>new Date().toISOString();
-    handler=createHandler(store,now,createOperations(store,now),createSessionService(store,now,refresh=>refreshEndpoint(refresh),refresh=>refreshEndpoint(refresh,'revoke')));
+    handler=createHandler(store,now,createOperations(store,now),createSessionService(store,now,refresh=>refreshEndpoint(refresh),refresh=>refreshEndpoint(refresh,'revoke')),createMembers(store,now,memberDirectory()));
   }
   return handler(event);
 };

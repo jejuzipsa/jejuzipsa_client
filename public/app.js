@@ -224,6 +224,7 @@ function restoreSignedOutHome(){
 }
 
 function resetLogin(message='',preserveMarker=false){
+ clearMembers();
  $('#auth-loading').hidden=true;
  $('#operations').hidden=true;$('#operations-open').hidden=true;clearOps();
  if(awsPortalConfig){forgetSession(preserveMarker);awsAccessToken='';directRefreshToken='';authMode='';clearDirectChallenge();}
@@ -245,13 +246,88 @@ function clearOps(){
  for(const id of ['#ops-traffic-rows','#ops-cost-rows','#ops-asset-rows','#ops-activity-rows','#ops-budget-rows'])$(id).replaceChildren();
  $('#ops-error').textContent='';
 }
+
+let memberPage=[],memberCatalog=[],memberCursor=null,memberSelected=null,memberBusy=false;
+const memberRolesText={company_admin:'관리인',sub_admin:'부관리인',owner:'건물주'};
+function clearMembers(){
+ memberPage=[];memberCatalog=[];memberCursor=null;memberSelected=null;
+ $('#member-rows').replaceChildren();$('#member-form').hidden=true;$('#member-panel').hidden=true;$('#member-message').textContent='';$('#member-email').value='';$('#member-user').value='';$('#member-search').value='';$('#member-scope').replaceChildren();
+}
+function memberError(error){
+ const map={MEMBER_EXISTS:'이미 등록된 아이디입니다. 목록에서 찾아 관리하세요.',MEMBER_PROTECTED:'메인 관리자 계정은 이 화면에서 변경할 수 없습니다.',INVALID_MEMBER:'아이디·이메일·권한을 확인하세요.',INVALID_MEMBER_SCOPE:'담당 건물 또는 회사 범위를 확인하세요.',MEMBER_MAPPING_REQUIRED:'Cognito와 업무 계정의 연결 상태를 확인해야 합니다.',INVITE_NOT_PENDING:'아직 최초 비밀번호를 변경하지 않은 계정만 초대를 재발송할 수 있습니다.'};
+ $('#member-message').textContent=map[error.code]||error.message||'회원 정보를 처리하지 못했습니다.';
+}
+function renderMemberScope(selected=[]){
+ const role=$('#member-role').value,values=new Map();
+ for(const x of memberCatalog){
+  const id=role==='company_admin'?x.companyId:x.id;
+  if(id)values.set(id,values.has(id)?values.get(id)+' / '+x.name:x.name);
+ }
+ const select=$('#member-scope');select.replaceChildren();
+ for(const [id,name] of values){const option=make('option','',name+' ('+id+')');option.value=id;option.selected=selected.includes(id);select.append(option);}
+ $('#member-scope-note').textContent=role==='company_admin'?'관리인은 선택한 회사 전체 건물에 접근합니다.':'선택한 건물에만 접근합니다.';
+}
+function editMember(member=null){
+ memberSelected=member;
+ $('#member-form').hidden=false;$('#member-user').value=member?.username||'';$('#member-user').readOnly=!!member;
+ $('#member-email').value=member?.email||'';$('#member-email').required=!member;$('#member-email').readOnly=!!member;
+ $('#member-role').value=memberRolesText[member?.role]?member.role:'company_admin';
+ renderMemberScope(member?.role==='company_admin'?member.companyIds:member?.buildingIds);
+ $('#member-form-title').textContent=member?'회원 권한 수정':'회원 발급';
+ $('#member-save').textContent=member?'변경 저장':'초대 이메일 보내기';
+}
+function renderMembers(){
+ const tbody=$('#member-rows');tbody.replaceChildren();
+ for(const m of memberPage){
+  const tr=make('tr'),locked=m.role==='site_admin';
+  for(const text of [m.username,m.email,m.roleLabel,m.active&&m.enabled?'사용 중':m.role?'중지':'권한 미등록',m.status])tr.append(make('td','',text||'—'));
+  const actions=make('td');
+  const add=(label,fn)=>{const el=make('button','secondary small',label);el.type='button';el.addEventListener('click',fn);actions.append(el);};
+  if(!locked){
+   add('권한 수정',()=>editMember(m));
+   if(m.role)add(m.active&&m.enabled?'사용 중지':'활성화',()=>changeMember({action:m.active&&m.enabled?'disable':'enable',username:m.username},true));
+   if(m.status==='FORCE_CHANGE_PASSWORD'&&m.role)add('초대 재발송',()=>changeMember({action:'resend',username:m.username},true));
+  }else actions.textContent='메인 관리자';
+  tr.append(actions);tbody.append(tr);
+ }
+ if(!memberPage.length){const tr=make('tr'),td=make('td','','회원이 없습니다.');td.colSpan=6;tr.append(td);tbody.append(tr);}
+ $('#member-next').hidden=!memberCursor;
+}
+async function loadMembers(append=false){
+ if(memberBusy||account?.role!=='site_admin'||!sessionFeatures?.members)return;
+ memberBusy=true;const ticket=epoch;$('#member-panel').hidden=false;$('#member-message').textContent='회원 조회 중…';
+ try{
+  const query=new URLSearchParams({view:'members',prefix:$('#member-search').value.trim()});
+  if(append&&memberCursor)query.set('cursor',memberCursor);
+  const data=await request('/api/session?'+query);if(ticket!==epoch)return;
+  memberPage=append?[...memberPage,...data.users]:data.users;memberCursor=data.next;memberCatalog=data.buildings||[];
+  renderMembers();$('#member-message').textContent='조회 '+memberPage.length+'명'+(data.partial?' · 일부 건물만 표시':'');
+ }catch(error){if(ticket===epoch){if(error.status===401||error.status===403)resetLogin(error.message);else memberError(error);}}
+ finally{memberBusy=false;}
+}
+async function changeMember(body,ask=false){
+ if(memberBusy||account?.role!=='site_admin'||!sessionFeatures?.members)return;
+ if(ask&&!confirm(body.username+' 계정의 '+({disable:'사용 중지',enable:'활성화',resend:'초대 재발송'}[body.action])+'를 실행할까요?'))return;
+ memberBusy=true;const ticket=epoch;$('#member-save').disabled=true;
+ let done=false;
+ try{
+  const expires=tokenExpiry(awsAccessToken);
+  if(expires&&expires-Date.now()<60000)await refreshAccessToken();
+  await sessionPost('members',body,true);
+  if(ticket!==epoch)return;
+  $('#member-form').hidden=true;$('#member-email').value='';$('#member-user').value='';memberSelected=null;done=true;
+ }catch(error){if(ticket===epoch)memberError(error);}
+ finally{memberBusy=false;$('#member-save').disabled=false;}
+ if(done&&ticket===epoch){await loadMembers();$('#member-message').textContent=body.action==='create'?'계정 발급 및 초대 요청 완료.':'회원 정보 처리 완료.';}
+}
+
 async function showOperations(){
  if(!awsPortalConfig||account?.role!=='site_admin')return showBuildings();
  const ticket=++epoch;
  clearCleaningDetail();
  for(const id of ['#login','#dashboard','#profile','#building-list'])$(id).hidden=true;
  $('#auth-loading').hidden=true;$('#operations').hidden=false;updateFooterAccount();$('#header-role').textContent=account.roleLabel;$('#header-role').hidden=false;$('#profile-open').hidden=false;$('#operations-open').hidden=false;
- clearOps();$('#ops-refresh').disabled=true;$('#ops-logout-all').hidden=!sessionFeatures?.globalLogout;
+ clearOps();clearMembers();$('#ops-refresh').disabled=true;$('#ops-logout-all').hidden=!sessionFeatures?.globalLogout;$('#ops-members').hidden=!sessionFeatures?.members;
  try{
   const data=await request('/api/session?view=operations');if(ticket!==epoch)return;
   const p=data.credit?.value,b=data.budget?.value,traffic=data.traffic?.value?.days||[],active=data.activity?.value?.days||[],cost=data.cost?.value;
@@ -381,6 +457,17 @@ $('#operations-open').addEventListener('click',showOperations);
 $('#ops-refresh').addEventListener('click',showOperations);
 $('#ops-buildings').addEventListener('click',showBuildings);
 $('#ops-logout').addEventListener('click',logout);
+$('#ops-members').addEventListener('click',async()=>{await loadMembers();if(!$('#member-panel').hidden)$('#member-panel').scrollIntoView({behavior:'smooth',block:'start'});});
+$('#member-find').addEventListener('click',()=>loadMembers());
+$('#member-next').addEventListener('click',()=>loadMembers(true));
+$('#member-add').addEventListener('click',()=>editMember());
+$('#member-cancel').addEventListener('click',()=>{$('#member-form').hidden=true;$('#member-email').value='';$('#member-user').value='';memberSelected=null;});
+$('#member-role').addEventListener('change',()=>renderMemberScope());
+$('#member-form').addEventListener('submit',event=>{
+ event.preventDefault();
+ const body={action:memberSelected?'update':'create',username:$('#member-user').value.trim(),email:$('#member-email').value.trim(),role:$('#member-role').value,scope:Array.from($('#member-scope').selectedOptions,o=>o.value)};
+ void changeMember(body);
+});
 $('#ops-logout-all').addEventListener('click',async()=>{
  if(!sessionFeatures?.globalLogout||account?.role!=='site_admin'||!confirm('현재 관리자 계정을 포함한 모든 사용자의 기존 로그인을 종료할까요?'))return;
  const btn=$('#ops-logout-all');btn.disabled=true;
