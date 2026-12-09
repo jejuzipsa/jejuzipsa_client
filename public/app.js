@@ -1,16 +1,55 @@
 'use strict';
+const awsPortalConfig = null; // deployment configuration marker
+let awsAccessToken = '';
+
+async function startAwsLogin() {
+ const bytes=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
+ const verifier=bytes(),state=bytes();
+ const redirectUri=location.origin+'/';
+ const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));
+ const challenge=btoa(String.fromCharCode(...digest)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+ sessionStorage.setItem('jz-pkce',JSON.stringify({verifier,state,at:Date.now()}));
+ const url=new URL('/oauth2/authorize',awsPortalConfig.loginOrigin);
+ url.search=new URLSearchParams({response_type:'code',client_id:awsPortalConfig.clientId,redirect_uri:redirectUri,
+  scope:'openid aws.cognito.signin.user.admin',state,code_challenge_method:'S256',code_challenge:challenge});
+ location.assign(url);
+}
+
+async function completeAwsLogin() {
+ const params=new URLSearchParams(location.search);
+ if(!params.has('code')&&!params.has('error'))return false;
+ const pending=JSON.parse(sessionStorage.getItem('jz-pkce')||'null');
+ sessionStorage.removeItem('jz-pkce');
+ history.replaceState(null,'',location.pathname);
+ if(!pending||params.get('state')!==pending.state||Date.now()-pending.at>600000||!params.get('code'))throw Error('로그인 요청을 확인할 수 없습니다. 다시 로그인해 주세요.');
+ const endpoint=new URL('/oauth2/token',awsPortalConfig.loginOrigin);
+ const body=new URLSearchParams({grant_type:'authorization_code',client_id:awsPortalConfig.clientId,
+  code:params.get('code'),redirect_uri:location.origin+'/',code_verifier:pending.verifier});
+ const response=await fetch(endpoint,{method:'POST',body,cache:'no-store'});
+ if(!response.ok)throw Error('AWS 로그인에 실패했습니다. 다시 로그인해 주세요.');
+ const token=await response.json();
+ if(typeof token.access_token!=='string')throw Error('AWS 로그인 응답을 확인할 수 없습니다.');
+ awsAccessToken=token.access_token;
+ return true;
+}
 const $=s=>document.querySelector(s), won=n=>Number(n).toLocaleString('ko-KR')+'원';
 let current=null,account=null,epoch=0,cleanView=null;
 function make(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
 function tab(name){if(name!=='cleaning')clearCleaningDetail();for(const el of document.querySelectorAll('[data-tab]'))el.setAttribute('aria-pressed',String(el.dataset.tab===name));for(const id of ['overview','units','cleaning','reports'])$('#'+id).hidden=id!==name;}
 function drawUnits(){const grid=$('#unit-grid');grid.replaceChildren();if(!current)return;const filter=$('#unit-filter').value;for(const u of current.units){if(filter!=='all'&&u.status!==filter)continue;const el=make('div','unit '+(u.status==='미납'?'bad':u.status==='공실'?'empty':''));el.append(make('strong','',u.number+'호'),make('p','',u.status));if(u.status==='미납')el.append(make('p','','차임 '+won(u.rent_unpaid)),make('p','','관리비 '+won(u.fee_unpaid)));grid.append(el);}}
-function renderBuilding(data){current=data;$('#building-list').hidden=true;$('#profile').hidden=true;$('#login').hidden=true;$('#dashboard').hidden=false;$('#building-title').textContent=data.building_name;$('#stamp').textContent=(data.source==='pc-test'?'PC 마지막 수신 ':'예시 기준일 ')+new Date(data.updated_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});const grid=$('#metrics');grid.replaceChildren();for(const [label,v,cls] of [['전체 호실',data.units.length+'호실'],['공실',data.units.filter(u=>u.status==='공실').length+'호실'],['차임 수납',won(data.rent_received)],['관리비 수납',won(data.fee_received)],['차임 미납',won(data.rent_unpaid),'alert'],['관리비 미납',won(data.fee_unpaid),'alert']]){const x=make('div','metric '+(cls||''));x.append(make('span','',label),make('strong','',v));grid.append(x);}const chart=$('#chart');chart.replaceChildren();const max=Math.max(1,...data.monthly);data.monthly.forEach((n,i)=>{const g=make('div','bar-group'),b=make('i');b.style.height=(n/max*130)+'px';b.title=(i+1)+'월 '+n+'만원';g.append(b,make('span','',i+1+'월'));chart.append(g);});$('#unit-filter').value='all';drawUnits();initCleaning(data);const pc=data.source==='pc-test';for(const el of document.querySelectorAll('[data-tab]'))el.hidden=pc&&el.dataset.tab!=='cleaning';$('#clean-source').textContent=pc?'PC에서 수신한 테스트 일정 · 실제 고객 자료 아님':'가상 일정입니다. 실제 PC 일정 동기화 및 관리자 완료 처리는 아직 연결되지 않았습니다.';$('#dashboard-note').textContent=pc?'PC 연동 테스트 전용 · 수신 자료는 7일 후 만료됩니다.':'이 화면은 가상 데이터로 구성된 개발용 샘플입니다.';tab(pc?'cleaning':'overview');}
+function renderBuilding(data){current=data;$('#building-list').hidden=true;$('#profile').hidden=true;$('#login').hidden=true;$('#dashboard').hidden=false;$('#building-title').textContent=data.building_name;$('#stamp').textContent=(data.source==='aws'?'AWS 마지막 갱신 ':data.source==='pc-test'?'PC 마지막 수신 ':'예시 기준일 ')+new Date(data.updated_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});const grid=$('#metrics');grid.replaceChildren();for(const [label,v,cls] of [['전체 호실',data.units.length+'호실'],['공실',data.units.filter(u=>u.status==='공실').length+'호실'],['차임 수납',won(data.rent_received)],['관리비 수납',won(data.fee_received)],['차임 미납',won(data.rent_unpaid),'alert'],['관리비 미납',won(data.fee_unpaid),'alert']]){const x=make('div','metric '+(cls||''));x.append(make('span','',label),make('strong','',v));grid.append(x);}const chart=$('#chart');chart.replaceChildren();const max=Math.max(1,...data.monthly);data.monthly.forEach((n,i)=>{const g=make('div','bar-group'),b=make('i');b.style.height=(n/max*130)+'px';b.title=(i+1)+'월 '+n+'만원';g.append(b,make('span','',i+1+'월'));chart.append(g);});$('#unit-filter').value='all';drawUnits();initCleaning(data);const pc=data.source==='pc-test';for(const el of document.querySelectorAll('[data-tab]'))el.hidden=pc&&el.dataset.tab!=='cleaning';$('#clean-source').textContent=data.source==='aws'?'AWS에 저장된 일정입니다.':pc?'PC에서 수신한 테스트 일정 · 실제 고객 자료 아님':'가상 일정입니다. 실제 PC 일정 동기화 및 관리자 완료 처리는 아직 연결되지 않았습니다.';$('#dashboard-note').textContent=data.source==='aws'?'AWS에서 조회한 관리 현황입니다.':pc?'PC 연동 테스트 전용 · 수신 자료는 7일 후 만료됩니다.':'이 화면은 가상 데이터로 구성된 개발용 샘플입니다.';tab(pc?'cleaning':'overview');}
 $('#unit-filter').addEventListener('change',drawUnits);document.querySelectorAll('[data-tab]').forEach(el=>el.addEventListener('click',()=>tab(el.dataset.tab)));
 
 const messages={AUTH_STORAGE_NOT_CONFIGURED:'관리자 인증 설정이 아직 완료되지 않았습니다.',AUTH_STORAGE_UNAVAILABLE:'인증 서버에 연결할 수 없습니다.',INVALID_CREDENTIALS:'아이디 또는 비밀번호를 확인해 주세요.',TOO_MANY_ATTEMPTS:'로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.',LOGIN_REQUIRED:'로그인 시간이 만료되었습니다. 다시 로그인해 주세요.',ORIGIN_DENIED:'정식 접속 주소에서 로그인해 주세요.',INVALID_CURRENT_PASSWORD:'현재 비밀번호가 일치하지 않습니다.',PASSWORD_LENGTH:'새 비밀번호는 12~256자로 설정해 주세요.',PASSWORD_UNCHANGED:'기존 비밀번호와 다른 비밀번호를 입력하세요.',PASSWORD_CHANGE_CONFLICT:'계정 상태가 변경되었습니다. 다시 로그인해 주세요.'};
 async function request(path,body){
  const options={credentials:'same-origin',cache:'no-store'};
  if(body!==undefined){options.method='POST';options.headers={'Content-Type':'application/json'};options.body=JSON.stringify(body);}
+ if(awsPortalConfig){
+  if(!awsAccessToken)throw Object.assign(new Error(messages.LOGIN_REQUIRED),{status:401});
+  options.credentials='omit';
+  options.headers={...options.headers,Authorization:'Bearer '+awsAccessToken};
+  path=new URL(path,awsPortalConfig.apiOrigin);
+ }
  const res=await fetch(path,options);const data=await res.json();if(!res.ok){const e=new Error(messages[data.error]||'요청을 처리하지 못했습니다.');e.status=res.status;throw e;}return data;
 }
 function resetLogin(message=''){
@@ -23,6 +62,10 @@ async function showBuildings(){
  const ticket=++epoch;$('#list-error').textContent='';
  try{
   const data=await request('/api/buildings');if(ticket!==epoch)return;
+  for(let next=data.next;next;){
+   const page=await request('/api/buildings?after='+encodeURIComponent(next));if(ticket!==epoch)return;
+   data.buildings.push(...page.buildings);next=page.next;
+  }
   account=data.account;current=null;cleanView=null;$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#header-role').textContent=account.roleLabel;$('#header-role').hidden=false;$('#profile-open').hidden=false;$('#profile').hidden=true;$('#password-form').reset();$('#list-role').textContent=account.roleLabel;
   $('#login').hidden=true;$('#dashboard').hidden=true;$('#building-list').hidden=false;
   const grid=$('#building-grid');grid.replaceChildren();
@@ -36,23 +79,46 @@ async function showBuildings(){
 }
 async function openBuilding(id){
  const ticket=++epoch;$('#list-error').textContent='';
- try{const data=await request('/api/building?id='+encodeURIComponent(id));if(ticket!==epoch)return;$('#mode').textContent=account.roleLabel+(data.building.source==='pc-test'?' / PC 수신 테스트':' / 가상 데이터');$('#back-buildings').hidden=false;$('#logout').textContent='로그아웃';renderBuilding(data.building);}
+ try{const data=await request('/api/building?id='+encodeURIComponent(id));if(ticket!==epoch)return;$('#mode').textContent=account.roleLabel+(data.building.source==='aws'?'':data.building.source==='pc-test'?' / PC 수신 테스트':' / 가상 데이터');$('#back-buildings').hidden=false;$('#logout').textContent='로그아웃';renderBuilding(data.building);}
  catch(e){if(ticket!==epoch)return;if(e.status===401)resetLogin(e.message);else $('#list-error').textContent=e.message;}
 }
 $('#login-form').addEventListener('submit',async e=>{
  e.preventDefault();const btn=e.currentTarget.querySelector('button[type=submit]');if(btn.disabled)return;btn.disabled=true;$('#error').textContent='';
+ if(awsPortalConfig){
+  try{await startAwsLogin();}catch{$('#error').textContent='AWS 로그인을 시작할 수 없습니다.';}finally{btn.disabled=false;}
+  return;
+ }
  const ticket=++epoch;const username=$('#user').value,password=$('#password').value;$('#password').value='';
  try{const data=await request('/api/login',{username,password});if(ticket!==epoch)return;account=data.account;await showBuildings();}
  catch(err){if(ticket===epoch)$('#error').textContent=err.message;}finally{btn.disabled=false;}
 });
 async function logout(){
+ if(awsPortalConfig){
+  awsAccessToken='';resetLogin();
+  const url=new URL('/logout',awsPortalConfig.loginOrigin);
+  url.search=new URLSearchParams({client_id:awsPortalConfig.clientId,logout_uri:location.origin+'/'});
+  location.assign(url);return;
+ }
  if(!account){resetLogin();return;}
  const ticket=++epoch;
  try{await request('/api/logout',{});if(ticket===epoch)resetLogin();}
  catch(e){if(ticket===epoch)resetLogin('서버 로그아웃 확인에 실패했습니다. 브라우저를 닫기 전 다시 로그인하여 로그아웃해 주세요.');}
 }
 $('#logout').addEventListener('click',logout);$('#list-logout').addEventListener('click',logout);$('#back-buildings').addEventListener('click',showBuildings);
-(async()=>{const ticket=epoch;try{const data=await request('/api/session');if(ticket!==epoch)return;account=data.account;await showBuildings();}catch{}})();
+(async()=>{
+ const ticket=epoch;
+ try{
+  if(awsPortalConfig){
+   for(const field of ['user','password']){
+    const input=document.getElementById(field);input.hidden=true;input.disabled=true;
+    document.querySelector('label[for='+field+']').hidden=true;
+   }
+   $('#password-form').hidden=true;
+   if(!await completeAwsLogin())return;
+  }
+  const data=await request('/api/session');if(ticket!==epoch)return;account=data.account;await showBuildings();
+ }catch(error){if(awsPortalConfig&&ticket===epoch)$('#error').textContent=error.message;}
+})();
 
 $('#profile-open').addEventListener('click',async()=>{
  clearCleaningDetail();

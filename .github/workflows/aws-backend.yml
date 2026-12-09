@@ -1,0 +1,68 @@
+name: AWS backend deployment
+on:
+  push:
+    branches: [main]
+    paths:
+      - backend/**
+      - infrastructure/backend.json
+      - scripts/build-backend.mjs
+      - .github/workflows/aws-backend.yml
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: aws-portal-backend
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: npm test
+      - run: node scripts/build-backend.mjs "$RUNNER_TEMP/backend.json"
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: aws-backend
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@a7f813323b74cca5ad725a7438839cc3654d731d
+        with:
+          role-to-assume: ${{ secrets.AWS_BACKEND_DEPLOY_ROLE_ARN }}
+          aws-region: ap-southeast-2
+          role-duration-seconds: 1800
+          mask-aws-account-id: true
+          output-credentials: false
+      - name: Deploy backend stack
+        env:
+          LOGIN_PREFIX: ${{ vars.AWS_BACKEND_LOGIN_PREFIX }}
+          SERVICE_ROLE: ${{ secrets.AWS_BACKEND_SERVICE_ROLE_ARN }}
+        run: |
+          set -euo pipefail
+          : "${LOGIN_PREFIX:?Set AWS_BACKEND_LOGIN_PREFIX in the environment}"
+          : "${SERVICE_ROLE:?Set AWS_BACKEND_SERVICE_ROLE_ARN in the environment}"
+          node scripts/build-backend.mjs "$RUNNER_TEMP/backend.json"
+          aws cloudformation deploy --stack-name jejuzipsa-backend \
+            --template-file "$RUNNER_TEMP/backend.json" --role-arn "$SERVICE_ROLE" \
+            --parameter-overrides "LoginDomainPrefix=$LOGIN_PREFIX" --capabilities CAPABILITY_IAM \
+            --no-fail-on-empty-changeset >"$RUNNER_TEMP/deploy.log" 2>&1 || {
+              echo "CloudFormation deployment failed. Review stack events in AWS."
+              exit 1
+            }
+          endpoint=$(aws cloudformation describe-stacks --stack-name jejuzipsa-backend \
+            --query 'Stacks[0].Outputs[?OutputKey==`ApiUrl`].OutputValue | [0]' --output text 2>/dev/null)
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$endpoint/api/session")" = 401
+          echo "Backend stack deployed and unauthenticated requests denied."
+
