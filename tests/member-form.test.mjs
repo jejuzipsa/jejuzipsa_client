@@ -18,3 +18,12 @@ test('permanent account issuance and pool policy',async()=>{
  assert.ok(j.Resources.Execution.Properties.Policies[0].PolicyDocument.Statement.some(s=>s.Action.includes('cognito-idp:AdminSetUserPassword')));
  assert.ok(h.includes('발급한 비밀번호로 바로 로그인합니다.'));assert.ok(!h.includes('최초 로그인 시 본인이 변경합니다.'));
 });
+
+test('member form action buttons have identical sizing and centered text',async()=>{
+ const c=await read('public/style.css');
+ const layout=c.match(/#member-form \.dash-actions\{([^}]+)\}/)?.[1];
+ const button=c.match(/#member-form \.dash-actions button\{([^}]+)\}/)?.[1];
+ assert.ok(layout);assert.ok(button);
+ for(const rule of ['grid-template-columns:repeat(2,minmax(0,1fr))','align-items:stretch'])assert.ok(layout.includes(rule),rule);
+ for(const rule of ['width:100%','margin:0','padding:15px 18px','min-height:48px','text-align:center','align-items:center','justify-content:center'])assert.ok(button.includes(rule),rule);
+});
