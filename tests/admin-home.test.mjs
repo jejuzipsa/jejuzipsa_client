@@ -37,3 +37,11 @@ test('logo uses account home and intermediate signed-in login card is removed',(
  assert.ok(a.includes('if(authBusy||account||awsAccessToken)'));
  assert.ok(!a.includes('showSignedInHome'));
 });
+
+test('footer shortcut is redundant on operations dashboard and returns on other admin screens',()=>{
+ const f=fixture('site_admin');
+ f.run('updateFooterAccount()');assert.equal(f.$('#admin-login').hidden,false);
+ f.$('#operations').hidden=false;f.run('updateFooterAccount()');assert.equal(f.$('#admin-login').hidden,true);
+ f.$('#operations').hidden=true;f.run('updateFooterAccount()');assert.equal(f.$('#admin-login').hidden,false);
+ assert.match(a,/\$\('#operations'\)\.hidden=false;updateFooterAccount\(\)/);
+});

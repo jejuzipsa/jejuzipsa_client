@@ -137,7 +137,7 @@ function updateFooterAccount(){
  const button=$('#admin-login');
  const administrator=Boolean(awsPortalConfig&&awsAccessToken&&account?.role==='site_admin');
  button.textContent=administrator?'관리자페이지':'관리자 로그인';
- button.hidden=!awsPortalConfig||Boolean(account&&!administrator);
+ button.hidden=!awsPortalConfig||Boolean(account&&!administrator)||(administrator&&!$('#operations').hidden);
 }
 function navigateAccountHome(){
  if(!account||(awsPortalConfig&&!awsAccessToken))return false;
@@ -178,8 +178,7 @@ async function showOperations(){
  const ticket=++epoch;
  clearCleaningDetail();
  for(const id of ['#login','#dashboard','#profile','#building-list'])$(id).hidden=true;
- updateFooterAccount();
- $('#auth-loading').hidden=true;$('#operations').hidden=false;$('#header-role').textContent=account.roleLabel;$('#header-role').hidden=false;$('#profile-open').hidden=false;$('#operations-open').hidden=false;
+ $('#auth-loading').hidden=true;$('#operations').hidden=false;updateFooterAccount();$('#header-role').textContent=account.roleLabel;$('#header-role').hidden=false;$('#profile-open').hidden=false;$('#operations-open').hidden=false;
  clearOps();$('#ops-refresh').disabled=true;
  try{
   const data=await request('/api/session?view=operations');if(ticket!==epoch)return;
