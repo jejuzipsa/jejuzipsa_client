@@ -70,7 +70,8 @@
         ],
         "AccessTokenValidity": 10,
         "TokenValidityUnits": {
-          "AccessToken": "minutes"
+          "AccessToken": "minutes",
+          "RefreshToken": "days"
         },
         "EnableTokenRevocation": true,
         "PreventUserExistenceErrors": "ENABLED",
@@ -79,7 +80,8 @@
           "ALLOW_USER_SRP_AUTH",
           "ALLOW_REFRESH_TOKEN_AUTH",
           "ALLOW_CUSTOM_AUTH"
-        ]
+        ],
+        "RefreshTokenValidity": 30
       },
       "Metadata": {
         "com.aws.cloudformation.Context": {
@@ -250,7 +252,13 @@
             "PORTAL_AWS_ACCOUNT": {
               "Ref": "AWS::AccountId"
             },
-            "PORTAL_DISTRIBUTION_ID": "E17JZ4FD03ND87"
+            "PORTAL_DISTRIBUTION_ID": "E17JZ4FD03ND87",
+            "PORTAL_LOGIN_ORIGIN": {
+              "Fn::Sub": "https://${LoginDomainPrefix}.auth.${AWS::Region}.amazoncognito.com"
+            },
+            "PORTAL_CLIENT_ID": {
+              "Ref": "PortalClient"
+            }
           }
         },
         "Code": {
@@ -282,7 +290,8 @@
           "AllowMethods": [
             "GET",
             "PUT",
-            "OPTIONS"
+            "OPTIONS",
+            "POST"
           ],
           "MaxAge": 300
         }
@@ -496,6 +505,90 @@
       "Metadata": {
         "com.aws.cloudformation.Context": {
           "why": "Require Cognito access token scope and server-side building authorization."
+        }
+      }
+    },
+    "SessionPersist": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "POST /api/session/persist",
+        "Target": {
+          "Fn::Sub": "integrations/${Integration}"
+        },
+        "AuthorizationType": "JWT",
+        "AuthorizerId": {
+          "Ref": "Authorizer"
+        },
+        "AuthorizationScopes": [
+          "aws.cognito.signin.user.admin"
+        ]
+      },
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Application session persist; verify origin and authorization in Lambda."
+        }
+      }
+    },
+    "SessionRestore": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "POST /api/session/restore",
+        "Target": {
+          "Fn::Sub": "integrations/${Integration}"
+        },
+        "AuthorizationType": "NONE"
+      },
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Application session restore; verify origin and authorization in Lambda."
+        }
+      }
+    },
+    "SessionEnd": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "POST /api/session/end",
+        "Target": {
+          "Fn::Sub": "integrations/${Integration}"
+        },
+        "AuthorizationType": "NONE"
+      },
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Application session end; verify origin and authorization in Lambda."
+        }
+      }
+    },
+    "SessionLogoutAll": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "POST /api/session/logout-all",
+        "Target": {
+          "Fn::Sub": "integrations/${Integration}"
+        },
+        "AuthorizationType": "JWT",
+        "AuthorizerId": {
+          "Ref": "Authorizer"
+        },
+        "AuthorizationScopes": [
+          "aws.cognito.signin.user.admin"
+        ]
+      },
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Application session logout-all; verify origin and authorization in Lambda."
         }
       }
     }

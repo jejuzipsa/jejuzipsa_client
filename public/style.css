@@ -85,3 +85,5 @@
 @keyframes jz-auth-pulse-8{0%,37%{background:#dce2e9}39%,61%{background:#56616e}63%,100%{background:#dce2e9}}
 @media(prefers-reduced-motion:reduce){.auth-pulse-bar span{animation:none}.auth-pulse-bar span:nth-child(-n+4){background:#56616e}}
 
+
+.danger-action{background:#fff5f2;color:#a83936;border:1px solid #e3c5c2;padding:12px 18px}.danger-action:hover{background:#f7e3df}.danger-action:disabled{opacity:.5;cursor:wait}

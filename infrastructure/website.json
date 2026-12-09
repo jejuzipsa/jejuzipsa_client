@@ -153,6 +153,37 @@
               "S3OriginConfig": {
                 "OriginAccessIdentity": ""
               }
+            },
+            {
+              "Fn::If": [
+                "HasPortalOrigins",
+                {
+                  "Id": "portal-session",
+                  "DomainName": {
+                    "Fn::Select": [
+                      2,
+                      {
+                        "Fn::Split": [
+                          "/",
+                          {
+                            "Ref": "PortalApiOrigin"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "CustomOriginConfig": {
+                    "OriginProtocolPolicy": "https-only",
+                    "OriginSSLProtocols": [
+                      "TLSv1.2"
+                    ],
+                    "HTTPSPort": 443
+                  }
+                },
+                {
+                  "Ref": "AWS::NoValue"
+                }
+              ]
             }
           ],
           "DefaultCacheBehavior": {
@@ -192,6 +223,39 @@
               [
                 "jejuzipsa.kr",
                 "www.jejuzipsa.kr"
+              ],
+              {
+                "Ref": "AWS::NoValue"
+              }
+            ]
+          },
+          "CacheBehaviors": {
+            "Fn::If": [
+              "HasPortalOrigins",
+              [
+                {
+                  "PathPattern": "/api/session/*",
+                  "TargetOriginId": "portal-session",
+                  "ViewerProtocolPolicy": "https-only",
+                  "AllowedMethods": [
+                    "GET",
+                    "HEAD",
+                    "OPTIONS",
+                    "PUT",
+                    "PATCH",
+                    "POST",
+                    "DELETE"
+                  ],
+                  "CachedMethods": [
+                    "GET",
+                    "HEAD"
+                  ],
+                  "CachePolicyId": "4135ea2d-6df8-44a3-9df3-4b5a84be39ad",
+                  "OriginRequestPolicyId": "b689b0a8-53d0-40ab-baf2-68738e2966ac",
+                  "ResponseHeadersPolicyId": {
+                    "Ref": "Headers"
+                  }
+                }
               ],
               {
                 "Ref": "AWS::NoValue"

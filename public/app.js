@@ -4,6 +4,70 @@ let awsAccessToken = '';
 
 const cognitoEndpoint='https://cognito-idp.ap-southeast-2.amazonaws.com/';
 let directSession=null,directRefreshToken='',authMode='',authBusy=false;
+
+let rememberedSession=false,refreshPending=null,sessionVersion=0,sessionFeatures=null,lastSessionCheck=0;
+const rememberMarker='jz-session-present';
+function setRememberMarker(value){try{if(value)localStorage.setItem(rememberMarker,'1');else localStorage.removeItem(rememberMarker);}catch{}}
+function hasRememberMarker(){try{return localStorage.getItem(rememberMarker)==='1';}catch{return false;}}
+function tokenExpiry(token){try{return Number(JSON.parse(atob(token.split('.')[1].replaceAll('-','+').replaceAll('_','/'))).exp)*1000||0;}catch{return 0;}}
+async function sessionPost(action,body={},authenticated=false){
+ const headers={'Content-Type':'application/json'};
+ if(authenticated)headers.Authorization='Bearer '+awsAccessToken;
+ const r=await fetch('/api/session/'+action,{method:'POST',headers,body:JSON.stringify(body),credentials:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)});
+ let data;try{data=await r.json();}catch{throw Error('세션 서버에 연결할 수 없습니다.');}
+ if(!r.ok)throw Object.assign(Error(data.error==='SESSION_REVOKED'?'관리자가 모든 사용자 로그아웃을 실행했습니다. 다시 로그인해 주세요.':'로그인 세션을 확인할 수 없습니다.'),{status:r.status,code:data.error});
+ return data;
+}
+async function rememberCurrentSession(){
+ if(!sessionFeatures?.persistent||!directRefreshToken)return;
+ try{
+  const result=await sessionPost('persist',{refreshToken:directRefreshToken,hosted:authMode==='hosted'},true);
+  if(result.remembered){rememberedSession=true;setRememberMarker(true);directRefreshToken='';}
+ }catch(error){if(error.code==='SESSION_REVOKED')throw error;}
+}
+async function restoreRememberedSession(){
+ if(!hasRememberMarker())return false;
+ try{
+  const data=await sessionPost('restore');
+  if(typeof data.accessToken!=='string')throw Error('세션 확인 실패');
+  awsAccessToken=data.accessToken;rememberedSession=true;authMode=data.hosted?'hosted':'direct';return true;
+ }catch(error){
+  if(error.status===401||error.status===403){setRememberMarker(false);return false;}
+  throw error;
+ }
+}
+async function refreshAccessToken(){
+ if(refreshPending)return refreshPending;
+ const version=sessionVersion;
+ refreshPending=(async()=>{
+  let token;
+  if(rememberedSession){const result=await sessionPost('restore');token=result.accessToken;}
+  else if(directRefreshToken){
+   if(authMode==='hosted'){
+    const r=await fetch(new URL('/oauth2/token',awsPortalConfig.loginOrigin),{method:'POST',body:new URLSearchParams({grant_type:'refresh_token',client_id:awsPortalConfig.clientId,refresh_token:directRefreshToken}),cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(12000)});
+    const result=await r.json();
+    if(!r.ok)throw Object.assign(Error('로그인 갱신에 실패했습니다.'),{status:result.error==='invalid_grant'?401:503});
+    token=result.access_token;
+   }else{
+    const result=await cognitoCall('InitiateAuth',{AuthFlow:'REFRESH_TOKEN_AUTH',ClientId:awsPortalConfig.clientId,AuthParameters:{REFRESH_TOKEN:directRefreshToken}}).catch(e=>{if(e.code==='NotAuthorizedException')e.status=401;throw e;});
+    token=result.AuthenticationResult?.AccessToken;
+   }
+  }
+  if(typeof token!=='string'||version!==sessionVersion)throw Object.assign(Error('다시 로그인해 주세요.'),{status:401});
+  awsAccessToken=token;
+ })().finally(()=>{refreshPending=null;});
+ return refreshPending;
+}
+function forgetSession(){++sessionVersion;rememberedSession=false;sessionFeatures=null;lastSessionCheck=0;setRememberMarker(false);}
+async function checkActiveSession(){
+ if(!awsPortalConfig||!account||!awsAccessToken||document.hidden||Date.now()-lastSessionCheck<60000)return;
+ lastSessionCheck=Date.now();
+ try{
+  const data=await request('/api/session');
+  if(data.account.role!==account?.role)resetLogin('계정 권한이 변경되었습니다. 다시 로그인해 주세요.');
+ }catch(error){if(error.status===401||error.status===403)resetLogin(error.message);}
+}
+
 function cognitoMessage(code){
  const messages={NotAuthorizedException:'아이디 또는 비밀번호를 확인해 주세요.',UserNotFoundException:'아이디 또는 비밀번호를 확인해 주세요.',PasswordResetRequiredException:'비밀번호 재설정이 필요합니다. 관리인에게 문의해 주세요.',UserNotConfirmedException:'계정 활성화가 필요합니다. 관리인에게 문의해 주세요.',InvalidPasswordException:'비밀번호는 12자 이상이며 대문자, 소문자, 숫자, 특수문자를 포함해야 합니다.',CodeMismatchException:'인증번호를 확인해 주세요.',EnableSoftwareTokenMFAException:'인증번호를 확인해 주세요.',ExpiredCodeException:'인증 시간이 만료되었습니다. 다시 로그인해 주세요.',TooManyRequestsException:'요청이 많습니다. 잠시 후 다시 시도해 주세요.',LimitExceededException:'요청이 많습니다. 잠시 후 다시 시도해 주세요.'};
  return messages[code]||'로그인 요청을 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.';
@@ -41,7 +105,7 @@ async function acceptDirectResult(result,username){
   awsAccessToken=token;directRefreshToken=result.AuthenticationResult.RefreshToken||'';authMode='direct';
   clearDirectChallenge();
   // Verify account membership through the authenticated API, not user-selected role.
-  try{const data=await request('/api/session');account=data.account;if(account.role==='site_admin')await showOperations();else await showBuildings();}
+  try{const data=await request('/api/session');account=data.account;sessionFeatures=data.sessionFeatures||null;await rememberCurrentSession();if(account.role==='site_admin')await showOperations();else await showBuildings();}
   catch(error){awsAccessToken='';directRefreshToken='';authMode='';resetLogin(error.message);}
   return;
  }
@@ -109,6 +173,7 @@ async function completeAwsLogin() {
  const token=await response.json();
  if(typeof token.access_token!=='string')throw Error('AWS 로그인 응답을 확인할 수 없습니다.');
  awsAccessToken=token.access_token;
+ directRefreshToken=token.refresh_token||'';
  authMode='hosted';
  return true;
 }
@@ -120,17 +185,19 @@ function drawUnits(){const grid=$('#unit-grid');grid.replaceChildren();if(!curre
 function renderBuilding(data){current=data;$('#building-list').hidden=true;$('#profile').hidden=true;$('#login').hidden=true;$('#dashboard').hidden=false;$('#building-title').textContent=data.building_name;$('#stamp').textContent=(data.source==='aws'?'AWS 마지막 갱신 ':data.source==='pc-test'?'PC 마지막 수신 ':'예시 기준일 ')+new Date(data.updated_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});const grid=$('#metrics');grid.replaceChildren();for(const [label,v,cls] of [['전체 호실',data.units.length+'호실'],['공실',data.units.filter(u=>u.status==='공실').length+'호실'],['차임 수납',won(data.rent_received)],['관리비 수납',won(data.fee_received)],['차임 미납',won(data.rent_unpaid),'alert'],['관리비 미납',won(data.fee_unpaid),'alert']]){const x=make('div','metric '+(cls||''));x.append(make('span','',label),make('strong','',v));grid.append(x);}const chart=$('#chart');chart.replaceChildren();const max=Math.max(1,...data.monthly);data.monthly.forEach((n,i)=>{const g=make('div','bar-group'),b=make('i');b.style.height=(n/max*130)+'px';b.title=(i+1)+'월 '+n+'만원';g.append(b,make('span','',i+1+'월'));chart.append(g);});$('#unit-filter').value='all';drawUnits();initCleaning(data);const pc=data.source==='pc-test';for(const el of document.querySelectorAll('[data-tab]'))el.hidden=pc&&el.dataset.tab!=='cleaning';$('#clean-source').textContent=data.source==='aws'?'AWS에 저장된 일정입니다.':pc?'PC에서 수신한 테스트 일정 · 실제 고객 자료 아님':'가상 일정입니다. 실제 PC 일정 동기화 및 관리자 완료 처리는 아직 연결되지 않았습니다.';$('#dashboard-note').textContent=data.source==='aws'?'AWS에서 조회한 관리 현황입니다.':pc?'PC 연동 테스트 전용 · 수신 자료는 7일 후 만료됩니다.':'이 화면은 가상 데이터로 구성된 개발용 샘플입니다.';tab(pc?'cleaning':'overview');}
 $('#unit-filter').addEventListener('change',drawUnits);document.querySelectorAll('[data-tab]').forEach(el=>el.addEventListener('click',()=>tab(el.dataset.tab)));
 
-const messages={AUTH_STORAGE_NOT_CONFIGURED:'관리자 인증 설정이 아직 완료되지 않았습니다.',AUTH_STORAGE_UNAVAILABLE:'인증 서버에 연결할 수 없습니다.',INVALID_CREDENTIALS:'아이디 또는 비밀번호를 확인해 주세요.',TOO_MANY_ATTEMPTS:'로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.',LOGIN_REQUIRED:'로그인 시간이 만료되었습니다. 다시 로그인해 주세요.',ORIGIN_DENIED:'정식 접속 주소에서 로그인해 주세요.',INVALID_CURRENT_PASSWORD:'현재 비밀번호가 일치하지 않습니다.',PASSWORD_LENGTH:'새 비밀번호는 12~256자로 설정해 주세요.',PASSWORD_UNCHANGED:'기존 비밀번호와 다른 비밀번호를 입력하세요.',PASSWORD_CHANGE_CONFLICT:'계정 상태가 변경되었습니다. 다시 로그인해 주세요.'};
+const messages={SESSION_REVOKED:'관리자가 모든 사용자 로그아웃을 실행했습니다. 다시 로그인해 주세요.',AUTH_STORAGE_NOT_CONFIGURED:'관리자 인증 설정이 아직 완료되지 않았습니다.',AUTH_STORAGE_UNAVAILABLE:'인증 서버에 연결할 수 없습니다.',INVALID_CREDENTIALS:'아이디 또는 비밀번호를 확인해 주세요.',TOO_MANY_ATTEMPTS:'로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.',LOGIN_REQUIRED:'로그인 시간이 만료되었습니다. 다시 로그인해 주세요.',ORIGIN_DENIED:'정식 접속 주소에서 로그인해 주세요.',INVALID_CURRENT_PASSWORD:'현재 비밀번호가 일치하지 않습니다.',PASSWORD_LENGTH:'새 비밀번호는 12~256자로 설정해 주세요.',PASSWORD_UNCHANGED:'기존 비밀번호와 다른 비밀번호를 입력하세요.',PASSWORD_CHANGE_CONFLICT:'계정 상태가 변경되었습니다. 다시 로그인해 주세요.'};
 async function request(path,body){
  const options={credentials:'same-origin',cache:'no-store'};
  if(body!==undefined){options.method='POST';options.headers={'Content-Type':'application/json'};options.body=JSON.stringify(body);}
  if(awsPortalConfig){
   if(!awsAccessToken)throw Object.assign(new Error(messages.LOGIN_REQUIRED),{status:401});
+  const expires=tokenExpiry(awsAccessToken);
+  if(expires&&expires-Date.now()<60000&&(rememberedSession||directRefreshToken))await refreshAccessToken();
   options.credentials='omit';
   options.headers={...options.headers,Authorization:'Bearer '+awsAccessToken};
   path=new URL(path,awsPortalConfig.apiOrigin);
  }
- const res=await fetch(path,options);const data=await res.json();if(!res.ok){const e=new Error(messages[data.error]||'요청을 처리하지 못했습니다.');e.status=res.status;throw e;}return data;
+ const res=await fetch(path,options);const data=await res.json();if(!res.ok){const e=new Error(messages[data.error]||'요청을 처리하지 못했습니다.');e.status=res.status;e.code=data.error;throw e;}return data;
 }
 
 function updateFooterAccount(){
@@ -154,7 +221,7 @@ function restoreSignedOutHome(){
 function resetLogin(message=''){
  $('#auth-loading').hidden=true;
  $('#operations').hidden=true;$('#operations-open').hidden=true;clearOps();
- if(awsPortalConfig){awsAccessToken='';directRefreshToken='';authMode='';clearDirectChallenge();}
+ if(awsPortalConfig){forgetSession();awsAccessToken='';directRefreshToken='';authMode='';clearDirectChallenge();}
  clearCleaningDetail();
  epoch++;account=null;current=null;$('#building-grid').replaceChildren();$('#metrics').replaceChildren();$('#unit-grid').replaceChildren();$('#chart').replaceChildren();$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#clean-summary').textContent='';$('#clean-date').textContent='';$('#clean-month').textContent='';cleanView=null;
  $('#building-list').hidden=true;$('#dashboard').hidden=true;$('#login').hidden=false;$('#admin-login').hidden=!awsPortalConfig;$('#header-role').textContent='';$('#header-role').hidden=true;$('#profile-open').hidden=true;$('#profile').hidden=true;$('#password-form').reset();$('#profile-user').textContent='';$('#profile-role').textContent='';$('#profile-error').textContent='';$('#login-form').reset();restoreSignedOutHome();$('#error').textContent=message;
@@ -179,7 +246,7 @@ async function showOperations(){
  clearCleaningDetail();
  for(const id of ['#login','#dashboard','#profile','#building-list'])$(id).hidden=true;
  $('#auth-loading').hidden=true;$('#operations').hidden=false;updateFooterAccount();$('#header-role').textContent=account.roleLabel;$('#header-role').hidden=false;$('#profile-open').hidden=false;$('#operations-open').hidden=false;
- clearOps();$('#ops-refresh').disabled=true;
+ clearOps();$('#ops-refresh').disabled=true;$('#ops-logout-all').hidden=!sessionFeatures?.globalLogout;
  try{
   const data=await request('/api/session?view=operations');if(ticket!==epoch)return;
   const p=data.credit?.value,b=data.budget?.value,traffic=data.traffic?.value?.days||[],active=data.activity?.value?.days||[],cost=data.cost?.value;
@@ -259,12 +326,11 @@ $('#auth-challenge').addEventListener('submit',async event=>{
 $('#auth-cancel').addEventListener('click',()=>{if(!authBusy)clearDirectChallenge();});
 async function logout(){
  if(awsPortalConfig){
-  const hosted=authMode==='hosted',refresh=directRefreshToken;
+  const hosted=authMode==='hosted',refresh=directRefreshToken,remembered=rememberedSession;
+  if(remembered){try{await sessionPost('end');}catch{alert('서버 로그아웃을 확인하지 못했습니다. 다시 시도해 주세요.');return;}}
+  if(refresh)try{await cognitoCall('RevokeToken',{ClientId:awsPortalConfig.clientId,Token:refresh});}catch{}
   awsAccessToken='';resetLogin();
-  if(!hosted){
-   if(refresh)try{await cognitoCall('RevokeToken',{ClientId:awsPortalConfig.clientId,Token:refresh});}catch{$('#error').textContent='로그아웃했습니다. 서버 세션 폐기 확인은 실패했습니다.';}
-   return;
-  }
+  if(!hosted)return;
   const url=new URL('/logout',awsPortalConfig.loginOrigin);
   url.search=new URLSearchParams({client_id:awsPortalConfig.clientId,logout_uri:location.origin+'/'});
   location.assign(url);return;
@@ -286,16 +352,18 @@ $('#logout').addEventListener('click',logout);$('#list-logout').addEventListener
    // never briefly reveal the sign-in form before membership is verified.
    const params=new URLSearchParams(location.search);
    if(!params.has('code')&&!params.has('error')){
-    $('#auth-loading').hidden=true;$('#login').hidden=false;$('#admin-login').hidden=false;
-    return;
+    if(!await restoreRememberedSession()){
+     $('#auth-loading').hidden=true;$('#login').hidden=false;$('#admin-login').hidden=false;return;
+    }
+   }else{
+    $('#auth-loading-title').textContent='로그인 확인 중';
+    $('#auth-loading-message').textContent='인증 및 계정 권한을 확인하고 있습니다.';
+    if(!await completeAwsLogin()){resetLogin();return;}
    }
-   $('#auth-loading-title').textContent='로그인 확인 중';
-   $('#auth-loading-message').textContent='인증 및 계정 권한을 확인하고 있습니다.';
-   if(!await completeAwsLogin()){resetLogin();return;}
   }else{
    $('#auth-loading').hidden=true;$('#login').hidden=false;
   }
-  const data=await request('/api/session');if(ticket!==epoch)return;account=data.account;if(awsPortalConfig&&account.role==='site_admin')await showOperations();else await showBuildings();
+  const data=await request('/api/session');if(ticket!==epoch)return;account=data.account;if(awsPortalConfig){sessionFeatures=data.sessionFeatures||null;if(!rememberedSession)await rememberCurrentSession();}if(awsPortalConfig&&account.role==='site_admin')await showOperations();else await showBuildings();
  }catch(error){if(ticket===epoch)resetLogin(awsPortalConfig?error.message:'');}
 })();
 
@@ -308,6 +376,22 @@ $('#operations-open').addEventListener('click',showOperations);
 $('#ops-refresh').addEventListener('click',showOperations);
 $('#ops-buildings').addEventListener('click',showBuildings);
 $('#ops-logout').addEventListener('click',logout);
+$('#ops-logout-all').addEventListener('click',async()=>{
+ if(!sessionFeatures?.globalLogout||account?.role!=='site_admin'||!confirm('현재 관리자 계정을 포함한 모든 사용자의 기존 로그인을 종료할까요?'))return;
+ const btn=$('#ops-logout-all');btn.disabled=true;
+ try{
+  const expires=tokenExpiry(awsAccessToken);
+  if(expires&&expires-Date.now()<60000)await refreshAccessToken();
+  const result=await sessionPost('logout-all',{confirm:true},true);
+  if(!result.loggedOutAll)throw Error('강제 로그아웃 결과를 확인할 수 없습니다.');
+  try{await sessionPost('end');}catch{}
+  const hosted=authMode==='hosted';resetLogin('모든 사용자 로그아웃을 실행했습니다.');
+  if(hosted){const url=new URL('/logout',awsPortalConfig.loginOrigin);url.search=new URLSearchParams({client_id:awsPortalConfig.clientId,logout_uri:location.origin+'/'});location.assign(url);}
+ }catch(error){$('#ops-error').textContent=error.message;}finally{btn.disabled=false;}
+});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkActiveSession();});
+window.addEventListener('focus',()=>void checkActiveSession());
+setInterval(()=>void checkActiveSession(),60000);
 $('#profile-open').addEventListener('click',async()=>{
  clearCleaningDetail();
  const ticket=++epoch;

@@ -1,4 +1,4 @@
-const {createHash} = require('node:crypto');
+const {createHash,randomBytes} = require('node:crypto');
 
 const roles = {site_admin:'사이트 관리자', company_admin:'관리인', sub_admin:'부관리인', owner:'건물주'};
 const idPattern = /^[A-Za-z0-9_-]{1,120}$/;
@@ -121,14 +121,104 @@ function createOperations(store,now){
  };
 }
 
-function createHandler(store, now = () => new Date().toISOString(), operations = null) {
+
+const cutoffKey=key('AUTH','GLOBAL_CUTOFF');
+const lifetime=30*86400;
+const sec=iso=>Math.floor(Date.parse(iso)/1000);
+const originOK=e=>['https://jejuzipsa.kr','https://www.jejuzipsa.kr'].includes(e.headers?.origin||e.headers?.Origin);
+const authTime=c=>Number.isSafeInteger(Number(c?.auth_time))&&Number(c.auth_time)>0?Number(c.auth_time):0;
+async function isRevoked(store,claims){
+ const cutoff=await store.get(cutoffKey);
+ return !!cutoff&&authTime(claims)<=cutoff.revision;
+}
+const cookieName='__Host-jz-session';
+const cookieHandle=e=>{
+ const v=[...(e.cookies||[]),e.headers?.cookie||''].join(';').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1);
+ return /^[a-f0-9]{64}$/.test(v||'')?v:null;
+};
+const sessionKey=h=>key('AUTH#SESSION',createHash('sha256').update(h).digest('hex'));
+const cookieReply=(r,h='',age=0)=>({...r,cookies:[cookieName+'='+h+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age='+Math.max(0,Math.floor(age))]});
+function matchesToken(token,claims){
+ try{
+  // Only called on the response from the fixed, trusted Cognito token endpoint.
+  const c=JSON.parse(Buffer.from(token.split('.')[1],'base64url'));
+  return c.token_use==='access'&&c.sub===claims.sub&&authTime(c)===authTime(claims)&&!!c.origin_jti&&c.origin_jti===claims.origin_jti;
+ }catch{return false;}
+}
+function createSessionService(store,now,exchange,revoke){
+ return {
+ async persist(event,claims){
+  if(!originOK(event))return error(403,'ORIGIN_DENIED');
+  const body=decodeBody(event),refresh=body?.refreshToken;
+  if(typeof refresh!=='string'||refresh.length<16||refresh.length>8192||!authTime(claims)||!claims.origin_jti)return error(400,'INVALID_SESSION');
+  const result=await exchange(refresh);
+  if(!result||!matchesToken(result.access_token,claims)||await isRevoked(store,claims))return error(401,'SESSION_REVOKED');
+  const expires=authTime(claims)+lifetime,age=expires-sec(now());
+  if(age<=0)return error(401,'LOGIN_REQUIRED');
+  const old=cookieHandle(event);
+  if(old){const k=sessionKey(old),s=await store.get(k);if(s)await store.put({...k,revoked:true,expires_at:s.expires_at||expires});}
+  const h=randomBytes(32).toString('hex');
+  await store.put({...sessionKey(h),sub:claims.sub,auth_time:authTime(claims),origin_jti:claims.origin_jti,refresh,hosted:body.hosted===true,expires_at:expires});
+  return cookieReply(reply(200,{remembered:true}),h,age);
+ },
+ async restore(event){
+  if(!originOK(event))return error(403,'ORIGIN_DENIED');
+  const denied=code=>cookieReply(error(401,code));
+  const h=cookieHandle(event);
+  if(!h)return denied('LOGIN_REQUIRED');
+  const k=sessionKey(h),s=await store.get(k);
+  if(!s||s.revoked||s.expires_at<=sec(now())||!s.refresh)return denied('LOGIN_REQUIRED');
+  const profile=await store.get(profileKey(s.sub));
+  if(profile?.active!==true||!Object.hasOwn(roles,profile.role)||await isRevoked(store,s))return denied('SESSION_REVOKED');
+  const result=await exchange(s.refresh);
+  if(!result)return denied('LOGIN_REQUIRED');
+  const latest=await store.get(k);
+  if(!latest||latest.revoked||!matchesToken(result.access_token,s)||await isRevoked(store,s))return denied('SESSION_REVOKED');
+  return reply(200,{accessToken:result.access_token,hosted:s.hosted===true});
+ },
+ async end(event){
+  if(!originOK(event))return error(403,'ORIGIN_DENIED');
+  const h=cookieHandle(event);
+  if(h){
+   const k=sessionKey(h),s=await store.get(k);
+   if(s){
+    await store.put({...k,revoked:true,expires_at:s.expires_at||sec(now())+lifetime});
+    if(s.refresh)try{await revoke(s.refresh);}catch{/* stored session is already disabled */}
+   }
+  }
+  return cookieReply(reply(200,{loggedOut:true}));
+ }
+ };
+}
+async function refreshEndpoint(refresh,op='token'){
+ const url=new URL('/oauth2/'+op,process.env.PORTAL_LOGIN_ORIGIN);
+ const body=new URLSearchParams(op==='token'?{grant_type:'refresh_token',client_id:process.env.PORTAL_CLIENT_ID,refresh_token:refresh}:{client_id:process.env.PORTAL_CLIENT_ID,token:refresh});
+ const r=await fetch(url,{method:'POST',body,redirect:'error',signal:AbortSignal.timeout(6000)});
+ if(op==='revoke'){if(!r.ok)throw Error('revocation unavailable');return;}
+ const data=await r.json();
+ if(!r.ok){if(data.error==='invalid_grant')return null;throw Error('refresh unavailable');}
+ return data;
+}
+
+function createHandler(store, now = () => new Date().toISOString(), operations = null, sessions = null) {
   return async event => {
-    const claims = event.requestContext?.authorizer?.jwt?.claims;
-    if (claims?.token_use !== 'access' || !idIsValid(claims.sub)) return error(401,'LOGIN_REQUIRED');
     try {
+      if(event.routeKey==='POST /api/session/restore')return sessions?await sessions.restore(event):error(503,'AUTH_STORAGE_UNAVAILABLE');
+      if(event.routeKey==='POST /api/session/end')return sessions?await sessions.end(event):error(503,'AUTH_STORAGE_UNAVAILABLE');
+      const claims = event.requestContext?.authorizer?.jwt?.claims;
+      if (claims?.token_use !== 'access' || !idIsValid(claims.sub)) return error(401,'LOGIN_REQUIRED');
+      if(await isRevoked(store,claims))return error(401,'SESSION_REVOKED');
       const profile = await store.get(profileKey(claims.sub));
       if (profile?.active !== true || !Object.hasOwn(roles, profile.role)) return error(403,'FORBIDDEN');
       const account = accountView(profile, claims);
+      if(event.routeKey==='POST /api/session/persist')return sessions?await sessions.persist(event,claims):error(503,'AUTH_STORAGE_UNAVAILABLE');
+      if(event.routeKey==='POST /api/session/logout-all'){
+        if(profile.role!=='site_admin'||!originOK(event))return error(403,'FORBIDDEN');
+        if(decodeBody(event)?.confirm!==true)return error(400,'CONFIRM_REQUIRED');
+        const at=sec(now());
+        await store.setCutoff({...cutoffKey,revision:at,actor:claims.sub,updated_at:now()});
+        return reply(200,{loggedOutAll:true,cutoff:at});
+      }
       if (event.routeKey === 'GET /api/session') {
         if(event.queryStringParameters?.view==='operations'){
           if(profile.role!=='site_admin')return error(403,'FORBIDDEN');
@@ -137,7 +227,7 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
         if(store.markActive){
           try{await store.markActive(claims.sub,now());}catch{/* statistics must not interrupt authentication */}
         }
-        return reply(200,{account});
+        return reply(200,{account,sessionFeatures:{globalLogout:!!sessions,persistent:!!sessions}});
       }
       if (event.routeKey === 'GET /api/buildings') {
         const last = event.queryStringParameters?.after;
@@ -191,7 +281,7 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
   };
 }
 
-module.exports = {createHandler, canAccess};
+module.exports = {createHandler, canAccess, createSessionService};
 
 let handler;
 module.exports.handler = async event => {
@@ -205,7 +295,7 @@ module.exports.handler = async event => {
         ...(revision === undefined ? {} : {revision:{N:String(revision)}}),
         ...(expires_at === undefined ? {} : {expires_at:{N:String(expires_at)}})};
     };
-    const unmarshal = i => i && {...JSON.parse(i.data.S), ...(i.revision ? {revision:Number(i.revision.N)} : {})};
+    const unmarshal = i => i && {...JSON.parse(i.data.S), ...(i.revision ? {revision:Number(i.revision.N)} : {}), ...(i.expires_at ? {expires_at:Number(i.expires_at.N)} : {})};
     const store = {
       async get(k) {
         const {Item} = await client.send(new GetItemCommand({TableName,Key:{pk:{S:k.pk},sk:{S:k.sk}},ConsistentRead:true}));
@@ -213,6 +303,10 @@ module.exports.handler = async event => {
       },
       async put(item){
         await client.send(new PutItemCommand({TableName,Item:marshall(item)}));
+      },
+      async setCutoff(item){
+        try{await client.send(new PutItemCommand({TableName,Item:marshall(item),ConditionExpression:'attribute_not_exists(revision) OR revision < :cutoff',ExpressionAttributeValues:{':cutoff':{N:String(item.revision)}}}));}
+        catch(err){if(err.name!=='ConditionalCheckFailedException')throw err;}
       },
       async insertOnce(item){
         try{await client.send(new PutItemCommand({TableName,Item:marshall(item),ConditionExpression:'attribute_not_exists(pk)'}));return true;}
@@ -252,7 +346,7 @@ module.exports.handler = async event => {
       }
     };
     const now=()=>new Date().toISOString();
-    handler=createHandler(store,now,createOperations(store,now));
+    handler=createHandler(store,now,createOperations(store,now),createSessionService(store,now,refresh=>refreshEndpoint(refresh),refresh=>refreshEndpoint(refresh,'revoke')));
   }
   return handler(event);
 };

@@ -7,7 +7,7 @@ function boot(search,{fail=false,role='site_admin'}={}){
  const $=id=>{if(!nodes.has(id))nodes.set(id,{hidden:id!=='#auth-loading',textContent:''});return nodes.get(id);};
  const start=a.indexOf('(async()=>{\n const ticket=epoch;');
  const end=a.indexOf('\n})();',start)+5;
- const ctx=vm.createContext({$,epoch:0,awsPortalConfig:{},location:{search},URLSearchParams,account:null,
+ const ctx=vm.createContext({$,epoch:0,awsPortalConfig:{},location:{search},URLSearchParams,account:null,sessionFeatures:null,rememberedSession:false,restoreRememberedSession:async()=>false,rememberCurrentSession:async()=>{},
   completeAwsLogin:async()=>{events.push('callback');await gate;if(fail)throw Error('login failed');return true;},
   request:async()=>({account:{role}}),
   showOperations:async()=>{events.push('operations');$('#auth-loading').hidden=true;},
