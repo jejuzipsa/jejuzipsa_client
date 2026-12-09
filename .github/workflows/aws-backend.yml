@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - backend/**
+      - tests/direct-login.test.mjs
+      - tests/aws-backend.test.mjs
       - infrastructure/backend.json
       - scripts/build-backend.mjs
       - .github/workflows/aws-backend.yml

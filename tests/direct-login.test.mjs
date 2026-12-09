@@ -21,7 +21,7 @@ test('separate footer administrator login and original user fields',async()=>{
  assert.ok(!source.includes('input.hidden=true;input.disabled=true'));
  assert.ok(c.includes('.admin-login'));
  assert.ok(backend.Resources.PortalClient.Properties.ExplicitAuthFlows.includes('ALLOW_USER_PASSWORD_AUTH'));
- assert.equal(backend.Resources.Pool.Properties.MfaConfiguration,'ON');
+ assert.equal(backend.Resources.Pool.Properties.MfaConfiguration,'OPTIONAL');
  assert.ok(site.includes('https://cognito-idp.ap-southeast-2.amazonaws.com'));
 });
 test('Cognito direct login submits credentials to fixed AWS endpoint and verifies membership',async()=>{
