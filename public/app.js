@@ -41,7 +41,7 @@ async function acceptDirectResult(result,username){
   awsAccessToken=token;directRefreshToken=result.AuthenticationResult.RefreshToken||'';authMode='direct';
   clearDirectChallenge();
   // Verify account membership through the authenticated API, not user-selected role.
-  try{const data=await request('/api/session');account=data.account;await showBuildings();}
+  try{const data=await request('/api/session');account=data.account;if(account.role==='site_admin')await showOperations();else await showBuildings();}
   catch(error){awsAccessToken='';directRefreshToken='';authMode='';resetLogin(error.message);}
   return;
  }
@@ -133,12 +133,55 @@ async function request(path,body){
  const res=await fetch(path,options);const data=await res.json();if(!res.ok){const e=new Error(messages[data.error]||'요청을 처리하지 못했습니다.');e.status=res.status;throw e;}return data;
 }
 function resetLogin(message=''){
+ $('#operations').hidden=true;$('#operations-open').hidden=true;clearOps();
  if(awsPortalConfig){awsAccessToken='';directRefreshToken='';authMode='';clearDirectChallenge();}
  clearCleaningDetail();
  epoch++;account=null;current=null;$('#building-grid').replaceChildren();$('#metrics').replaceChildren();$('#unit-grid').replaceChildren();$('#chart').replaceChildren();$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#clean-summary').textContent='';$('#clean-date').textContent='';$('#clean-month').textContent='';cleanView=null;
  $('#building-list').hidden=true;$('#dashboard').hidden=true;$('#login').hidden=false;$('#admin-login').hidden=!awsPortalConfig;$('#header-role').textContent='';$('#header-role').hidden=true;$('#profile-open').hidden=true;$('#profile').hidden=true;$('#password-form').reset();$('#profile-user').textContent='';$('#profile-role').textContent='';$('#profile-error').textContent='';$('#login-form').reset();$('#error').textContent=message;
 }
+
+function moneyOps(value){return value&&Number.isFinite(value.amount)?Number(value.amount).toLocaleString('ko-KR',{maximumFractionDigits:4})+' '+(value.unit||'USD'):'—';}
+function opsValue(id,value){$(id).textContent=value==null?'—':String(value);}
+function opsStatus(section){return section?.status==='ok'?'조회 완료':section?.status==='pending'?'조회 대기':'조회 불가 · AWS 설정 확인';}
+function fillOpsRows(id,rows){
+ const el=$(id);el.replaceChildren();
+ for(const cells of rows){const tr=make('tr');for(const val of cells)tr.append(make('td','',val==null?'—':String(val)));el.append(tr);}
+}
+function clearOps(){
+ for(const id of ['#ops-credit','#ops-plan','#ops-expiry','#ops-budget','#ops-spend','#ops-forecast','#ops-active','#ops-requests','#ops-bytes','#ops-stamp'])opsValue(id,'—');
+ for(const id of ['#ops-budget-state','#ops-credit-state','#ops-traffic-state','#ops-active-state','#ops-cost-state'])opsValue(id,'조회 대기');
+ for(const id of ['#ops-traffic-rows','#ops-cost-rows','#ops-asset-rows','#ops-activity-rows','#ops-budget-rows'])$(id).replaceChildren();
+ $('#ops-error').textContent='';
+}
+async function showOperations(){
+ if(!awsPortalConfig||account?.role!=='site_admin')return showBuildings();
+ const ticket=++epoch;
+ clearCleaningDetail();
+ for(const id of ['#login','#dashboard','#profile','#building-list','#admin-login'])$(id).hidden=true;
+ $('#operations').hidden=false;$('#header-role').textContent=account.roleLabel;$('#header-role').hidden=false;$('#profile-open').hidden=false;$('#operations-open').hidden=false;
+ clearOps();$('#ops-refresh').disabled=true;
+ try{
+  const data=await request('/api/session?view=operations');if(ticket!==epoch)return;
+  const p=data.credit?.value,b=data.budget?.value,traffic=data.traffic?.value?.days||[],active=data.activity?.value?.days||[],cost=data.cost?.value;
+  opsValue('#ops-stamp','최근 조회 '+new Date(data.asOf).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}));
+  opsValue('#ops-credit',moneyOps(p?.credits));opsValue('#ops-plan',[p?.type,p?.state].filter(Boolean).join(' / ')||'—');
+  opsValue('#ops-expiry',p?.expires?new Date(p.expires).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'—');opsValue('#ops-credit-state',opsStatus(data.credit));
+  const selected=b?.items?.find(x=>x.period==='MONTHLY'&&x.limit?.unit==='USD'&&x.limit.amount===10)||b?.items?.find(x=>x.period==='MONTHLY');
+  opsValue('#ops-budget',moneyOps(selected?.limit));opsValue('#ops-spend',moneyOps(selected?.actual));opsValue('#ops-forecast',moneyOps(selected?.forecast));opsValue('#ops-budget-state',opsStatus(data.budget));
+  fillOpsRows('#ops-budget-rows',(b?.items||[]).map(x=>[x.name,x.period,moneyOps(x.limit),moneyOps(x.actual),moneyOps(x.forecast)]));
+  opsValue('#ops-active',active.at(-1)?.count??null);opsValue('#ops-active-state',opsStatus(data.activity));
+  const latest=traffic.at(-1);opsValue('#ops-requests',latest?.requests?.toLocaleString('ko-KR')??null);opsValue('#ops-bytes',latest?.bytes==null?null:(latest.bytes/1048576).toFixed(2)+' MiB');opsValue('#ops-traffic-state',opsStatus(data.traffic));
+  fillOpsRows('#ops-traffic-rows',traffic.map(x=>[x.date,x.requests?.toLocaleString('ko-KR'),x.bytes==null?null:(x.bytes/1048576).toFixed(2),x.errorRate==null?null:x.errorRate.toFixed(2)+'%']));
+  fillOpsRows('#ops-activity-rows',active.map(x=>[x.date,x.count]));
+  opsValue('#ops-cost-state',opsStatus(data.cost)+(cost?.estimated?' · 추정치':'')+(cost?.partial?' · 일부 결과':''));
+  fillOpsRows('#ops-cost-rows',(cost?.items||[]).slice().sort((a,b)=>(b.cost?.amount||0)-(a.cost?.amount||0)).map(x=>[x.service,moneyOps(x.cost)]));
+  fillOpsRows('#ops-asset-rows',(data.assets||[]).map(x=>[x.domain,x.registrar,x.dns,x.purchased||'미등록',x.expires||'미등록',x.purchaseCost??'미등록',x.renewalCost??'미등록',x.autoRenew==null?'미등록':x.autoRenew?'사용':'미사용']));
+ }catch(error){if(ticket===epoch){if(error.status===401||error.status===403)resetLogin(error.message);else $('#ops-error').textContent='운영 정보를 조회하지 못했습니다. 기존 배포 및 AWS 권한을 확인해 주세요.';}}
+ finally{if(ticket===epoch)$('#ops-refresh').disabled=false;}
+}
+
 async function showBuildings(){
+ $('#operations').hidden=true;
  clearCleaningDetail();
  const ticket=++epoch;$('#list-error').textContent='';
  try{
@@ -147,7 +190,7 @@ async function showBuildings(){
    const page=await request('/api/buildings?after='+encodeURIComponent(next));if(ticket!==epoch)return;
    data.buildings.push(...page.buildings);next=page.next;
   }
-  account=data.account;current=null;cleanView=null;$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#header-role').textContent=account.roleLabel;$('#header-role').hidden=false;$('#profile-open').hidden=false;$('#profile').hidden=true;$('#password-form').reset();$('#list-role').textContent=account.roleLabel;
+  account=data.account;$('#operations-open').hidden=!(awsPortalConfig&&account.role==='site_admin');current=null;cleanView=null;$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#header-role').textContent=account.roleLabel;$('#header-role').hidden=false;$('#profile-open').hidden=false;$('#profile').hidden=true;$('#password-form').reset();$('#list-role').textContent=account.roleLabel;
   $('#login').hidden=true;$('#dashboard').hidden=true;$('#building-list').hidden=false;$('#admin-login').hidden=true;
   const grid=$('#building-grid');grid.replaceChildren();
   for(const b of data.buildings){
@@ -220,14 +263,18 @@ $('#logout').addEventListener('click',logout);$('#list-logout').addEventListener
    $('#legacy-profile-note').hidden=true;
    if(!await completeAwsLogin())return;
   }
-  const data=await request('/api/session');if(ticket!==epoch)return;account=data.account;await showBuildings();
+  const data=await request('/api/session');if(ticket!==epoch)return;account=data.account;if(awsPortalConfig&&account.role==='site_admin')await showOperations();else await showBuildings();
  }catch(error){if(awsPortalConfig&&ticket===epoch)$('#error').textContent=error.message;}
 })();
 
+$('#operations-open').addEventListener('click',showOperations);
+$('#ops-refresh').addEventListener('click',showOperations);
+$('#ops-buildings').addEventListener('click',showBuildings);
+$('#ops-logout').addEventListener('click',logout);
 $('#profile-open').addEventListener('click',async()=>{
  clearCleaningDetail();
  const ticket=++epoch;
- try{const data=await request('/api/session');if(ticket!==epoch)return;account=data.account;$('#profile-user').textContent=account.username;$('#profile-role').textContent=account.roleLabel;$('#password-form').reset();$('#profile-error').textContent='';$('#building-list').hidden=true;$('#dashboard').hidden=true;$('#profile').hidden=false;}
+ try{const data=await request('/api/session');if(ticket!==epoch)return;account=data.account;$('#profile-user').textContent=account.username;$('#profile-role').textContent=account.roleLabel;$('#password-form').reset();$('#profile-error').textContent='';$('#building-list').hidden=true;$('#dashboard').hidden=true;$('#operations').hidden=true;$('#profile').hidden=false;}
  catch(e){if(ticket===epoch)resetLogin(e.message);}
 });
 $('#profile-back').addEventListener('click',showBuildings);

@@ -72,3 +72,12 @@ test('deputy accounts can read only their assigned buildings',async()=>{
   assert.equal((await call('GET /api/building','deputy','b2'))[0],200);
   assert.equal((await call(write,'deputy','b2','portal-summary',{}))[0],403);
 });
+
+test('operations view requires verified site administrator; ordinary sessions unaffected',async()=>{
+ const profiles={root:{active:true,role:'site_admin'},owner:{active:true,role:'owner'},staff:{active:true,role:'company_admin'},deputy:{active:true,role:'sub_admin'}};let calls=0,marks=0;
+ const handler=createHandler({get:k=>profiles[k.sk],markActive:async()=>{marks++;}},()=> '2026-12-09T00:00:00Z',async()=>{calls++;return {credit:{status:'ok',value:{credits:{amount:12,unit:'USD'}}}};});
+ const call=(sub,view)=>handler({routeKey:'GET /api/session',queryStringParameters:view?{view}:undefined,requestContext:{authorizer:{jwt:{claims:{sub,token_use:'access'}}}}});
+ for(const sub of ['owner','staff','deputy','unknown'])assert.equal((await call(sub,'operations')).statusCode,403);
+ assert.equal(calls,0);assert.equal((await call('root','operations')).statusCode,200);assert.equal(calls,1);
+ assert.equal((await call('owner')).statusCode,200);assert.equal(marks,1);
+});

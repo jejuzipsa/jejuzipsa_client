@@ -51,7 +51,76 @@ function summaryOf(building, record) {
   };
 }
 
-function createHandler(store, now = () => new Date().toISOString()) {
+
+const dayKst = timestamp => new Date(Date.parse(timestamp)+9*3600000).toISOString().slice(0,10);
+const dayUTC = timestamp => new Date(timestamp).toISOString().slice(0,10);
+const recentDays = (day,n=7) => Array.from({length:n},(_,i)=>dayUTC(Date.parse(day+'T00:00:00Z')-(n-1-i)*86400000));
+const moneyValue = v => v && v.Amount!=null && Number.isFinite(Number(v.Amount)) ? {amount:Number(v.Amount),unit:String(v.Unit||'USD')} : null;
+const available = value => ({status:'ok',value});
+const unavailable = () => ({status:'unavailable',value:null});
+async function readSection(fn){
+  try{return available(await fn());}catch{return unavailable();}
+}
+function createOperations(store,now){
+ let warmCache=null,pending=null;
+ async function plan(){
+  const {FreeTierClient,GetAccountPlanStateCommand}=require('@aws-sdk/client-freetier');
+  const data=await new FreeTierClient({region:'us-east-1',maxAttempts:1}).send(new GetAccountPlanStateCommand({}),{abortSignal:AbortSignal.timeout(4500)});
+  const c=data.accountPlanRemainingCredits;
+  return {type:data.accountPlanType||null,state:data.accountPlanStatus||null,expires:data.accountPlanExpirationDate?.toISOString()||null,credits:c&&Number.isFinite(c.amount)?{amount:c.amount,unit:c.unit}:null};
+ }
+ async function budgets(){
+  const {BudgetsClient,DescribeBudgetsCommand}=require('@aws-sdk/client-budgets');
+  const data=await new BudgetsClient({region:'us-east-1',maxAttempts:1}).send(new DescribeBudgetsCommand({AccountId:process.env.PORTAL_AWS_ACCOUNT,MaxResults:100}),{abortSignal:AbortSignal.timeout(4500)});
+  return {items:(data.Budgets||[]).filter(x=>x.BudgetType==='COST').map(x=>({name:x.BudgetName,period:x.TimeUnit,limit:moneyValue(x.BudgetLimit),actual:moneyValue(x.CalculatedSpend?.ActualSpend),forecast:moneyValue(x.CalculatedSpend?.ForecastedSpend)})),partial:!!data.NextToken};
+ }
+ async function costs(timestamp){
+  const day=dayUTC(timestamp),cacheKey=key('OPS#COST',day),old=await store.get(cacheKey);
+  if(old?.result)return old.result;
+  // A persistent one-day claim prevents each browser refresh or Lambda instance from making a paid CE request.
+  if(!await store.insertOnce({...cacheKey,expires_at:Math.floor(Date.parse(timestamp)/1000)+3*86400,claimed:true}))return {status:'pending',value:null};
+  const result=await readSection(async()=>{
+   const {CostExplorerClient,GetCostAndUsageCommand}=require('@aws-sdk/client-cost-explorer');
+   const data=await new CostExplorerClient({region:'us-east-1',maxAttempts:1}).send(new GetCostAndUsageCommand({
+     TimePeriod:{Start:day.slice(0,7)+'-01',End:dayUTC(Date.parse(day+'T00:00:00Z')+86400000)},Granularity:'MONTHLY',Metrics:['UnblendedCost'],GroupBy:[{Type:'DIMENSION',Key:'SERVICE'}]
+   }),{abortSignal:AbortSignal.timeout(4500)});
+   const items=(data.ResultsByTime||[]).flatMap(row=>(row.Groups||[]).map(g=>({service:g.Keys?.[0]||'기타',cost:moneyValue(g.Metrics?.UnblendedCost)})));
+   return {items,partial:!!data.NextPageToken,estimated:(data.ResultsByTime||[]).some(x=>x.Estimated),month:day.slice(0,7)};
+  });
+  await store.put({...cacheKey,expires_at:Math.floor(Date.parse(timestamp)/1000)+3*86400,result});
+  return result;
+ }
+ async function traffic(timestamp){
+  const {CloudWatchClient,GetMetricStatisticsCommand}=require('@aws-sdk/client-cloudwatch');
+  if(!process.env.PORTAL_DISTRIBUTION_ID)throw Error('missing distribution');
+  const client=new CloudWatchClient({region:'us-east-1',maxAttempts:1});
+  const dates=recentDays(dayUTC(timestamp)),params={Namespace:'AWS/CloudFront',Dimensions:[{Name:'DistributionId',Value:process.env.PORTAL_DISTRIBUTION_ID},{Name:'Region',Value:'Global'}],StartTime:new Date(dates[0]+'T00:00:00Z'),EndTime:new Date(timestamp),Period:86400};
+  const collect=async(MetricName,stat)=>{
+   const r=await client.send(new GetMetricStatisticsCommand({...params,MetricName,Statistics:[stat]}),{abortSignal:AbortSignal.timeout(4500)});
+   return Object.fromEntries((r.Datapoints||[]).map(x=>[dayUTC(x.Timestamp),Number.isFinite(x[stat])?x[stat]:null]));
+  };
+  const [requests,bytes,errors]=await Promise.all([collect('Requests','Sum'),collect('BytesDownloaded','Sum'),collect('TotalErrorRate','Average')]);
+  return {timezone:'UTC',days:dates.map(date=>({date,requests:requests[date]??null,bytes:bytes[date]??null,errorRate:errors[date]??null}))};
+ }
+ async function active(timestamp){
+  const date=dayKst(timestamp),days=recentDays(date);
+  return {timezone:'KST',days:await Promise.all(days.map(async day=>({date:day,count:await store.count('OPS#ACTIVE#'+day)}))),definition:'인증된 세션 API를 이용한 고유 계정 수; 비로그인 순방문자 아님'};
+ }
+ async function fetchOverview(){
+  const timestamp=now();
+  const [credit,budget,trafficData,activity,cost]=await Promise.all([readSection(plan),readSection(budgets),readSection(()=>traffic(timestamp)),readSection(()=>active(timestamp)),costs(timestamp).catch(unavailable)]);
+  return {asOf:timestamp,credit,budget,traffic:trafficData,activity,cost,
+    assets:[{domain:'jejuzipsa.kr',registrar:'가비아',dns:'AWS Route 53',hosting:'AWS CloudFront / S3',purchased:null,expires:null,purchaseCost:null,renewalCost:null,autoRenew:null}],
+    region:'ap-southeast-2',visitorStatus:'not_collected'};
+ }
+ return async()=>{
+  if(warmCache&&Date.parse(now())-Date.parse(warmCache.asOf)<300000)return warmCache;
+  if(!pending)pending=fetchOverview().then(result=>(warmCache=result)).finally(()=>{pending=null;});
+  return pending;
+ };
+}
+
+function createHandler(store, now = () => new Date().toISOString(), operations = null) {
   return async event => {
     const claims = event.requestContext?.authorizer?.jwt?.claims;
     if (claims?.token_use !== 'access' || !idIsValid(claims.sub)) return error(401,'LOGIN_REQUIRED');
@@ -59,7 +128,16 @@ function createHandler(store, now = () => new Date().toISOString()) {
       const profile = await store.get(profileKey(claims.sub));
       if (profile?.active !== true || !Object.hasOwn(roles, profile.role)) return error(403,'FORBIDDEN');
       const account = accountView(profile, claims);
-      if (event.routeKey === 'GET /api/session') return reply(200, {account});
+      if (event.routeKey === 'GET /api/session') {
+        if(event.queryStringParameters?.view==='operations'){
+          if(profile.role!=='site_admin')return error(403,'FORBIDDEN');
+          return operations?reply(200,await operations()):error(503,'OPERATIONS_UNAVAILABLE');
+        }
+        if(store.markActive){
+          try{await store.markActive(claims.sub,now());}catch{/* statistics must not interrupt authentication */}
+        }
+        return reply(200,{account});
+      }
       if (event.routeKey === 'GET /api/buildings') {
         const last = event.queryStringParameters?.after;
         if (last !== undefined && !idIsValid(last)) return error(400,'INVALID_CURSOR');
@@ -117,7 +195,7 @@ module.exports = {createHandler, canAccess};
 let handler;
 module.exports.handler = async event => {
   if (!handler) {
-    const {DynamoDBClient, GetItemCommand, QueryCommand, TransactWriteItemsCommand} = require('@aws-sdk/client-dynamodb');
+    const {DynamoDBClient, GetItemCommand, QueryCommand, PutItemCommand, TransactWriteItemsCommand} = require('@aws-sdk/client-dynamodb');
     const client = new DynamoDBClient({});
     const TableName = process.env.PORTAL_TABLE;
     const marshall = item => {
@@ -127,10 +205,25 @@ module.exports.handler = async event => {
         ...(expires_at === undefined ? {} : {expires_at:{N:String(expires_at)}})};
     };
     const unmarshal = i => i && {...JSON.parse(i.data.S), ...(i.revision ? {revision:Number(i.revision.N)} : {})};
-    handler = createHandler({
+    const store = {
       async get(k) {
         const {Item} = await client.send(new GetItemCommand({TableName,Key:{pk:{S:k.pk},sk:{S:k.sk}},ConsistentRead:true}));
         return unmarshal(Item);
+      },
+      async put(item){
+        await client.send(new PutItemCommand({TableName,Item:marshall(item)}));
+      },
+      async insertOnce(item){
+        try{await client.send(new PutItemCommand({TableName,Item:marshall(item),ConditionExpression:'attribute_not_exists(pk)'}));return true;}
+        catch(err){if(err.name==='ConditionalCheckFailedException')return false;throw err;}
+      },
+      async markActive(sub,timestamp){
+        await this.insertOnce({pk:'OPS#ACTIVE#'+dayKst(timestamp),sk:createHash('sha256').update(sub).digest('hex'),expires_at:Math.floor(Date.parse(timestamp)/1000)+32*86400});
+      },
+      async count(pk){
+        let total=0,last;
+        do{const r=await client.send(new QueryCommand({TableName,KeyConditionExpression:'pk = :pk',ExpressionAttributeValues:{':pk':{S:pk}},Select:'COUNT',...(last?{ExclusiveStartKey:last}:{})}));total+=r.Count||0;last=r.LastEvaluatedKey;}while(last);
+        return total;
       },
       async buildings(after) {
         const response = await client.send(new QueryCommand({
@@ -155,7 +248,9 @@ module.exports.handler = async event => {
           throw err;
         }
       }
-    });
+    };
+    const now=()=>new Date().toISOString();
+    handler=createHandler(store,now,createOperations(store,now));
   }
   return handler(event);
 };

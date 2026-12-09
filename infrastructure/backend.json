@@ -204,6 +204,16 @@
                   "Resource": {
                     "Fn::Sub": "${Logs.Arn}"
                   }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "freetier:GetAccountPlanState",
+                    "budgets:ViewBudget",
+                    "ce:GetCostAndUsage",
+                    "cloudwatch:GetMetricStatistics"
+                  ],
+                  "Resource": "*"
                 }
               ]
             }
@@ -230,13 +240,17 @@
             "Arn"
           ]
         },
-        "Timeout": 10,
+        "Timeout": 20,
         "MemorySize": 128,
         "Environment": {
           "Variables": {
             "PORTAL_TABLE": {
               "Ref": "Table"
-            }
+            },
+            "PORTAL_AWS_ACCOUNT": {
+              "Ref": "AWS::AccountId"
+            },
+            "PORTAL_DISTRIBUTION_ID": "E17JZ4FD03ND87"
           }
         },
         "Code": {
