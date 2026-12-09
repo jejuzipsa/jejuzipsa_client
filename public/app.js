@@ -132,13 +132,41 @@ async function request(path,body){
  }
  const res=await fetch(path,options);const data=await res.json();if(!res.ok){const e=new Error(messages[data.error]||'요청을 처리하지 못했습니다.');e.status=res.status;throw e;}return data;
 }
+
+function updateFooterAccount(){
+ const button=$('#admin-login');
+ const administrator=Boolean(awsPortalConfig&&awsAccessToken&&account?.role==='site_admin');
+ button.textContent=administrator?'관리자페이지':'관리자 로그인';
+ button.hidden=!awsPortalConfig||Boolean(account&&!administrator);
+}
+function showSignedInHome(){
+ if(!awsPortalConfig||!awsAccessToken||!account)return false;
+ ++epoch;clearCleaningDetail();
+ for(const id of ['#auth-loading','#operations','#dashboard','#building-list','#profile'])$(id).hidden=true;
+ $('#login').hidden=false;$('#login-form').hidden=true;$('#auth-challenge').hidden=true;
+ $('#login-title').textContent='로그인 상태';
+ $('#login-description').textContent='현재 로그인된 계정입니다.';
+ $('#signed-in-home').hidden=false;
+ $('#signed-in-role').textContent=account.roleLabel||'';
+ $('#signed-in-continue').textContent=account.role==='site_admin'?'관리자페이지':'건물 관리';
+ updateFooterAccount();
+ return true;
+}
+function restoreSignedOutHome(){
+ $('#signed-in-home').hidden=true;
+ $('#login-title').textContent='로그인';
+ $('#login-description').textContent='관리인이 발급한 계정으로 접속하세요.';
+ $('#login-form').hidden=false;
+ updateFooterAccount();
+}
+
 function resetLogin(message=''){
  $('#auth-loading').hidden=true;
  $('#operations').hidden=true;$('#operations-open').hidden=true;clearOps();
  if(awsPortalConfig){awsAccessToken='';directRefreshToken='';authMode='';clearDirectChallenge();}
  clearCleaningDetail();
  epoch++;account=null;current=null;$('#building-grid').replaceChildren();$('#metrics').replaceChildren();$('#unit-grid').replaceChildren();$('#chart').replaceChildren();$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#clean-summary').textContent='';$('#clean-date').textContent='';$('#clean-month').textContent='';cleanView=null;
- $('#building-list').hidden=true;$('#dashboard').hidden=true;$('#login').hidden=false;$('#admin-login').hidden=!awsPortalConfig;$('#header-role').textContent='';$('#header-role').hidden=true;$('#profile-open').hidden=true;$('#profile').hidden=true;$('#password-form').reset();$('#profile-user').textContent='';$('#profile-role').textContent='';$('#profile-error').textContent='';$('#login-form').reset();$('#error').textContent=message;
+ $('#building-list').hidden=true;$('#dashboard').hidden=true;$('#login').hidden=false;$('#admin-login').hidden=!awsPortalConfig;$('#header-role').textContent='';$('#header-role').hidden=true;$('#profile-open').hidden=true;$('#profile').hidden=true;$('#password-form').reset();$('#profile-user').textContent='';$('#profile-role').textContent='';$('#profile-error').textContent='';$('#login-form').reset();restoreSignedOutHome();$('#error').textContent=message;
 }
 
 function moneyOps(value){return value&&Number.isFinite(value.amount)?Number(value.amount).toLocaleString('ko-KR',{maximumFractionDigits:4})+' '+(value.unit||'USD'):'—';}
@@ -158,7 +186,8 @@ async function showOperations(){
  if(!awsPortalConfig||account?.role!=='site_admin')return showBuildings();
  const ticket=++epoch;
  clearCleaningDetail();
- for(const id of ['#login','#dashboard','#profile','#building-list','#admin-login'])$(id).hidden=true;
+ for(const id of ['#login','#dashboard','#profile','#building-list'])$(id).hidden=true;
+ updateFooterAccount();
  $('#auth-loading').hidden=true;$('#operations').hidden=false;$('#header-role').textContent=account.roleLabel;$('#header-role').hidden=false;$('#profile-open').hidden=false;$('#operations-open').hidden=false;
  clearOps();$('#ops-refresh').disabled=true;
  try{
@@ -192,7 +221,7 @@ async function showBuildings(){
    data.buildings.push(...page.buildings);next=page.next;
   }
   account=data.account;$('#operations-open').hidden=!(awsPortalConfig&&account.role==='site_admin');current=null;cleanView=null;$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#header-role').textContent=account.roleLabel;$('#header-role').hidden=false;$('#profile-open').hidden=false;$('#profile').hidden=true;$('#password-form').reset();$('#list-role').textContent=account.roleLabel;
-  $('#auth-loading').hidden=true;$('#login').hidden=true;$('#dashboard').hidden=true;$('#building-list').hidden=false;$('#admin-login').hidden=true;
+  $('#auth-loading').hidden=true;$('#login').hidden=true;$('#dashboard').hidden=true;$('#building-list').hidden=false;updateFooterAccount();
   const grid=$('#building-grid');grid.replaceChildren();
   for(const b of data.buildings){
    const card=make('button','building-card');card.type='button';
@@ -210,7 +239,7 @@ async function openBuilding(id){
 $('#login-form').addEventListener('submit',async e=>{
  e.preventDefault();const btn=e.currentTarget.querySelector('button[type=submit]');if(btn.disabled)return;btn.disabled=true;$('#error').textContent='';
  if(awsPortalConfig){
-  if(authBusy){btn.disabled=false;return;}
+  if(authBusy||account||awsAccessToken){btn.disabled=false;return;}
   authBusy=true;const username=$('#user').value.trim(),password=$('#password').value;$('#password').value='';
   $('#admin-login').disabled=true;
   try{await beginDirectLogin(username,password);}catch(error){clearDirectChallenge();$('#error').textContent=error.message;}finally{authBusy=false;btn.disabled=false;$('#admin-login').disabled=false;}
@@ -222,6 +251,8 @@ $('#login-form').addEventListener('submit',async e=>{
 });
 $('#admin-login').addEventListener('click',async()=>{
  if(!awsPortalConfig||authBusy)return;
+ if(awsAccessToken&&account?.role==='site_admin'){await showOperations();return;}
+ if(account||awsAccessToken)return;
  authBusy=true;$('#admin-login').disabled=true;
  clearDirectChallenge();$('#password').value='';
  try{await startAwsLogin();}catch{$('#error').textContent='관리자 로그인을 시작할 수 없습니다.';}
@@ -278,6 +309,13 @@ $('#logout').addEventListener('click',logout);$('#list-logout').addEventListener
  }catch(error){if(ticket===epoch)resetLogin(awsPortalConfig?error.message:'');}
 })();
 
+$('#brand-home').addEventListener('click',event=>{
+ if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button>0)return;
+ if(authBusy){event.preventDefault();return;}
+ if(showSignedInHome())event.preventDefault();
+});
+$('#signed-in-continue').addEventListener('click',()=>account?.role==='site_admin'?showOperations():showBuildings());
+$('#signed-in-logout').addEventListener('click',logout);
 $('#operations-open').addEventListener('click',showOperations);
 $('#ops-refresh').addEventListener('click',showOperations);
 $('#ops-buildings').addEventListener('click',showBuildings);
@@ -285,7 +323,7 @@ $('#ops-logout').addEventListener('click',logout);
 $('#profile-open').addEventListener('click',async()=>{
  clearCleaningDetail();
  const ticket=++epoch;
- try{const data=await request('/api/session');if(ticket!==epoch)return;account=data.account;$('#profile-user').textContent=account.username;$('#profile-role').textContent=account.roleLabel;$('#password-form').reset();$('#profile-error').textContent='';$('#building-list').hidden=true;$('#dashboard').hidden=true;$('#operations').hidden=true;$('#profile').hidden=false;}
+ try{const data=await request('/api/session');if(ticket!==epoch)return;account=data.account;$('#profile-user').textContent=account.username;$('#profile-role').textContent=account.roleLabel;$('#password-form').reset();$('#profile-error').textContent='';$('#login').hidden=true;$('#building-list').hidden=true;$('#dashboard').hidden=true;$('#operations').hidden=true;$('#profile').hidden=false;updateFooterAccount();}
  catch(e){if(ticket===epoch)resetLogin(e.message);}
 });
 $('#profile-back').addEventListener('click',showBuildings);
