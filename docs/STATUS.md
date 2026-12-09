@@ -153,3 +153,7 @@ C0004 구현: 사용자가 지정한 1번 머리/보타이, 2번 테두리 있�
 ## C0046 — 시드니 실제 배포
 
 2026-12-09T11:03:11.124Z (UTC) | API 무인증 401, CloudFront HTTPS 200과 연결 CSP, Cognito PKCE 로그인 화면 200 확인. 관리자 및 실제 로그인·송수신, GitHub 환경 구성과 웹 병합·자동 배포 확인 대기. [상세 기록](history/patches/C0046_aws_backend_live_deployment.md)
+
+### 운영 배포 검증
+
+2026-12-09 12:14:10 UTC | 웹 PR #2 병합. 프런트엔드와 백엔드 GitHub Actions 성공, 기존 CloudFront를 통해 Cognito 설정 배포 완료, 가상 계정의 TOTP와 실제 API 동기화 검증 완료. 운영 관리자 브라우저 확인 대기. [배포 기록](history/patches/C0046_aws_backend_live_deployment.md)

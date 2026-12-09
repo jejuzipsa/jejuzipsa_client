@@ -16,3 +16,7 @@
 2026-12-09 11:10:11 UTC | 사용자 완료 응답 후 Cognito AdminGetUser에서 CONFIRMED 및 활성 상태 확인. 관리자 ID로 배포 Lambda를 직접 호출해 200 및 site_admin 권한 확인. 사용자 풀은 TOTP 필수이며 사용자별 MFA 목록에는 등록 요인이 표시되지 않았다. 로그인 이벤트 조회는 현재 풀의 부가 기능 미사용으로 확인할 수 없었다. 직접 Lambda 호출은 브라우저 토큰 검증을 포함하지 않는다. 이 세션의 AWS CLI NoCredentials와 GitHub CLI 인증 실패는 재확인했다.
 
 2026-12-09 11:57:56 UTC | 현재 문서에서 AWS 계정 식별자를 제거했다. 기존 Git 이력은 개발 지침에 따라 보존했다. 사이트 인프라 워크플로에 두 포털 파라미터의 기존 값 재사용을 명시했고 PR CI 성공과 main 병합 가능 상태를 확인했다. 기존 GitHub OIDC 공급자를 재사용할 두 IAM 역할을 만들고 CloudFormation 실행 역할의 변경 세트 사전 점검을 통과했다. 기존 aws-site는 main만 허용한다. 새 aws-backend 환경에 main 규칙을 확인하기 전까지 배포 역할의 연동을 비활성화했다. CLI 기기 인증 승인 뒤 환경 변수·시크릿 구성, 웹 병합 및 실제 인증 검증을 계속한다.
+
+2026-12-09 12:14:10 UTC | 운영 배포 완료. PR #2 병합, GitHub aws-backend 환경 main 전용, 백엔드 OIDC 및 배포 시크릿/변수 설정, aws-site 포털 환경 변수 구성. [프런트엔드 배포](https://github.com/jejuzipsa/jejuzipsa_client/actions/runs/48298101280) 성공 및 두 도메인의 로그인 설정과 CSP 확인. [백엔드 배포](https://github.com/jejuzipsa/jejuzipsa_client/actions/runs/48298485115) 재시도 성공, AWS UPDATE_COMPLETE 및 무인증 API 401 확인. 첫 배포는 CloudFormation GetTemplateSummary 권한 누락으로 실패했고 기존 백엔드 스택에만 해당 권한을 부여했다. 가상 Cognito 계정의 SRP와 TOTP를 사용해 Python 전송 모듈에서 세션 200, PUT/GET, 중복 요청, 409 및 404 권한 격리를 확인했다. 가상 계정과 데이터는 삭제했다. 운영 관리자 본인의 브라우저 로그인 결과는 사용자 확인 대기다.
+
+향후 ChatGPT의 GitHub 연결에서 코드 변경 PR을 만들고 CI 확인 후 main에 병합하면, public 변경은 사이트 배포, backend 및 해당 CloudFormation 템플릿 변경은 백엔드 배포를 시작한다. 일반 코드 배포에는 로컬 CLI 또는 장기 AWS 키가 필요하지 않다. 기존 배포 권한은 현재 AWS 리소스의 제자리 업데이트에 한정한다. 새 리소스의 추가나 교체에는 별도 인프라 변경이 필요하다.
