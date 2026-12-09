@@ -157,3 +157,6 @@ C0004 구현: 사용자가 지정한 1번 머리/보타이, 2번 테두리 있�
 ### 운영 배포 검증
 
 2026-12-09 12:14:10 UTC | 웹 PR #2 병합. 프런트엔드와 백엔드 GitHub Actions 성공, 기존 CloudFront를 통해 Cognito 설정 배포 완료, 가상 계정의 TOTP와 실제 API 동기화 검증 완료. 운영 관리자 브라우저 확인 대기. [배포 기록](history/patches/C0046_aws_backend_live_deployment.md)
+
+## C0047 — 로그인 화면 복원 및 관리자 진입 분리 검토
+2026-12-09T21:41:44.380+09:00 (KST) | 기준 c7034f0f39a92f8e18c98b12acc7c4df170727d9. 사용자 실제 화면 확인: 기존 우측 아이디·비밀번호 입력 대신 로그인 버튼만 표시되고 영문 Cognito 화면으로 전환되어 디자인 일관성 저하. 관리자 로그인은 하단 별도 배치 제안. 기존 CI·소개 카드·서체·색상 유지, 고객용 기본 로그인 폼 복원 및 관리자 진입 분리 검토. 소스상 Cognito Lite Hosted UI classic, OAuth PKCE, TOTP 필수. 자체 로그인 UI를 적용할 경우 Cognito SDK/SRP, 임시 비밀번호 변경, MFA 등록·확인, 비밀번호 복구, 세션 및 로그아웃 흐름 검증 필요. 기존 사용자 풀과 권한 재사용 우선, UI 분리는 권한 분리 대체 아님. 사용자 운영 관리자 아이디·비밀번호 미인지 확인: C0046 계정 CONFIRMED 기록만으로 본인 로그인 성공을 단정하지 않음. Codex에서 기존 계정 Username 확인 및 필요시 본인 동의하에 비밀번호 재설정, 사용자 본인 로그인 검증. 실제 계정정보·임시 비밀번호·OTP 비밀 기록 금지. 참고 사용자 화면, C0046, https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_AdminGetUser.html 및 AdminSetUserPassword.html. 이번 문서 기록만, 코드·AWS·계정 변경 없음. 세부 UI 방식 미확정.
