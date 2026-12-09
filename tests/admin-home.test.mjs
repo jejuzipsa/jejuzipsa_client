@@ -4,7 +4,7 @@ const h=await readFile(new URL('../public/index.html',import.meta.url),'utf8');
 function fixture(role,token='token',aws=true){
  const nodes=new Map(),calls=[];
  const $=id=>{if(!nodes.has(id))nodes.set(id,{hidden:true,textContent:''});return nodes.get(id);};
- const ctx=vm.createContext({$,awsPortalConfig:aws?{}:null,awsAccessToken:token,account:role?{role,roleLabel:role}:null,showOperations(){calls.push('operations');$('#operations').hidden=false;},showBuildings(){calls.push('buildings');$('#building-list').hidden=false;}});
+ const ctx=vm.createContext({$,siteAdminEntry:false,awsPortalConfig:aws?{}:null,awsAccessToken:token,account:role?{role,roleLabel:role}:null,showOperations(){calls.push('operations');$('#operations').hidden=false;},showBuildings(){calls.push('buildings');$('#building-list').hidden=false;}});
  vm.runInContext(a.slice(a.indexOf('function updateFooterAccount()'),a.indexOf('function resetLogin(')),ctx);
  return {$,calls,run:s=>vm.runInContext(s,ctx)};
 }

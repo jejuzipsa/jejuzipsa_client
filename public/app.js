@@ -3,7 +3,7 @@ const awsPortalConfig = null; // deployment configuration marker
 let awsAccessToken = '';
 
 const cognitoEndpoint='https://cognito-idp.ap-southeast-2.amazonaws.com/';
-// Navigation intent only; every account role is still verified by the server.
+// C0075/C0076: navigation intent only; every account role is still verified by the server.
 const siteAdminEntry=typeof location!=='undefined'&&new URLSearchParams(location.search).get('site-admin')==='1';
 let directSession=null,directRefreshToken='',authMode='',authBusy=false;
 
