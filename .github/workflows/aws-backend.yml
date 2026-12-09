@@ -58,7 +58,8 @@ jobs:
             --template-file "$RUNNER_TEMP/backend.json" --role-arn "$SERVICE_ROLE" \
             --parameter-overrides "LoginDomainPrefix=$LOGIN_PREFIX" --capabilities CAPABILITY_IAM \
             --no-fail-on-empty-changeset >"$RUNNER_TEMP/deploy.log" 2>&1 || {
-              echo "CloudFormation deployment failed. Review stack events in AWS."
+              echo "CloudFormation deployment failed."
+              sed -E 's/[0-9]{12}/[account]/g' "$RUNNER_TEMP/deploy.log" >&2
               exit 1
             }
           endpoint=$(aws cloudformation describe-stacks --stack-name jejuzipsa-backend \
