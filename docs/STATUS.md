@@ -235,3 +235,7 @@ C0004 구현: 사용자가 지정한 1번 머리/보타이, 2번 테두리 있�
 
 ## C0071 — 알림 우선순위 확정 (기록만)
 2026-12-10 KST (사용자 후속 요청 시점) | 기준 87531ecc42f9a476d1ea50c1a7e2d5dfe0c44488. 사용자 확정: 모바일 앱 푸시 및 카카오톡 알림톡 우선, 웹 푸시는 브라우저/OS 알림 차단 시 표시되지 않아 우선순위 낮춤. 앱 알림도 OS에서 차단 가능. 비용이 드는 기능이므로 지금은 기록만; 가입·발송·인프라·요금 변경 금지. SMS는 필요시 후보, 구체 공급자/수신 설정/템플릿 및 발송 비용 추후 결정. P0086 PC 로그인은 메인관리자(company_admin)만, 부관리자 및 건물주 계정 발급은 기존 웹 회원 API 재사용 방향. 기존 C0063~C0070 및 계층 권한 유지. 참고 https://support.google.com/chrome/answer/3220216 ; https://business.kakao.com/info/infotalk . 문서 전용, 테스트 없음, 기존 이력 보존.
+
+
+## C0072 — OTP 계정별 선택 정책
+2026-12-10 KST (P0086 후속 요청) | 기준 c36d8c30792777a81795ef424660f2ee509954c0. 사용자 정정: OTP는 등록한 계정에만 요구, 미등록 계정은 아이디/비밀번호로 로그인. PC와 웹 공통 Cognito Pool MfaConfiguration ON→OPTIONAL, SOFTWARE_TOKEN_MFA 유지. 기존 OTP 요인 삭제/변경 없음; 기존 계정별 Enabled/Preferred 상태에 따라 실제 OTP challenge가 결정됨. 사이트·메인관리자 OTP 등록 권장, 강제 등록하지 않음. 기존 웹/PC는 Cognito challenge 기반 분기 사용. OPTIONAL에서 새 OTP 자발적 등록/해제 UI는 별도 후속, 이번에 추가하지 않음. 역할/계층/비밀번호/세션 정책 및 DB 유지. 기존 AWS 스택 제자리 업데이트 CI 요청, 신규 리소스/유료 알림 없음. 변경 infrastructure/backend.json, tests/aws-backend.test.mjs, 문서. 설정 회귀 테스트 추가, 실제 배포/등록 및 미등록 가상 계정 로그인 검증 미완료. 참고 https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_SetUserPoolMfaConfig.html ; https://repost.aws/knowledge-center/cognito-mfa-settings-users-and-pools . 롤백은 새 커밋으로 ON 복원(강제 OTP 영향 안내 필요). 이전 기록 보존.

@@ -81,3 +81,12 @@ test('operations view requires verified site administrator; ordinary sessions un
  assert.equal(calls,0);assert.equal((await call('root','operations')).statusCode,200);assert.equal(calls,1);
  assert.equal((await call('owner')).statusCode,200);assert.equal(marks,1);
 });
+
+
+test('OTP is optional per enrolled account and TOTP remains available', async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const template=JSON.parse(await readFile(new URL('../infrastructure/backend.json',import.meta.url),'utf8'));
+ const pool=template.Resources.Pool.Properties;
+ assert.equal(pool.MfaConfiguration,'OPTIONAL');
+ assert.ok(pool.EnabledMfas.includes('SOFTWARE_TOKEN_MFA'));
+});
