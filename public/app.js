@@ -139,23 +139,14 @@ function updateFooterAccount(){
  button.textContent=administrator?'관리자페이지':'관리자 로그인';
  button.hidden=!awsPortalConfig||Boolean(account&&!administrator);
 }
-function showSignedInHome(){
- if(!awsPortalConfig||!awsAccessToken||!account)return false;
- ++epoch;clearCleaningDetail();
- for(const id of ['#auth-loading','#operations','#dashboard','#building-list','#profile'])$(id).hidden=true;
- $('#login').hidden=false;$('#login-form').hidden=true;$('#auth-challenge').hidden=true;
- $('#login-title').textContent='로그인 상태';
- $('#login-description').textContent='현재 로그인된 계정입니다.';
- $('#signed-in-home').hidden=false;
- $('#signed-in-role').textContent=account.roleLabel||'';
- $('#signed-in-continue').textContent=account.role==='site_admin'?'관리자페이지':'건물 관리';
- updateFooterAccount();
+function navigateAccountHome(){
+ if(!account||(awsPortalConfig&&!awsAccessToken))return false;
+ if(awsPortalConfig&&account.role==='site_admin'){
+  if($('#operations').hidden)void showOperations();
+ }else if($('#building-list').hidden)void showBuildings();
  return true;
 }
 function restoreSignedOutHome(){
- $('#signed-in-home').hidden=true;
- $('#login-title').textContent='로그인';
- $('#login-description').textContent='관리인이 발급한 계정으로 접속하세요.';
  $('#login-form').hidden=false;
  updateFooterAccount();
 }
@@ -312,10 +303,8 @@ $('#logout').addEventListener('click',logout);$('#list-logout').addEventListener
 $('#brand-home').addEventListener('click',event=>{
  if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button>0)return;
  if(authBusy){event.preventDefault();return;}
- if(showSignedInHome())event.preventDefault();
+ if(navigateAccountHome())event.preventDefault();
 });
-$('#signed-in-continue').addEventListener('click',()=>account?.role==='site_admin'?showOperations():showBuildings());
-$('#signed-in-logout').addEventListener('click',logout);
 $('#operations-open').addEventListener('click',showOperations);
 $('#ops-refresh').addEventListener('click',showOperations);
 $('#ops-buildings').addEventListener('click',showBuildings);
@@ -326,7 +315,7 @@ $('#profile-open').addEventListener('click',async()=>{
  try{const data=await request('/api/session');if(ticket!==epoch)return;account=data.account;$('#profile-user').textContent=account.username;$('#profile-role').textContent=account.roleLabel;$('#password-form').reset();$('#profile-error').textContent='';$('#login').hidden=true;$('#building-list').hidden=true;$('#dashboard').hidden=true;$('#operations').hidden=true;$('#profile').hidden=false;updateFooterAccount();}
  catch(e){if(ticket===epoch)resetLogin(e.message);}
 });
-$('#profile-back').addEventListener('click',showBuildings);
+$('#profile-back').addEventListener('click',()=>{navigateAccountHome();});
 $('#password-form').addEventListener('submit',async e=>{
  e.preventDefault();const btn=e.currentTarget.querySelector('button[type=submit]');if(btn.disabled)return;
  const currentPassword=$('#current-password').value,newPassword=$('#new-password').value,confirm=$('#confirm-password').value;
