@@ -18,3 +18,4 @@
 4. 데스크톱 테스트는 동일 리비전의 중복 PUT, 충돌 응답, GET, 캘린더 시간이 있는 가상 데이터의 표시를 검증한다. 자료 투영과 배포 전 운영 검증은 요구 단계에 맞춰 진행한다.
 5. 사이트 전환 롤백은 `AWS_BACKEND_CONFIG` 제거 후 사이트 재배포와 기존 스택 파라미터 복원이다. DynamoDB와 Cognito는 스택에서 보존 정책을 사용한다.
 
+2026-12-09T10:15:46.485Z (UTC) | [웹 PR CI 48279038027](https://github.com/jejuzipsa/jejuzipsa_client/actions/runs/48279038027) 성공. 기본 브랜치 병합과 운영 배포는 AWS 및 GitHub 백엔드 환경 구성 확인 뒤 진행한다. [로컬 PC 전송 모듈 PR](https://github.com/jejuzipsa/PropertyManagement_JejuZipsa/pull/1)에 P0084를 기록했다.
