@@ -104,7 +104,8 @@ function createOperations(store,now){
  }
  async function active(timestamp){
   const date=dayKst(timestamp),days=recentDays(date);
-  return {timezone:'KST',days:await Promise.all(days.map(async day=>({date:day,count:await store.count('OPS#ACTIVE#'+day)}))),definition:'인증된 세션 API를 이용한 고유 계정 수; 비로그인 순방문자 아님'};
+  const meta=await store.get(key('OPS#ACTIVE_META','start'));
+  return {timezone:'KST',days:await Promise.all(days.map(async day=>({date:day,count:!meta?.started||day<meta.started?null:await store.count('OPS#ACTIVE#'+day)}))),definition:'인증된 세션 API를 이용한 고유 계정 수; 비로그인 순방문자 아님'};
  }
  async function fetchOverview(){
   const timestamp=now();
@@ -218,6 +219,7 @@ module.exports.handler = async event => {
         catch(err){if(err.name==='ConditionalCheckFailedException')return false;throw err;}
       },
       async markActive(sub,timestamp){
+        await this.insertOnce({pk:'OPS#ACTIVE_META',sk:'start',started:dayKst(timestamp)});
         await this.insertOnce({pk:'OPS#ACTIVE#'+dayKst(timestamp),sk:createHash('sha256').update(sub).digest('hex'),expires_at:Math.floor(Date.parse(timestamp)/1000)+32*86400});
       },
       async count(pk){
