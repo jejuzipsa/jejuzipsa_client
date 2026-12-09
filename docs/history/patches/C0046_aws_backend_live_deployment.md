@@ -1,0 +1,10 @@
+# C0046 — 시드니 백엔드 실제 구축 및 CloudFront 연결 설정
+
+2026-12-09T11:03:11.124Z (UTC) | 웹 PR #2 기준 f06d9c8031a422ce22306fee81f8c66621e24260. 기존 C0044/C0045 기록과 P0084 PR #1을 대조했다. AWS MCP STS 성공, 로컬 AWS CLI NoCredentials, GitHub CLI HTTP 401. GitHub 연결로 PR을 조회하고, 공개 웹 저장소는 Git의 OpenSSL 백엔드로 체크아웃했다. 서울 API 조회는 조직 SCP 명시 거부였고 C0044에서 지정한 시드니에서 기존 스택과 리소스를 확인했다.
+
+- C0044 원격 소스의 템플릿 및 Lambda 코드로 시드니 `jejuzipsa-backend` CloudFormation 변경 세트를 만들었다. 추가 17개, 기존 자원 교체 없음. 실제 CREATE_COMPLETE 확인. Cognito 도메인 접두사는 이 계정용 `jejuzipsa-portal-555744195495`를 선택했다.
+- 기존 `jejuzipsa-website` 스택의 응답 헤더 정책만 제자리 수정했다. CloudFront HTTPS 200, API와 Cognito를 허용하는 실제 CSP 헤더, /api/session 무인증 401, 포털 PKCE 로그인 페이지 200 확인.
+- `npm.cmd test` 24건 통과, `node scripts/build-backend.mjs` 성공. 로컬 P0084 전송 가상 테스트 2건 통과, PR #1 병합 커밋 4467791ff90d7dae261bc44ade338790ff3c0b8e. Cognito 풀 사용자 0명 확인. 운영 관리자 ID와 MFA 등록 후 실제 로그인·동기화를 검증한다.
+- AWS FREE 플랜 ACTIVE와 기존 월 USD 10 Budget을 확인했다. OIDC 공급자는 기존 GitHub 공급자를 쓴다. 백엔드용 두 IAM 역할 및 GitHub `aws-backend` 환경, 사이트의 `AWS_BACKEND_CONFIG`, 웹 PR #2 병합과 Actions 배포 검증은 대기 중이다. 웹 병합 시 운영 배포가 실행되므로 GitHub 설정과 함께 진행한다.
+
+웹 연결 설정을 되돌릴 때는 사이트 스택의 두 Portal 파라미터를 빈 값으로 복원한다. 사이트 리소스와 기존 인증서에는 교체가 없었다. 새 백엔드 스택에 고객 데이터를 사용하지 않았다.
