@@ -438,16 +438,20 @@ function unmountBuildingMap(){
  $('#building-map-host')?.replaceChildren();
 }
 function mountBuildingMap(){
- if(buildingMapCleanup)return;
+ unmountBuildingMap();
  const host=$('#building-map-host'),status=$('#building-map-status');
  const frame=make('iframe','building-map-frame');frame.title='제주집사 공용 관리 물건 지도';
- frame.referrerPolicy='strict-origin-when-cross-origin';
+ frame.referrerPolicy='strict-origin-when-cross-origin';frame.allow='geolocation';
  status.textContent='공용 지도 연결 중…';
  let timer;
+ const pins=buildingRows.filter(b=>b.location?.source==='juso'&&Number.isFinite(b.location.e)&&Number.isFinite(b.location.n)).map(b=>({id:b.id,e:b.location.e,n:b.location.n,name:b.building_name}));
  const receive=event=>{
-  if(event.origin!==location.origin||event.source!==frame.contentWindow||event.data?.type!=='JZ_MAP_STATUS')return;
+  if(event.origin!==location.origin||event.source!==frame.contentWindow)return;
+  if(event.data?.type==='JZ_MAP_OPEN'){if(!$('#building-list').hidden&&pins.some(p=>p.id===event.data.id))void openBuilding(event.data.id);return;}
+  if(event.data?.type!=='JZ_MAP_STATUS')return;
   const state=event.data.state;
-  const messages={ready:'지도 타일 연결 중…',ok:'국토정보플랫폼 지도 · 건물 핀 연동 준비 중',missing:'서비스 지도 인증 설정 미완료',failed:'지도 타일 수신 실패 · 서비스 인증 또는 네트워크 확인'};
+  if(state==='ready')frame.contentWindow.postMessage({type:'JZ_MAP_PINS',pins},location.origin);
+  const messages={ready:'지도 타일 연결 중…',ok:pins.length===buildingRows.length?'':('주소 좌표 미연동 '+(buildingRows.length-pins.length)+'개'),missing:'서비스 지도 인증 설정 미완료',failed:'지도 타일 수신 실패 · 서비스 인증 또는 네트워크 확인'};
   if(!Object.hasOwn(messages,state))return;
   clearTimeout(timer);frame.classList.add('is-ready');status.textContent=messages[state];
  };

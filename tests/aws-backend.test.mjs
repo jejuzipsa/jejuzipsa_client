@@ -106,3 +106,5 @@ test('PC registration uses authenticated company scope and is idempotent',async(
  assert.equal(building.total_units,1);assert.equal(building.vacant_units,1);assert.equal(building.unpaid,100);
  assert.equal((await call('GET /api/building','deputy',id))[0],404);
 });
+
+test('official location cannot be written using generic sync and catalog respects existing scope',async()=>{const call=fixture();const result=await call(write,'staff','b1','official-address-location',{baseRevision:0,schemaVersion:1,requestId:'badpin',payload:{source:'juso',e:900000,n:1490000}});assert.equal(result[0],403);const catalog=(await call('GET /api/buildings','staff'))[1].buildings;assert.equal(catalog.length,1);assert.equal(Object.hasOwn(catalog[0],'location'),false);});

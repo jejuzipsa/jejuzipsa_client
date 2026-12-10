@@ -30,6 +30,10 @@ function decodeBody(event) {
   catch { return null; }
 }
 
+function mapLocation(record){
+ const p=record?.payload;
+ return p?.source==='juso'&&Number.isFinite(p.e)&&Number.isFinite(p.n)&&p.e>=500000&&p.e<=1500000&&p.n>=1200000&&p.n<=2400000?{source:'juso',e:p.e,n:p.n}:null;
+}
 function summaryOf(building, record) {
   const p = record?.payload || {};
   const finite = value => Number.isFinite(value) ? value : 0;
@@ -421,6 +425,8 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
         for(let i=0;i<visible.length;i+=8){
           buildings.push(...await Promise.all(visible.slice(i,i+8).map(async b=>{
             const base={id:b.id,building_name:b.building_name,source:'aws',updated_at:b.updated_at,total_units:b.total_units??0,vacant_units:b.vacant_units??0,unpaid:b.unpaid??0};
+            const location=mapLocation(await store.get(recordKey(b.id,'official-address-location')));
+            if(location)base.location=location;
             if(!b.pc_registered)return base;
             const record=await store.get(recordKey(b.id,'portal-summary'));
             if(!record)return base;
@@ -454,6 +460,8 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
       }
       const kind = event.pathParameters?.kind;
       if (!idIsValid(kind)) return error(400,'INVALID_RECORD_TYPE');
+      // Official coordinate records are written only by a future trusted address resolver, never generic sync.
+      if(kind==='official-address-location')return error(403,'FORBIDDEN');
       if (['owner','sub_admin'].includes(profile.role)) return error(403,'FORBIDDEN');
       const record = recordKey(id,kind);
       if (event.routeKey === 'GET /api/v1/buildings/{buildingId}/records/{kind}') {

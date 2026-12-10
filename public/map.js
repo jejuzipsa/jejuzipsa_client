@@ -1,4 +1,22 @@
 'use strict';
+// GRS80 / EPSG:5179, WGS84 browser positions are compatible at map scale.
+function projectLocation(lat,lon){
+ if(!Number.isFinite(lat)||!Number.isFinite(lon)||lat<28||lat>41||lon<122||lon>135)return null;
+ const rad=Math.PI/180,a=6378137,f=1/298.257222101,e2=f*(2-f),ep=e2/(1-e2),k=.9996;
+ const phi=lat*rad,d=(lon-127.5)*rad,s=Math.sin(phi),c=Math.cos(phi),t=Math.tan(phi),A=d*c,T=t*t,C=ep*c*c,N=a/Math.sqrt(1-e2*s*s);
+ const meridian=p=>a*((1-e2/4-3*e2**2/64-5*e2**3/256)*p-(3*e2/8+3*e2**2/32+45*e2**3/1024)*Math.sin(2*p)+(15*e2**2/256+45*e2**3/1024)*Math.sin(4*p)-35*e2**3/3072*Math.sin(6*p));
+ return [1000000+k*N*(A+(1-T+C)*A**3/6+(5-18*T+T*T+72*C-58*ep)*A**5/120),2000000+k*(meridian(phi)-meridian(38*rad)+N*t*(A*A/2+(5-T+9*C+4*C*C)*A**4/24+(61-58*T+T*T+600*C-330*ep)*A**6/720))];
+}
+function fitPins(rows,width,height){
+ if(!rows.length)return null;
+ let minE=Infinity,maxE=-Infinity,minN=Infinity,maxN=-Infinity;
+ for(const p of rows){minE=Math.min(minE,p.e);maxE=Math.max(maxE,p.e);minN=Math.min(minN,p.n);maxN=Math.max(maxN,p.n);}
+ const center=[(minE+maxE)/2,(minN+maxN)/2];
+ const w=Math.max(1,width-176),h=Math.max(1,height-120);
+ let zoom=16;
+ for(;zoom>5;zoom--){const r=2088.96/2**(zoom-5);if(maxE-minE<=w*r&&maxN-minN<=h*r)break;}
+ return {center,zoom};
+}
 (() => {
  const map=document.getElementById('map'),tiles=document.getElementById('tiles'),pins=document.getElementById('pins'),notice=document.getElementById('notice'),status=document.getElementById('status');
  const key=window.jejuNgiiKey;
@@ -11,7 +29,7 @@
  if(nonce)document.body.classList.add('desktop');
  if(!/^[A-Za-z0-9_-]{10,128}$/.test(key||'')){notice.textContent='국토정보플랫폼 배포 설정이 필요합니다.';signal('missing');return;}
  const origin=[-200000,4000000],initial=[909785.6827041353,1489129.0042930883];
- let center=initial.slice(),zoom=10,generation=0,drag=null,pending=0,assign=false,rows=[],loaded=new Set(),lastState='';
+ let center=initial.slice(),zoom=10,generation=0,drag=null,pending=0,assign=false,rows=[],loaded=new Set(),lastState='',myLocation=null,autoFit=true,webPinsReceived=false;
  const query=new URLSearchParams(location.hash.slice(1));
  const e=Number(query.get('e')),n=Number(query.get('n')),z=Number(query.get('z'));
  const inRange=(e,n)=>Number.isFinite(e)&&Number.isFinite(n)&&e>=500000&&e<=1500000&&n>=1200000&&n<=2400000;
@@ -22,7 +40,7 @@
  const clamp=()=>{center[0]=Math.min(1500000,Math.max(500000,center[0]));center[1]=Math.min(2400000,Math.max(1200000,center[1]));};
  const tileUrl=(x,y)=>'https://map.ngii.go.kr/openapi/Gettile.do?'+new URLSearchParams({apikey:key,service:'WMTS',request:'GetTile',version:'1.0.0',layer:'korean_map',style:'korean',format:'image/png',tilematrixset:'korean',tilematrix:'L'+String(zoom).padStart(2,'0'),tilerow:String(y),tilecol:String(x)});
  const tileAt=(e,n)=>Math.floor((e-origin[0])/res()/256)+':'+Math.floor((origin[1]-n)/res()/256);
- const safeRows=(items)=>Array.isArray(items)?items.filter(p=>Number.isSafeInteger(p?.id)&&p.id>0&&inRange(p.e,p.n)).map(p=>({id:p.id,e:p.e,n:p.n,name:String(p.name||'').slice(0,60),kind:String(p.kind||'').slice(0,40),owner:String(p.owner||'').slice(0,60)})):[];
+ const safeRows=(items,web=false)=>Array.isArray(items)?items.filter(p=>(web?typeof p?.id==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(p.id):Number.isSafeInteger(p?.id)&&p.id>0)&&inRange(p.e,p.n)).map(p=>({id:p.id,e:p.e,n:p.n,name:String(p.name||'').slice(0,60),kind:String(p.kind||'').slice(0,40),owner:web?'':String(p.owner||'').slice(0,60)})):[];
  function drawPins(){
   pins.replaceChildren();
   for(const p of rows){
@@ -34,13 +52,14 @@
    const name=document.createElement('strong');name.textContent=p.name;
    const kind=document.createElement('span');kind.textContent=p.kind;
    const owner=document.createElement('span');owner.className='pin-owner';owner.textContent='건물주 '+(p.owner||'미등록');
-   label.append(name,kind,owner);btn.append(marker,label);
+   label.append(name,kind);if(nonce)label.append(owner);btn.append(marker,label);
    btn.setAttribute('aria-label',p.name+' '+p.kind);
    btn.addEventListener('pointerdown',ev=>ev.stopPropagation());
    btn.addEventListener('pointerup',ev=>ev.stopPropagation());
-   btn.addEventListener('click',()=>{if(!assign)signal('open',String(p.id));});
+   btn.addEventListener('click',()=>{if(!assign){if(nonce)signal('open',String(p.id));else if(webPinsReceived&&window.parent!==window)window.parent.postMessage({type:'JZ_MAP_OPEN',id:p.id},location.origin);}});
    pins.append(btn);
   }
+  if(myLocation){const [e,n]=myLocation,x=(e-center[0])/res()+map.clientWidth/2,y=(center[1]-n)/res()+map.clientHeight/2;if(x>=0&&x<=map.clientWidth&&y>=0&&y<=map.clientHeight){const dot=document.createElement('span');dot.className='my-location';dot.style.left=x+'px';dot.style.top=y+'px';dot.setAttribute('aria-label','내 위치');pins.append(dot);}}
  }
  function state(s){if(lastState!==s){lastState=s;signal(s);}}
  function render(){
@@ -60,24 +79,39 @@
   update();
  }
  const schedule=()=>{cancelAnimationFrame(pending);pending=requestAnimationFrame(render);};
- function change(delta){zoom=Math.max(5,Math.min(18,zoom+delta));schedule();}
+ function change(delta){autoFit=false;zoom=Math.max(5,Math.min(18,zoom+delta));schedule();}
  function fit(){
-  if(!rows.length){center=start.slice();zoom=startZoom;schedule();return;}
-  let minE=Infinity,maxE=-Infinity,minN=Infinity,maxN=-Infinity;
-  for(const p of rows){minE=Math.min(minE,p.e);maxE=Math.max(maxE,p.e);minN=Math.min(minN,p.n);maxN=Math.max(maxN,p.n);}
-  center=[(minE+maxE)/2,(minN+maxN)/2];
-  for(zoom=16;zoom>5;zoom--)if((maxE-minE)/res()<=Math.max(1,map.clientWidth-150)&&(maxN-minN)/res()<=Math.max(1,map.clientHeight-150))break;
+  autoFit=true;
+  const target=fitPins(rows,map.clientWidth,map.clientHeight);
+  if(target){center=target.center;zoom=target.zoom;}else{center=start.slice();zoom=startZoom;}
   schedule();
+ }
+ function locate(){
+  const button=document.getElementById('locate'),message=document.getElementById('location-message');
+  const tell=text=>{message.textContent=text;message.hidden=!text;};
+  if(!navigator.geolocation){tell('이 브라우저에서는 위치를 확인할 수 없습니다.');return;}
+  button.disabled=true;tell('내 위치 확인 중…');
+  navigator.geolocation.getCurrentPosition(pos=>{
+   button.disabled=false;const point=projectLocation(pos.coords.latitude,pos.coords.longitude);
+   if(!point||!inRange(...point)){tell('현재 위치는 지도 서비스 범위 밖입니다.');return;}
+   myLocation=point;center=point.slice();zoom=16;autoFit=false;tell('');schedule();
+  },err=>{button.disabled=false;tell(err.code===1?'브라우저에서 위치 권한을 허용해 주세요.':'현재 위치를 확인하지 못했습니다.');},{enableHighAccuracy:true,timeout:10000,maximumAge:30000});
  }
  function setAssign(value){assign=value===true;map.classList.toggle('assign',assign);}
  if(nonce){
   rows=safeRows(desktop.pins);
   window.jzMap=Object.freeze({setPins(items){rows=safeRows(items);drawPins();},setAssign,fit,zoom(delta){if(delta===1||delta===-1)change(delta);}});
  }
+ if(!nonce&&window.parent!==window)window.addEventListener('message',event=>{
+  if(event.origin!==location.origin||event.source!==window.parent||event.data?.type!=='JZ_MAP_PINS')return;
+  rows=safeRows(event.data.pins,true);webPinsReceived=true;fit();
+ });
  signal('ready');
  document.getElementById('plus').onclick=()=>change(1);
  document.getElementById('minus').onclick=()=>change(-1);
  document.getElementById('reset').onclick=fit;
+ document.getElementById('locate').onclick=locate;
+ for(const event of ['pointerdown','pointerup','pointermove','wheel'])document.querySelector('.map-controls').addEventListener(event,ev=>ev.stopPropagation());
  map.addEventListener('wheel',ev=>{ev.preventDefault();change(ev.deltaY<0?1:-1);},{passive:false});
  map.addEventListener('pointerdown',ev=>{if(ev.button!==0)return;drag=[ev.clientX,ev.clientY];map.setPointerCapture(ev.pointerId);});
  map.addEventListener('pointermove',ev=>{if(!drag)return;const move='translate('+(ev.clientX-drag[0])+'px,'+(ev.clientY-drag[1])+'px)';tiles.style.transform=move;pins.style.transform=move;});
@@ -88,9 +122,9 @@
    if(assign&&nonce){const rect=map.getBoundingClientRect(),e=center[0]+(ev.clientX-rect.left-map.clientWidth/2)*res(),n=center[1]-(ev.clientY-rect.top-map.clientHeight/2)*res();if(inRange(e,n)&&loaded.has(tileAt(e,n)))signal('position',e.toFixed(3)+','+n.toFixed(3));}
    return;
   }
-  center[0]-=dx*res();center[1]+=dy*res();clamp();schedule();
+  autoFit=false;center[0]-=dx*res();center[1]+=dy*res();clamp();schedule();
  });
  map.addEventListener('pointercancel',()=>{drag=null;tiles.style.transform='';pins.style.transform='';});
- new ResizeObserver(schedule).observe(map);
+ new ResizeObserver(()=>{if(autoFit&&rows.length)fit();else schedule();}).observe(map);
  if(rows.length)requestAnimationFrame(fit);else schedule();
 })();

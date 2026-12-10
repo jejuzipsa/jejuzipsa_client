@@ -112,3 +112,6 @@
 .building-page-button.building-page-arrow{font-family:Arial,system-ui,sans-serif;font-size:19px;line-height:1;padding:7px 5px}
 .building-page-gap{color:var(--muted);font-size:13px;text-align:center;min-width:12px;user-select:none}
 @media(max-width:420px){.building-pagination{gap:1px}.building-page-button{min-width:23px;padding:7px 3px;font-size:12px}.building-page-button.building-page-arrow{min-width:23px;padding:6px 2px;font-size:17px}.building-page-gap{min-width:9px}}
+
+/* C0090: map-only panel; status stays as a subtle overlay when relevant. */
+.building-map-panel{position:relative}.map-accessible-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.building-map-status{position:absolute;top:10px;left:10px;z-index:2;margin:0;max-width:calc(100% - 108px);padding:5px 8px;background:#ffffffe0;color:var(--muted);font-size:11px;border-radius:5px;pointer-events:none}.building-map-status:empty{display:none}
