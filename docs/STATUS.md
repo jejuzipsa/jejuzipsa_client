@@ -304,3 +304,6 @@ C0004 구현: 사용자가 지정한 1번 머리/보타이, 2번 테두리 있�
 
 ## 2026-12-10 23:06:43 KST — 지도 배포 권한 장애 확인
 기준 bfcab1ca8546aedb54dce0c6e7c29dc490a37b64, AWS website deploy 48563750240 / deploy job 149212872770. 사용자 키 2개 등록 후 configure-map/roadview 단계 통과, 일반 홈페이지 HTTPS 검증 성공, 최초 지도 파일 map.css 업로드 실패. 따라서 기존 두 키 누락 장애와 구분: 현재 NGII 배포 분기 진입 확인, 공급사 키 유효성 미검증, 카카오 업로드까지 미도달. 사용자 map.html/roadview.html 직접 접속 시 AccessDenied 보고. S3 배포 역할의 신규 객체 PutObject 권한 누락이 유력하나 stderr가 숨겨져 AWS 원인 코드 미확정. 기존 aws-site OIDC 역할 및 대상 버킷 확인, map.html/map.js/map.css/map-config.js/roadview.html/roadview.js/roadview.css/roadview-config.js 8개에 한정한 쓰기 권한 검사/보완, CloudFormation website MapHeaders/RoadviewHeaders 및 경로 적용(기존 승인 절차 유지), 재배포 후 실제 HTTPS 파일 및 브라우저 제공사 이미지 확인 필요. 연결 도구에 AWS IAM 쓰기 및 인프라 수동 실행 없음. 키 원문 Git/로그 미기록. 웹 우선, PC 코드/버전/빌드 변경 없음. 이번 기록만 추가. 참고 https://github.com/jejuzipsa/jejuzipsa_client/actions/runs/48563750240 및 C0082/C0087. 기존 이력 보존.
+
+## C0088 — 웹 지도·로드뷰 운영 검증
+2026-12-10 14:17:14 UTC | S3 뷰어 파일 8개 업로드 권한 수정, CloudFront 경로별 헤더 적용, Actions 48565580622 성공. NGII 타일·확대·이동·동일 출처 iframe과 카카오 JPEG 파노라마 실브라우저 검증. 홈페이지 로그인 및 보안 정책 유지, PC 변경 없음. [검증 기록](history/patches/C0088_2026-12-10_map_deployment_recovery.md)
