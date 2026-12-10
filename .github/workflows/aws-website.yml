@@ -88,6 +88,18 @@ jobs:
             curl --fail --silent --retry 3 --output "$RUNNER_TEMP/$prefix.html" "${SITE_URL%/}/$prefix.html"
             cmp --silent "public/$prefix.html" "$RUNNER_TEMP/$prefix.html"
             echo "$prefix HTML published; provider rendering requires a live browser test."
+            echo "| $prefix | HTML published; provider rendering not verified |" >> "$GITHUB_STEP_SUMMARY"
           }
-          if [[ -n "$NGII_MAP_KEY" ]]; then publish_viewer map; else echo "NGII viewer skipped: deployment key absent."; fi
-          if [[ -n "$KAKAO_MAP_JS_KEY" ]]; then publish_viewer roadview; else echo "Kakao viewer skipped: deployment key absent."; fi
+          printf "\n## Map viewer deployment\n\n| Viewer | Status |\n| --- | --- |\n" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -n "$NGII_MAP_KEY" ]]; then
+            publish_viewer map
+          else
+            echo "::warning::NGII viewer skipped: deployment key absent."
+            echo "| map | NOT deployed: NGII_MAP_KEY missing |" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [[ -n "$KAKAO_MAP_JS_KEY" ]]; then
+            publish_viewer roadview
+          else
+            echo "::warning::Kakao viewer skipped: deployment key absent."
+            echo "| roadview | NOT deployed: KAKAO_MAP_JS_KEY missing |" >> "$GITHUB_STEP_SUMMARY"
+          fi
