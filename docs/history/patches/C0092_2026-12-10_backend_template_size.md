@@ -1,0 +1,4 @@
+# C0092
+
+## C0092 — 주소 백엔드 인라인 템플릿 배포 크기 복구
+2026-12-10 23:38 KST 이후 | 기준 7aaf07a26e6b20cf98a22b10e94b789298184079 (23:38:23 KST). C0091 Client CI 성공, backend Actions 48570259025 테스트 성공/배포 실패, 배포 상세 로그는 키 보호로 미표시. 실제 생성 템플릿 53,980 bytes로 AWS 51,200 bytes 직접 제출 제한을 초과(원인 유력, AWS 실제 오류 문구 미확인). 빌드 시 현재 CommonJS 원문의 들여쓰기/빈 줄/독립 줄 주석만 축소하고 JS 구문 검사 및 바이트 제한 검사. 템플릿 리터럴/줄 연속이 생기면 변환하지 않고 제한 검사. 생성 코드 로드 테스트 추가. 현재 예상 51,080 bytes, 장기적으로 private S3 배포 아티팩트 방식 전환 필요. 기존 인증/DB/인프라 역할 유지. 주소 좌표 API의 국외 반출/저장 조건은 공공데이터 이용허락 범위 표기와 별도로 주소정보 제공 규정 및 기관 승인조건 확인 필요(현재 AWS 시드니 ap-southeast-2). 승인 범위 확인 전 실좌표 API 키 등록/활성화 및 실제 데이터 전송하지 않음; 서울 리전 전체 이전을 임의 확정하지 않음. 키 미설정 시 기능 not_configured 유지. 공식 참고 https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cloudformation-limits.html ; https://www.law.go.kr/LSW/admRulLsInfoP.do?admRulId=77768 ; https://www.data.go.kr/data/15056663/openapi.do . PC 수정 없음. 이전 이력 보존.

@@ -132,3 +132,10 @@ test('address without keys is retained, with no invented pin',async()=>{
  assert.equal((await call(write,'staff','b1','portal-address',body))[1].locationStatus,'not_configured');
  const view=(await call('GET /api/buildings','staff'))[1].buildings[0];assert.equal(view.address,'가상로 1');assert.equal(view.location,undefined);
 });
+
+test('inline deploy template is within CloudFormation byte limit and compiled handler loads',async()=>{
+ const {mkdtemp,readFile,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path'),{execFileSync}=await import('node:child_process'),{createRequire}=await import('node:module'),{writeFile}=await import('node:fs/promises');
+ const dir=await mkdtemp(join(tmpdir(),'jz-backend-'));
+ try{const output=join(dir,'backend.json');execFileSync(process.execPath,['scripts/build-backend.mjs',output]);const raw=await readFile(output);assert.ok(raw.byteLength<=51200);const code=JSON.parse(raw).Resources.Handler.Properties.Code.ZipFile;const modulePath=join(dir,'portal.cjs');await writeFile(modulePath,code);const packaged=createRequire(import.meta.url)(modulePath);assert.equal(typeof packaged.createHandler,'function');assert.equal(typeof packaged.createAddressResolver,'function');assert.deepEqual(packaged.addressInput({road:'가상로 1'}),portal.addressInput({road:'가상로 1'}));}
+ finally{await rm(dir,{recursive:true,force:true});}
+});
