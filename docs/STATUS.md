@@ -298,3 +298,6 @@ C0004 구현: 사용자가 지정한 1번 머리/보타이, 2번 테두리 있�
 
 ## 2026-12-10 23:04:06 KST — 지도 개발 순서 정정 (웹 우선)
 사용자 확정: 지도 기능의 반복적인 Windows 로컬 수정/빌드 중단. 웹 저장소에서 공용 지도 및 로드뷰를 우선 배포하고 실제 등록 도메인에서 타일/이동/확대 및 로드뷰 정상 구동을 확인한 뒤 PC 내장 연동으로 진행. 이전 PC 코드 및 기록 유지, 별도 롤백 없음. 최신 웹 배포 48562627798에서 두 키 부재로 지도 파일 배포 생략. 키는 웹 저장소 Actions Secrets의 NGII_MAP_KEY/KAKAO_MAP_JS_KEY로 등록하고 실제 배포/CloudFront 지도 정책 확인 후 웹 검증. 원문 기록 금지. 본 변경은 개발 지침 및 상태 문서만 수정; 로컬 코드/버전/빌드 변경 없음. 참고 https://github.com/jejuzipsa/jejuzipsa_client/actions/runs/48562627798 및 .github/workflows/aws-website.yml. 기존 이력 보존.
+
+## C0087 — 키 등록 후 웹 지도 재배포 및 HTTPS 검증
+2026-12-10 23:05:33 KST | 기준 5287c2c2a4a30b403f097c0ead3dfe478ec91eaf. 사용자가 NGII_MAP_KEY/KAKAO_MAP_JS_KEY 두 repository secret 등록 완료 보고. 실제 키 값은 조회·기록하지 않음. 웹 배포 workflow에 뷰어 HTML뿐 아니라 CSS/JS/config 4개 각각 HTTPS 조회·내용 동일 여부 검증 추가(cmp --silent, 원문 출력 없음); map.html의 SAMEORIGIN/frame-ancestors self 헤더 미적용 경고 추가. push로 최신 웹 재배포 시작. 기존 인프라 승인 경로 유지, 운영 권한 및 실제 지도 렌더링 미검증. 웹 우선 방침 유지, PC 저장소/로컬 빌드 변경 없음. 참고 .github/workflows/aws-website.yml 및 C0085, C0086. 이전 기록 보존.

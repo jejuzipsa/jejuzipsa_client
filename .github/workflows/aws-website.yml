@@ -85,8 +85,24 @@ jobs:
                 exit 1
               }
             done
-            curl --fail --silent --retry 3 --output "$RUNNER_TEMP/$prefix.html" "${SITE_URL%/}/$prefix.html"
-            cmp --silent "public/$prefix.html" "$RUNNER_TEMP/$prefix.html"
+            for object in "$prefix.css" "$prefix.js" "$prefix-config.js" "$prefix.html"; do
+              curl --fail --silent --retry 3 --output "$RUNNER_TEMP/$object" "${SITE_URL%/}/$object" || {
+                echo "Viewer HTTPS retrieval failed: $object"
+                exit 1
+              }
+              cmp --silent "public/$object" "$RUNNER_TEMP/$object" || {
+                echo "Viewer HTTPS content mismatch: $object"
+                exit 1
+              }
+            done
+            if [[ "$prefix" == map ]]; then
+              curl --fail --silent --retry 3 --dump-header "$RUNNER_TEMP/map-headers.txt" --output /dev/null "${SITE_URL%/}/map.html"
+              if grep -Eiq "^x-frame-options:[[:space:]]*SAMEORIGIN" "$RUNNER_TEMP/map-headers.txt" && grep -Eiq "^content-security-policy:.*frame-ancestors[[:space:]]+'self'" "$RUNNER_TEMP/map-headers.txt"; then
+                echo "Map same-origin embedding headers verified."
+              else
+                echo "::warning::Map embedding headers not verified; apply the website infrastructure workflow before testing embedded map."
+              fi
+            fi
             echo "$prefix HTML published; provider rendering requires a live browser test."
             echo "| $prefix | HTML published; provider rendering not verified |" >> "$GITHUB_STEP_SUMMARY"
           }
