@@ -7,7 +7,7 @@ test('direct browser map uses provider tiles without an AWS proxy',async()=>{
  assert.match(js,/https:\/\/map\.ngii\.go\.kr\/openapi\/Gettile\.do/);
  assert.doesNotMatch(js,/fetch\(|\/api\/|XMLHttpRequest/);
  assert.match(config,/window\.jejuNgiiKey = null/);
- for(const name of ['map.html','map.js','map.css','map-config.js'])assert.ok(assets.split('\n').includes(name));
+ for(const name of ['map.html','map.js','map.css','map-config.js'])assert.ok(assets.split(/\r?\n/).includes(name));
  const {Resources}=JSON.parse(infra);
  const sec=Resources.MapHeaders.Properties.ResponseHeadersPolicyConfig.SecurityHeadersConfig;
  assert.match(sec.ContentSecurityPolicy.ContentSecurityPolicy,/img-src 'self' https:\/\/map\.ngii\.go\.kr/);
