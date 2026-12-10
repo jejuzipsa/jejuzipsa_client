@@ -1,45 +1,96 @@
 'use strict';
 (() => {
- const map=document.getElementById('map'),tiles=document.getElementById('tiles'),notice=document.getElementById('notice'),status=document.getElementById('status');
+ const map=document.getElementById('map'),tiles=document.getElementById('tiles'),pins=document.getElementById('pins'),notice=document.getElementById('notice'),status=document.getElementById('status');
  const key=window.jejuNgiiKey;
- if(!/^[A-Za-z0-9_-]{10,128}$/.test(key||'')){notice.textContent='국토정보플랫폼 배포 설정이 필요합니다.';return;}
- // EPSG:5179. Default projected coordinate is Jeju city (126.53,33.39).
+ // Desktop metadata is injected in memory by the isolated native viewer, never in a URL or request.
+ const desktop=window.__jzDesktop;
+ delete window.__jzDesktop;
+ const nonce=typeof desktop?.nonce==='string'&&/^[a-f0-9]{24}$/.test(desktop.nonce)?desktop.nonce:null;
+ let serial=0;
+ const signal=(kind,data='')=>{if(nonce)document.title='JZMAP:'+nonce+':'+(++serial)+':'+kind+':'+data;};
+ if(nonce)document.body.classList.add('desktop');
+ if(!/^[A-Za-z0-9_-]{10,128}$/.test(key||'')){notice.textContent='국토정보플랫폼 배포 설정이 필요합니다.';signal('missing');return;}
  const origin=[-200000,4000000],initial=[909785.6827041353,1489129.0042930883];
- let center=initial.slice(),zoom=10,generation=0,drag=null,pending=0;
+ let center=initial.slice(),zoom=10,generation=0,drag=null,pending=0,assign=false,rows=[],loaded=new Set(),lastState='';
  const query=new URLSearchParams(location.hash.slice(1));
  const e=Number(query.get('e')),n=Number(query.get('n')),z=Number(query.get('z'));
- if(query.has('e')&&query.has('n')&&Number.isFinite(e)&&Number.isFinite(n)&&e>=500000&&e<=1500000&&n>=1200000&&n<=2400000)center=[e,n];
+ const inRange=(e,n)=>Number.isFinite(e)&&Number.isFinite(n)&&e>=500000&&e<=1500000&&n>=1200000&&n<=2400000;
+ if(query.has('e')&&query.has('n')&&inRange(e,n))center=[e,n];
  if(Number.isInteger(z)&&z>=5&&z<=18)zoom=z;
  const start=center.slice(),startZoom=zoom;
  const res=()=>2088.96/2**(zoom-5);
  const clamp=()=>{center[0]=Math.min(1500000,Math.max(500000,center[0]));center[1]=Math.min(2400000,Math.max(1200000,center[1]));};
  const tileUrl=(x,y)=>'https://map.ngii.go.kr/openapi/Gettile.do?'+new URLSearchParams({apikey:key,service:'WMTS',request:'GetTile',version:'1.0.0',layer:'korean_map',style:'korean',format:'image/png',tilematrixset:'korean',tilematrix:'L'+String(zoom).padStart(2,'0'),tilerow:String(y),tilecol:String(x)});
+ const tileAt=(e,n)=>Math.floor((e-origin[0])/res()/256)+':'+Math.floor((origin[1]-n)/res()/256);
+ const safeRows=(items)=>Array.isArray(items)?items.filter(p=>Number.isSafeInteger(p?.id)&&p.id>0&&inRange(p.e,p.n)).map(p=>({id:p.id,e:p.e,n:p.n,name:String(p.name||'').slice(0,60),kind:String(p.kind||'').slice(0,40),owner:String(p.owner||'').slice(0,60)})):[];
+ function drawPins(){
+  pins.replaceChildren();
+  for(const p of rows){
+   const x=(p.e-center[0])/res()+map.clientWidth/2,y=(center[1]-p.n)/res()+map.clientHeight/2;
+   if(x<0||y<0||x>map.clientWidth||y>map.clientHeight||!loaded.has(tileAt(p.e,p.n)))continue;
+   const btn=document.createElement('button');btn.type='button';btn.className='pin';btn.style.left=x+'px';btn.style.top=y+'px';
+   const marker=document.createElement('span');marker.className='pin-marker';
+   const label=document.createElement('span');label.className='pin-label';
+   const name=document.createElement('strong');name.textContent=p.name;
+   const kind=document.createElement('span');kind.textContent=p.kind;
+   const owner=document.createElement('span');owner.className='pin-owner';owner.textContent='건물주 '+(p.owner||'미등록');
+   label.append(name,kind,owner);btn.append(marker,label);
+   btn.setAttribute('aria-label',p.name+' '+p.kind);
+   btn.addEventListener('pointerdown',ev=>ev.stopPropagation());
+   btn.addEventListener('pointerup',ev=>ev.stopPropagation());
+   btn.addEventListener('click',()=>{if(!assign)signal('open',String(p.id));});
+   pins.append(btn);
+  }
+ }
+ function state(s){if(lastState!==s){lastState=s;signal(s);}}
  function render(){
-  const current=++generation;tiles.replaceChildren();notice.hidden=false;notice.textContent='지도 불러오는 중…';
+  const current=++generation;tiles.replaceChildren();pins.replaceChildren();loaded=new Set();notice.hidden=false;notice.textContent='지도 불러오는 중…';
   const w=map.clientWidth,h=map.clientHeight,r=res(),left=(center[0]-origin[0])/r-w/2,top=(origin[1]-center[1])/r-h/2;
   const list=[],gw=Math.ceil(32024123.62/(r*256)),gh=gw;
   for(let y=Math.max(0,Math.floor(top/256));y<Math.min(gh,Math.ceil((top+h)/256));y++)
    for(let x=Math.max(0,Math.floor(left/256));x<Math.min(gw,Math.ceil((left+w)/256));x++)if(list.length<160)list.push([x,y]);
   let good=0,done=0;
-  const update=()=>{if(current!==generation)return;status.textContent='지도 타일 '+good+'/'+list.length;if(good)notice.hidden=true;else if(done===list.length){notice.hidden=false;notice.textContent='지도 이미지 수신 실패 · 도메인 인증 또는 API 응답 확인 필요';}};
+  const update=()=>{if(current!==generation)return;status.textContent='지도 타일 '+good+'/'+list.length;if(good){notice.hidden=true;state('ok');drawPins();}else if(done===list.length){notice.hidden=false;notice.textContent='지도 이미지 수신 실패 · 도메인 인증 또는 API 응답 확인 필요';state('failed');}};
   for(const [x,y] of list){
    const img=document.createElement('img');img.alt='';img.draggable=false;img.style.left=Math.round(x*256-left)+'px';img.style.top=Math.round(y*256-top)+'px';
-   img.onload=()=>{if(current!==generation)return;good++;done++;update();};
+   img.onload=()=>{if(current!==generation)return;if(img.naturalWidth===256&&img.naturalHeight===256){loaded.add(x+':'+y);good++;}else img.remove();done++;update();};
    img.onerror=()=>{if(current!==generation)return;img.remove();done++;update();};
-   // Real browser Referer on the registered site. No AWS tile proxy.
    img.referrerPolicy='strict-origin-when-cross-origin';img.src=tileUrl(x,y);tiles.append(img);
   }
   update();
  }
  const schedule=()=>{cancelAnimationFrame(pending);pending=requestAnimationFrame(render);};
  function change(delta){zoom=Math.max(5,Math.min(18,zoom+delta));schedule();}
+ function fit(){
+  if(!rows.length){center=start.slice();zoom=startZoom;schedule();return;}
+  let minE=Infinity,maxE=-Infinity,minN=Infinity,maxN=-Infinity;
+  for(const p of rows){minE=Math.min(minE,p.e);maxE=Math.max(maxE,p.e);minN=Math.min(minN,p.n);maxN=Math.max(maxN,p.n);}
+  center=[(minE+maxE)/2,(minN+maxN)/2];
+  for(zoom=16;zoom>5;zoom--)if((maxE-minE)/res()<=Math.max(1,map.clientWidth-150)&&(maxN-minN)/res()<=Math.max(1,map.clientHeight-150))break;
+  schedule();
+ }
+ function setAssign(value){assign=value===true;map.classList.toggle('assign',assign);}
+ if(nonce){
+  rows=safeRows(desktop.pins);
+  window.jzMap=Object.freeze({setPins(items){rows=safeRows(items);drawPins();},setAssign,fit,zoom(delta){if(delta===1||delta===-1)change(delta);}});
+  signal('ready');
+ }
  document.getElementById('plus').onclick=()=>change(1);
  document.getElementById('minus').onclick=()=>change(-1);
- document.getElementById('reset').onclick=()=>{center=start.slice();zoom=startZoom;schedule();};
+ document.getElementById('reset').onclick=fit;
  map.addEventListener('wheel',ev=>{ev.preventDefault();change(ev.deltaY<0?1:-1);},{passive:false});
  map.addEventListener('pointerdown',ev=>{if(ev.button!==0)return;drag=[ev.clientX,ev.clientY];map.setPointerCapture(ev.pointerId);});
- map.addEventListener('pointermove',ev=>{if(!drag)return;tiles.style.transform='translate('+(ev.clientX-drag[0])+'px,'+(ev.clientY-drag[1])+'px)';});
- map.addEventListener('pointerup',ev=>{if(!drag)return;center[0]-=(ev.clientX-drag[0])*res();center[1]+=(ev.clientY-drag[1])*res();drag=null;tiles.style.transform='';clamp();schedule();});
- map.addEventListener('pointercancel',()=>{drag=null;tiles.style.transform='';});
- new ResizeObserver(schedule).observe(map);schedule();
+ map.addEventListener('pointermove',ev=>{if(!drag)return;const move='translate('+(ev.clientX-drag[0])+'px,'+(ev.clientY-drag[1])+'px)';tiles.style.transform=move;pins.style.transform=move;});
+ map.addEventListener('pointerup',ev=>{
+  if(!drag)return;
+  const dx=ev.clientX-drag[0],dy=ev.clientY-drag[1];drag=null;tiles.style.transform='';pins.style.transform='';
+  if(Math.abs(dx)+Math.abs(dy)<5){
+   if(assign&&nonce){const rect=map.getBoundingClientRect(),e=center[0]+(ev.clientX-rect.left-map.clientWidth/2)*res(),n=center[1]-(ev.clientY-rect.top-map.clientHeight/2)*res();if(inRange(e,n)&&loaded.has(tileAt(e,n)))signal('position',e.toFixed(3)+','+n.toFixed(3));}
+   return;
+  }
+  center[0]-=dx*res();center[1]+=dy*res();clamp();schedule();
+ });
+ map.addEventListener('pointercancel',()=>{drag=null;tiles.style.transform='';pins.style.transform='';});
+ new ResizeObserver(schedule).observe(map);
+ if(rows.length)requestAnimationFrame(fit);else schedule();
 })();

@@ -18,3 +18,5 @@ test('direct browser map uses provider tiles without an AWS proxy',async()=>{
  assert.match(wf,/Viewer asset upload failed: \$object/);
  assert.ok(wf.indexOf('Website uploaded and HTTPS content verified.')<wf.indexOf('publish_viewer map'));
 });
+
+test('desktop pin data is in-memory and native events are restricted',async()=>{const js=await read('public/map.js');assert.match(js,/window\.__jzDesktop/);assert.match(js,/delete window\.__jzDesktop/);assert.match(js,/name\.textContent=p\.name/);assert.match(js,/signal\('open'/);assert.match(js,/signal\('position'/);assert.doesNotMatch(js,/localStorage|sessionStorage|innerHTML|sendBeacon/);});
