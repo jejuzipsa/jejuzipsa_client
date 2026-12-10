@@ -13,6 +13,9 @@ test('direct browser map uses provider tiles without an AWS proxy',async()=>{
  assert.match(sec.ContentSecurityPolicy.ContentSecurityPolicy,/img-src 'self' https:\/\/map\.ngii\.go\.kr/);
  assert.match(sec.ContentSecurityPolicy.ContentSecurityPolicy,/script-src 'self';/);
  assert.equal(sec.ReferrerPolicy.ReferrerPolicy,'strict-origin-when-cross-origin');
+ assert.equal(sec.FrameOptions.FrameOption,'SAMEORIGIN');
+ assert.match(sec.ContentSecurityPolicy.ContentSecurityPolicy,/frame-ancestors 'self'/);
+ assert.equal(Resources.Headers.Properties.ResponseHeadersPolicyConfig.SecurityHeadersConfig.FrameOptions.FrameOption,'DENY');
  assert.equal(Resources.Distribution.Properties.DistributionConfig.DefaultCacheBehavior.ResponseHeadersPolicyId.Ref,'Headers');
  assert.equal(Resources.Distribution.Properties.DistributionConfig.CacheBehaviors['Fn::If'][1].find(x=>x.PathPattern==='/map.html').ResponseHeadersPolicyId.Ref,'MapHeaders');
  assert.match(wf,/Viewer asset upload failed: \$object/);

@@ -96,3 +96,10 @@
 
 /* C0064: direct issue form / personal information */
 #member-password{font-family:Arial,"Segoe UI",system-ui,sans-serif;font-synthesis:none;color:#29313d;-webkit-text-fill-color:#29313d}#member-password-row{display:grid;gap:8px}#member-initial-note{margin:0 0 8px}#member-form .dash-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:stretch}#member-form .dash-actions button{width:100%;min-width:0;margin:0;padding:15px 18px;min-height:48px;text-align:center;line-height:1.4;display:flex;align-items:center;justify-content:center}#myinfo-panel form{display:grid;gap:9px}
+
+/* C0085: five buildings per page, map remains in normal document flow. */
+.building-pagination{display:flex;justify-content:center;align-items:center;gap:5px;flex-wrap:wrap;margin:18px 0 0}
+.building-page-button{min-width:34px;padding:8px 10px;background:#e4e8ee;color:var(--primary);font-size:13px}
+.building-page-button[aria-current=page]{background:var(--primary);color:white}.building-page-button:disabled{opacity:.4;cursor:default}
+.building-map-panel{margin-top:32px;width:100%;min-width:0}.building-map-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}.building-map-head h2{margin:0}.building-map-head p{margin:0}.building-map-host{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:14px;background:#e4e8ee;height:clamp(420px,58vh,800px)}.building-map-frame{display:block;width:100%;height:100%;border:0;visibility:hidden}.building-map-frame.is-ready{visibility:visible}
+@media(max-width:760px),(orientation:portrait) and (max-width:1050px){.building-map-panel{margin-top:24px}.building-map-host{height:clamp(320px,50svh,560px)}.building-pagination{gap:4px}.building-page-button{min-width:30px;padding:8px 7px}}

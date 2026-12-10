@@ -235,7 +235,7 @@ function resetLogin(message='',preserveMarker=false){
  $('#operations').hidden=true;$('#operations-open').hidden=true;clearOps();
  if(awsPortalConfig){forgetSession(preserveMarker);awsAccessToken='';directRefreshToken='';authMode='';clearDirectChallenge();}
  clearCleaningDetail();
- epoch++;account=null;current=null;$('#building-grid').replaceChildren();$('#metrics').replaceChildren();$('#unit-grid').replaceChildren();$('#chart').replaceChildren();$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#clean-summary').textContent='';$('#clean-date').textContent='';$('#clean-month').textContent='';cleanView=null;
+ epoch++;account=null;current=null;buildingRows=[];buildingPage=1;unmountBuildingMap();$('#building-pagination')?.replaceChildren();$('#building-grid').replaceChildren();$('#metrics').replaceChildren();$('#unit-grid').replaceChildren();$('#chart').replaceChildren();$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#clean-summary').textContent='';$('#clean-date').textContent='';$('#clean-month').textContent='';cleanView=null;
  $('#building-list').hidden=true;$('#dashboard').hidden=true;$('#login').hidden=false;$('#admin-login').hidden=!awsPortalConfig;$('#header-role').textContent='';$('#header-role').hidden=true;$('#profile-open').hidden=true;$('#members-open').hidden=true;$('#profile').hidden=true;$('#password-form').reset();$('#profile-user').textContent='';$('#profile-role').textContent='';$('#profile-error').textContent='';$('#login-form').reset();restoreSignedOutHome();$('#error').textContent=message;
 }
 
@@ -395,6 +395,62 @@ async function showOperations(){
  finally{if(ticket===epoch)$('#ops-refresh').disabled=false;}
 }
 
+// Page navigation changes only the list; the common map is not recreated.
+const buildingPageSize=5,buildingPageGroup=10;
+let buildingRows=[],buildingPage=1,buildingMapCleanup=null;
+function buildingPageInfo(rows,requested){
+ const total=Math.max(1,Math.ceil(rows.length/buildingPageSize));
+ const page=Math.max(1,Math.min(total,Number.isSafeInteger(requested)?requested:1));
+ const first=Math.floor((page-1)/buildingPageGroup)*buildingPageGroup+1,last=Math.min(total,first+buildingPageGroup-1);
+ return {page,total,first,last,rows:rows.slice((page-1)*buildingPageSize,page*buildingPageSize)};
+}
+function renderBuildingPage(requested){
+ const page=buildingPageInfo(buildingRows,requested);buildingPage=page.page;
+ const grid=$('#building-grid'),nav=$('#building-pagination');grid.replaceChildren();nav.replaceChildren();
+  for(const b of page.rows){
+   const card=make('button','building-card');card.type='button';
+   card.append(make('strong','',b.building_name));if(b.source==='pc-test'){card.append(make('span','pc-sync-label','PC 수신 확인 · 청소 '+b.cleaning_count+'건'),make('span','','마지막 수신 '+new Date(b.updated_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})));}else card.append(make('span','','전체 '+b.total_units+'호실 · 공실 '+b.vacant_units+'호실'),make('span','building-unpaid','미납 '+won(b.unpaid)));card.append(make('span','building-link','관리 현황 보기 →'));
+   card.addEventListener('click',()=>openBuilding(b.id));grid.append(card);
+  }
+
+ if(!buildingRows.length)grid.append(make('p','muted','등록된 건물이 없습니다.'));
+ nav.hidden=page.total<=1;
+ if(nav.hidden)return;
+ const add=(label,target,disabled=false,current=false)=>{
+  const button=make('button','building-page-button',label);button.type='button';button.disabled=disabled;
+  if(current)button.setAttribute('aria-current','page');
+  button.addEventListener('click',()=>renderBuildingPage(target));nav.append(button);
+ };
+ add('‹',page.page-1,page.page===1);
+ if(page.first>1)add('…',page.first-1);
+ for(let n=page.first;n<=page.last;n++)add(String(n),n,false,n===page.page);
+ if(page.last<page.total)add('…',page.last+1);
+ add('›',page.page+1,page.page===page.total);
+}
+function unmountBuildingMap(){
+ if(buildingMapCleanup){buildingMapCleanup();buildingMapCleanup=null;}
+ $('#building-map-host')?.replaceChildren();
+}
+function mountBuildingMap(){
+ if(buildingMapCleanup)return;
+ const host=$('#building-map-host'),status=$('#building-map-status');
+ const frame=make('iframe','building-map-frame');frame.title='제주집사 공용 관리 물건 지도';
+ frame.referrerPolicy='strict-origin-when-cross-origin';
+ status.textContent='공용 지도 연결 중…';
+ let timer;
+ const receive=event=>{
+  if(event.origin!==location.origin||event.source!==frame.contentWindow||event.data?.type!=='JZ_MAP_STATUS')return;
+  const state=event.data.state;
+  const messages={ready:'지도 타일 연결 중…',ok:'국토정보플랫폼 지도 · 건물 핀 연동 준비 중',missing:'서비스 지도 인증 설정 미완료',failed:'지도 타일 수신 실패 · 서비스 인증 또는 네트워크 확인'};
+  if(!Object.hasOwn(messages,state))return;
+  clearTimeout(timer);frame.classList.add('is-ready');status.textContent=messages[state];
+ };
+ const unavailable=()=>{status.textContent='공용 지도 연결 실패 · 서비스 배포 및 인증 설정 확인';};
+ window.addEventListener('message',receive);
+ buildingMapCleanup=()=>{clearTimeout(timer);window.removeEventListener('message',receive);frame.remove();};
+ frame.src='/map.html';host.append(frame);timer=setTimeout(unavailable,12000);
+}
+
 async function showBuildings(){
  clearMembers();$('#operations').hidden=true;
  clearCleaningDetail();
@@ -407,13 +463,7 @@ async function showBuildings(){
   }
   account=data.account;$('#members-open').hidden=!(awsPortalConfig&&account.role==='company_admin'&&sessionFeatures?.members);$('#operations-open').hidden=!(awsPortalConfig&&account.role==='site_admin');current=null;cleanView=null;$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#header-role').textContent=account.roleLabel;$('#header-role').hidden=false;$('#profile-open').hidden=false;$('#profile').hidden=true;$('#password-form').reset();$('#list-role').textContent=account.roleLabel;
   $('#auth-loading').hidden=true;$('#login').hidden=true;$('#dashboard').hidden=true;$('#building-list').hidden=false;updateFooterAccount();
-  const grid=$('#building-grid');grid.replaceChildren();
-  for(const b of data.buildings){
-   const card=make('button','building-card');card.type='button';
-   card.append(make('strong','',b.building_name));if(b.source==='pc-test'){card.append(make('span','pc-sync-label','PC 수신 확인 · 청소 '+b.cleaning_count+'건'),make('span','','마지막 수신 '+new Date(b.updated_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})));}else card.append(make('span','','전체 '+b.total_units+'호실 · 공실 '+b.vacant_units+'호실'),make('span','building-unpaid','미납 '+won(b.unpaid)));card.append(make('span','building-link','관리 현황 보기 →'));
-   card.addEventListener('click',()=>openBuilding(b.id));grid.append(card);
-  }
-  if(!data.buildings.length)grid.append(make('p','muted','등록된 건물이 없습니다.'));
+  buildingRows=data.buildings.slice();renderBuildingPage(1);mountBuildingMap();
  }catch(e){if(ticket!==epoch)return;resetLogin(e.message);}
 }
 async function openBuilding(id){

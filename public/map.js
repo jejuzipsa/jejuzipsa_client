@@ -7,7 +7,7 @@
  delete window.__jzDesktop;
  const nonce=typeof desktop?.nonce==='string'&&/^[a-f0-9]{24}$/.test(desktop.nonce)?desktop.nonce:null;
  let serial=0;
- const signal=(kind,data='')=>{if(nonce)document.title='JZMAP:'+nonce+':'+(++serial)+':'+kind+':'+data;};
+ const signal=(kind,data='')=>{if(nonce)document.title='JZMAP:'+nonce+':'+(++serial)+':'+kind+':'+data;if(window.parent!==window&&['ready','missing','ok','failed'].includes(kind))window.parent.postMessage({type:'JZ_MAP_STATUS',state:kind},location.origin);};
  if(nonce)document.body.classList.add('desktop');
  if(!/^[A-Za-z0-9_-]{10,128}$/.test(key||'')){notice.textContent='국토정보플랫폼 배포 설정이 필요합니다.';signal('missing');return;}
  const origin=[-200000,4000000],initial=[909785.6827041353,1489129.0042930883];
@@ -73,8 +73,8 @@
  if(nonce){
   rows=safeRows(desktop.pins);
   window.jzMap=Object.freeze({setPins(items){rows=safeRows(items);drawPins();},setAssign,fit,zoom(delta){if(delta===1||delta===-1)change(delta);}});
-  signal('ready');
  }
+ signal('ready');
  document.getElementById('plus').onclick=()=>change(1);
  document.getElementById('minus').onclick=()=>change(-1);
  document.getElementById('reset').onclick=fit;

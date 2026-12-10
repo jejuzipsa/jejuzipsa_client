@@ -287,3 +287,7 @@ C0004 구현: 사용자가 지정한 1번 머리/보타이, 2번 테두리 있�
 
 ## C0084 — 지도 배포 상태 명시 및 재배포
 2026-12-10 22:41 KST | 기준 c1edd2932a671d184821d98e0d12ef2551bd0965. 사용자 지도 미표시 재제보, 최신 AWS 웹 배포 48542345236에서는 양쪽 뷰어 배포 키 부재로 건너뜀. 기존 성공/선택 배포 정책 유지하되 Actions 경고 및 실행 summary에 map/roadview 실제 HTML 배포 여부와 키 누락을 구분 표시. 새 push로 웹 배포 재시도. 키 원문 Git/로그 미기록, 등록 여부는 워크플로 실행 결과 확인 필요, 실 브라우저 제공사 인증 및 타일/로드뷰 미검증. 앱 P0117 연계. 참고 https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#adding-a-job-summary ; https://github.com/jejuzipsa/jejuzipsa_client/actions/runs/48542345236 . 기존 이력 보존.
+
+
+## C0085 — 홈페이지 건물 5개 페이지 및 하단 공용 지도 / 0.1.29
+2026-12-10 KST | 기준 bd59505162c956ba284a7067e66062a6094aa8e3. 사용자 화면 표시 영역(건물 카드 아래~푸터) 지도 내장 요청, PC/모바일 모두 건물 5개씩, 내부 목록 스크롤 대신 번호 페이지(1~10 묶음, 이전/다음 및 묶음 이동) 확정. 기존 카드·CI·헤더 유지, 기존 건물 목록 API 권한 유지, 전체 조회 결과를 5개 단위 표시. 지도는 /map.html 동일 출처 iframe으로 목록 하단, 페이지 번호 변경 시 재생성 없음, 지도 상태만 출처 및 iframe 검사 후 수신. 인증키/건물 개인정보/토큰을 프레임에 전달하지 않음. 건물 핀 좌표 웹 동기화 별도 필요. MapHeaders에만 SAMEORIGIN/frame-ancestors self 적용, 메인/로드뷰 DENY 유지. CloudFormation 인프라 workflow 수동 실행/승인 및 키 등록 후 웹 배포 필요; 현재 실제 배포 및 제공사 인증 미검증. 0.1.29 캐시 버전, 테스트 추가. 참고 public/map.html, public/app.js, infrastructure/website.json, https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/frame-ancestors ; https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage . 이전 이력 보존.
