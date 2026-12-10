@@ -396,13 +396,15 @@ async function showOperations(){
 }
 
 // Page navigation changes only the list; the common map is not recreated.
-const buildingPageSize=5,buildingPageGroup=10;
+const buildingPageSize=5;
 let buildingRows=[],buildingPage=1,buildingMapCleanup=null;
 function buildingPageInfo(rows,requested){
  const total=Math.max(1,Math.ceil(rows.length/buildingPageSize));
  const page=Math.max(1,Math.min(total,Number.isSafeInteger(requested)?requested:1));
- const first=Math.floor((page-1)/buildingPageGroup)*buildingPageGroup+1,last=Math.min(total,first+buildingPageGroup-1);
- return {page,total,first,last,rows:rows.slice((page-1)*buildingPageSize,page*buildingPageSize)};
+ const numbers=[...new Set([1,page-1,page,page+1,total].filter(n=>n>=1&&n<=total))].sort((a,b)=>a-b);
+ const tokens=[];
+ for(const n of numbers){if(tokens.length&&n-tokens.at(-1)>1)tokens.push('…');tokens.push(n);}
+ return {page,total,tokens,rows:rows.slice((page-1)*buildingPageSize,page*buildingPageSize)};
 }
 function renderBuildingPage(requested){
  const page=buildingPageInfo(buildingRows,requested);buildingPage=page.page;
@@ -416,16 +418,20 @@ function renderBuildingPage(requested){
  if(!buildingRows.length)grid.append(make('p','muted','등록된 건물이 없습니다.'));
  nav.hidden=page.total<=1;
  if(nav.hidden)return;
- const add=(label,target,disabled=false,current=false)=>{
-  const button=make('button','building-page-button',label);button.type='button';button.disabled=disabled;
+ const add=(label,target,description,disabled=false,current=false,arrow=false)=>{
+  const button=make('button','building-page-button'+(arrow?' building-page-arrow':''),label);button.type='button';button.disabled=disabled;
+  button.setAttribute('aria-label',description);
   if(current)button.setAttribute('aria-current','page');
   button.addEventListener('click',()=>renderBuildingPage(target));nav.append(button);
  };
- add('‹',page.page-1,page.page===1);
- if(page.first>1)add('…',page.first-1);
- for(let n=page.first;n<=page.last;n++)add(String(n),n,false,n===page.page);
- if(page.last<page.total)add('…',page.last+1);
- add('›',page.page+1,page.page===page.total);
+ add('«',1,'첫 페이지',page.page===1,false,true);
+ add('‹',page.page-1,'이전 페이지',page.page===1,false,true);
+ for(const n of page.tokens){
+  if(n==='…'){const gap=make('span','building-page-gap','…');gap.setAttribute('aria-hidden','true');nav.append(gap);}
+  else add(String(n),n,n+' 페이지',false,n===page.page);
+ }
+ add('›',page.page+1,'다음 페이지',page.page===page.total,false,true);
+ add('»',page.total,'마지막 페이지',page.page===page.total,false,true);
 }
 function unmountBuildingMap(){
  if(buildingMapCleanup){buildingMapCleanup();buildingMapCleanup=null;}

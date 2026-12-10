@@ -103,3 +103,12 @@
 .building-page-button[aria-current=page]{background:var(--primary);color:white}.building-page-button:disabled{opacity:.4;cursor:default}
 .building-map-panel{margin-top:32px;width:100%;min-width:0}.building-map-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}.building-map-head h2{margin:0}.building-map-head p{margin:0}.building-map-host{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:14px;background:#e4e8ee;height:clamp(420px,58vh,800px)}.building-map-frame{display:block;width:100%;height:100%;border:0;visibility:hidden}.building-map-frame.is-ready{visibility:visible}
 @media(max-width:760px),(orientation:portrait) and (max-width:1050px){.building-map-panel{margin-top:24px}.building-map-host{height:clamp(320px,50svh,560px)}.building-pagination{gap:4px}.building-page-button{min-width:30px;padding:8px 7px}}
+
+/* C0086: first/last + current neighbors, compact numeric pagination. */
+.building-pagination{gap:3px;flex-wrap:nowrap}
+.building-page-button{min-width:32px;padding:7px 8px;background:transparent;color:var(--muted);font-weight:400;font-variant-numeric:tabular-nums}
+.building-page-button:hover:not(:disabled){background:var(--soft);color:var(--primary)}
+.building-page-button[aria-current=page]{font-weight:800;background:var(--primary);color:white}
+.building-page-button.building-page-arrow{font-family:Arial,system-ui,sans-serif;font-size:19px;line-height:1;padding:7px 5px}
+.building-page-gap{color:var(--muted);font-size:13px;text-align:center;min-width:12px;user-select:none}
+@media(max-width:420px){.building-pagination{gap:1px}.building-page-button{min-width:23px;padding:7px 3px;font-size:12px}.building-page-button.building-page-arrow{min-width:23px;padding:6px 2px;font-size:17px}.building-page-gap{min-width:9px}}
