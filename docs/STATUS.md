@@ -295,3 +295,6 @@ C0004 구현: 사용자가 지정한 1번 머리/보타이, 2번 테두리 있�
 
 ## C0086 — 건물 목록 축약 페이지 번호 / 0.1.30
 2026-12-10 22:59:32 KST | 기준 82d7a771815777bf5fd4965df5145e72af59a018. 사용자 정정: 1~10 묶음 대신 첫/끝 페이지 고정, 현재 페이지 및 앞뒤 1개만 표시, 중간 생략점, 현재 번호 볼드, 좌우 처음/이전/다음/마지막 버튼(« ‹ › »). 예: « ‹ 1 … 6 7 8 … 15 › ». PC·모바일 동일, 5개 건물/페이지 및 지도 위치·기존 카드/CI 유지. 경계에서 중복 번호 제거 및 이동 버튼 비활성, 생략점은 비조작 텍스트. aria-current 및 버튼 접근성 라벨, 모바일 폭 조정. 테스트 갱신, 웹 실제 표시 검증 필요. 지도 인증 및 인프라 변경 없음. 참고 public/app.js, public/style.css, tests/building-pagination.test.mjs 및 https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Attributes/aria-current . 이전 이력 보존.
+
+## 2026-12-10 23:04:06 KST — 지도 개발 순서 정정 (웹 우선)
+사용자 확정: 지도 기능의 반복적인 Windows 로컬 수정/빌드 중단. 웹 저장소에서 공용 지도 및 로드뷰를 우선 배포하고 실제 등록 도메인에서 타일/이동/확대 및 로드뷰 정상 구동을 확인한 뒤 PC 내장 연동으로 진행. 이전 PC 코드 및 기록 유지, 별도 롤백 없음. 최신 웹 배포 48562627798에서 두 키 부재로 지도 파일 배포 생략. 키는 웹 저장소 Actions Secrets의 NGII_MAP_KEY/KAKAO_MAP_JS_KEY로 등록하고 실제 배포/CloudFront 지도 정책 확인 후 웹 검증. 원문 기록 금지. 본 변경은 개발 지침 및 상태 문서만 수정; 로컬 코드/버전/빌드 변경 없음. 참고 https://github.com/jejuzipsa/jejuzipsa_client/actions/runs/48562627798 및 .github/workflows/aws-website.yml. 기존 이력 보존.
