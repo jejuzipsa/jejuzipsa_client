@@ -16,4 +16,8 @@ roadview.html
 roadview.js
 roadview.css
 roadview-config.js
+map.html
+map.js
+map.css
+map-config.js
 index.html

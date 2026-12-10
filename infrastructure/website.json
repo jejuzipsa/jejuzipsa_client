@@ -272,6 +272,23 @@
                   "ResponseHeadersPolicyId": {
                     "Ref": "RoadviewHeaders"
                   }
+                },
+                {
+                  "PathPattern": "/map.html",
+                  "TargetOriginId": "site",
+                  "ViewerProtocolPolicy": "redirect-to-https",
+                  "AllowedMethods": [
+                    "GET",
+                    "HEAD"
+                  ],
+                  "CachedMethods": [
+                    "GET",
+                    "HEAD"
+                  ],
+                  "CachePolicyId": "4135ea2d-6df8-44a3-9df3-4b5a84be39ad",
+                  "ResponseHeadersPolicyId": {
+                    "Ref": "MapHeaders"
+                  }
                 }
               ],
               [
@@ -290,6 +307,23 @@
                   "CachePolicyId": "4135ea2d-6df8-44a3-9df3-4b5a84be39ad",
                   "ResponseHeadersPolicyId": {
                     "Ref": "RoadviewHeaders"
+                  }
+                },
+                {
+                  "PathPattern": "/map.html",
+                  "TargetOriginId": "site",
+                  "ViewerProtocolPolicy": "redirect-to-https",
+                  "AllowedMethods": [
+                    "GET",
+                    "HEAD"
+                  ],
+                  "CachedMethods": [
+                    "GET",
+                    "HEAD"
+                  ],
+                  "CachePolicyId": "4135ea2d-6df8-44a3-9df3-4b5a84be39ad",
+                  "ResponseHeadersPolicyId": {
+                    "Ref": "MapHeaders"
                   }
                 }
               ]
@@ -383,6 +417,50 @@
             },
             "ContentSecurityPolicy": {
               "ContentSecurityPolicy": "default-src 'none'; script-src 'self' https://dapi.kakao.com https://*.kakaocdn.net https://*.daumcdn.net; style-src 'self' 'unsafe-inline' https://*.kakaocdn.net https://*.daumcdn.net; img-src 'self' data: blob: https://*.kakaocdn.net https://*.daumcdn.net https://*.kakao.com https://*.daum.net; connect-src 'self' https://*.kakao.com https://*.kakaocdn.net https://*.daum.net https://*.daumcdn.net; font-src 'self' data: https://*.kakaocdn.net https://*.daumcdn.net; worker-src blob: 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+              "Override": true
+            }
+          },
+          "CustomHeadersConfig": {
+            "Items": [
+              {
+                "Header": "X-Robots-Tag",
+                "Value": "noindex, nofollow",
+                "Override": true
+              },
+              {
+                "Header": "Cache-Control",
+                "Value": "no-store",
+                "Override": true
+              }
+            ]
+          }
+        }
+      }
+    },
+    "MapHeaders": {
+      "Type": "AWS::CloudFront::ResponseHeadersPolicy",
+      "Metadata": {
+        "why": "NGII browser tile access only; no third party scripts or portal CSP changes"
+      },
+      "Properties": {
+        "ResponseHeadersPolicyConfig": {
+          "Name": {
+            "Fn::Sub": "${AWS::StackName}-map"
+          },
+          "SecurityHeadersConfig": {
+            "ContentTypeOptions": {
+              "Override": true
+            },
+            "FrameOptions": {
+              "FrameOption": "DENY",
+              "Override": true
+            },
+            "ReferrerPolicy": {
+              "ReferrerPolicy": "strict-origin-when-cross-origin",
+              "Override": true
+            },
+            "ContentSecurityPolicy": {
+              "ContentSecurityPolicy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://map.ngii.go.kr; font-src 'self'; connect-src 'none'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
               "Override": true
             }
           },

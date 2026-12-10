@@ -2,7 +2,7 @@ name: AWS website deploy
 on:
   push:
     branches: [main]
-    paths: ['public/**', '.github/workflows/aws-website.yml', 'scripts/aws-website-assets.txt', 'scripts/configure-aws-portal.mjs', 'scripts/configure-roadview.mjs']
+    paths: ['public/**', '.github/workflows/aws-website.yml', 'scripts/aws-website-assets.txt', 'scripts/configure-aws-portal.mjs', 'scripts/configure-roadview.mjs', 'scripts/configure-map.mjs']
   workflow_dispatch:
 
 permissions: {}
@@ -45,10 +45,6 @@ jobs:
         env:
           AWS_BACKEND_CONFIG: ${{ vars.AWS_BACKEND_CONFIG }}
         run: node scripts/configure-aws-portal.mjs
-      - name: Configure shared roadview
-        env:
-          KAKAO_MAP_JS_KEY: ${{ secrets.KAKAO_MAP_JS_KEY }}
-        run: node scripts/configure-roadview.mjs
       - name: Publish approved website assets and verify HTTPS
         env:
           BUCKET: ${{ vars.AWS_SITE_BUCKET }}
@@ -58,12 +54,40 @@ jobs:
           set -euo pipefail
           test -n "$BUCKET" && test -n "$SITE_URL"
           while IFS= read -r object; do
+            case "$object" in map.html|map.js|map.css|map-config.js|roadview.html|roadview.js|roadview.css|roadview-config.js) continue;; esac
             test -f "public/$object" && test ! -L "public/$object"
             aws s3 cp "public/$object" "s3://$BUCKET/$object" --only-show-errors >/dev/null 2>&1 || {
-              echo "Website asset upload failed."
+              echo "Website asset upload failed: $object"
               exit 1
             }
           done < scripts/aws-website-assets.txt
           curl --fail --silent --retry 3 --output "$RUNNER_TEMP/site.html" "$SITE_URL"
           cmp --silent public/index.html "$RUNNER_TEMP/site.html"
           echo "Website uploaded and HTTPS content verified."
+      - name: Configure and publish optional map viewers
+        env:
+          BUCKET: ${{ vars.AWS_SITE_BUCKET }}
+          SITE_URL: ${{ vars.AWS_SITE_URL }}
+          KAKAO_MAP_JS_KEY: ${{ secrets.KAKAO_MAP_JS_KEY }}
+          NGII_MAP_KEY: ${{ secrets.NGII_MAP_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/configure-roadview.mjs
+          node scripts/configure-map.mjs
+          publish_viewer() {
+            local prefix="$1" object
+            for object in "$prefix.css" "$prefix.js" "$prefix-config.js" "$prefix.html"; do
+              grep -Fxq "$object" scripts/aws-website-assets.txt
+              test -f "public/$object" && test ! -L "public/$object"
+              aws s3 cp "public/$object" "s3://$BUCKET/$object" --only-show-errors >/dev/null 2>&1 || {
+                echo "Viewer asset upload failed: $object"
+                exit 1
+              }
+            done
+            curl --fail --silent --retry 3 --output "$RUNNER_TEMP/$prefix.html" "${SITE_URL%/}/$prefix.html"
+            cmp --silent "public/$prefix.html" "$RUNNER_TEMP/$prefix.html"
+            echo "$prefix HTML published; provider rendering requires a live browser test."
+          }
+          if [[ -n "$NGII_MAP_KEY" ]]; then publish_viewer map; else echo "NGII viewer skipped: deployment key absent."; fi
+          if [[ -n "$KAKAO_MAP_JS_KEY" ]]; then publish_viewer roadview; else echo "Kakao viewer skipped: deployment key absent."; fi

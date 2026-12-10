@@ -1,0 +1,5 @@
+# C0082
+
+
+## C0082 — 국토정보플랫폼 브라우저 직접 타일 및 배포 분리
+2026-12-10 20:53 KST | 기준 c50f29afabcc33599e9b4025fb0398167810cf17. 사용자 요청: 지도 API 오류 해결 진행, AWS 패킷 소비 여부 확인. AWS 프록시/캐시/중계 금지 방향: NGII 타일·카카오 로드뷰는 브라우저에서 제공사 HTTPS 직접 수신, AWS는 자체 페이지·설정·업무 데이터만 전송. public/map.html 초기 검증용 직접 WMTS 뷰어, EPSG:5179 제주 기본 중심, 이동·확대/축소·타일 수신 상태 표시, 실제 사이트 origin의 브라우저 Referer 사용(위조 없음). 외부 실행 스크립트 없는 자체 경량 렌더러 선택, 공식 SDK 자체 사용은 후속 비교 검토. 좌표 fragment 옵션 e/n/z. 키 NGII_MAP_KEY 배포 주입, 브라우저 공개 키 특성·등록 URL 제한 확인 필요, 원문 Git 미기록. map.html 별도 CloudFront 정책, 기존 로그인 CSP 및 세션 경로 유지. 기존 C0081 웹 CI 성공/배포 실패(업로드 오류, 대상·IAM 원인 불명), 기존 웹 파일 배포/HTTPS 검증을 지도 파일보다 먼저 실행, 키 미설정 뷰어는 건너뛰고 실패 파일 이름만 표시. aws-site OIDC S3 신규 8개 object key 쓰기 권한, CloudFormation MapHeaders/RoadviewHeaders 및 behavior 업데이트, NGII_MAP_KEY/KAKAO_MAP_JS_KEY 등록 필요. 연결 도구로 secret/IAM/수동 workflow 실행 불가. 실 브라우저 API 승인/타일/로드뷰, CSP 동작, Windows 연동 미검증. 아직 PC 관리 핀·주소 자동지정 연동 없음; 기존 PC 지도 유지 후 실제 작동 확인 시 전환. CI 대기. 참고 https://www.ngii.go.kr/nlsc/service/api1 ; https://www.data.go.kr/data/15059358/openapi.do ; https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/ ; https://aws.amazon.com/cloudfront/pricing/ . 기존 이력 보존.
