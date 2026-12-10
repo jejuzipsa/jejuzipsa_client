@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import portal from '../backend/portal.cjs';
 const {createHandler}=portal;
 
-function fixture() {
+function fixture(resolveAddress) {
   const items = new Map();
   const name = ({pk,sk}) => pk+'/'+sk;
   const seed = (pk,sk,value) => items.set(name({pk,sk}),value);
@@ -21,7 +21,7 @@ function fixture() {
       if((items.get(name(item))?.revision||0)!==expected||items.has(name(receipt)))return false;
       items.set(name(item),item);items.set(name(receipt),receipt);return true;
     }
-  },()=> '2026-12-09T00:00:00Z');
+  },()=> '2026-12-09T00:00:00Z',null,null,null,resolveAddress);
   return async (routeKey,sub,buildingId,kind,body,token_use='access')=>{
     const result=await handler({routeKey,pathParameters:{buildingId,kind},body:JSON.stringify(body),
       requestContext:sub?{authorizer:{jwt:{claims:{sub,token_use}}}}:{}});
@@ -108,3 +108,27 @@ test('PC registration uses authenticated company scope and is idempotent',async(
 });
 
 test('official location cannot be written using generic sync and catalog respects existing scope',async()=>{const call=fixture();const result=await call(write,'staff','b1','official-address-location',{baseRevision:0,schemaVersion:1,requestId:'badpin',payload:{source:'juso',e:900000,n:1490000}});assert.equal(result[0],403);const catalog=(await call('GET /api/buildings','staff'))[1].buildings;assert.equal(catalog.length,1);assert.equal(Object.hasOwn(catalog[0],'location'),false);});
+
+test('official address lookup uses exact address and matched building identifier; never accepts guessed coordinates',async()=>{
+ const id='5011010100100010000000001',road='제주특별자치도 제주시 가상로 1',jibun='제주특별자치도 제주시 가상동 1',fields={admCd:'5011010100',rnMgtSn:'501103000001',udrtYn:'0',buldMnnm:'1',buldSlno:'0',bdMgtSn:id};let calls=0;
+ const fetcher=async url=>{calls++;const u=new URL(url);assert.equal(u.hostname,'business.juso.go.kr');const coord=u.pathname.endsWith('addrCoordApi.do');assert.equal(u.searchParams.get('confmKey'),coord?'mock-coord':'mock-search');return {ok:true,json:async()=>({results:{common:{errorCode:'0',totalCount:'1'},juso:[coord?{...fields,entX:'910000',entY:'1490000'}:{...fields,roadAddrPart1:road,jibunAddr:jibun}]}})};};
+ const resolve=portal.createAddressResolver({searchKey:'mock-search',coordinateKey:'mock-coord',fetcher});
+ const call=fixture(resolve),payload={road,jibun,building_id:id};
+ const body={baseRevision:0,schemaVersion:1,requestId:'address-1',payload};
+ assert.equal((await call(write,'customer','b1','portal-address',body))[0],403);
+ assert.equal((await call(write,'staff','b2','portal-address',body))[0],404);
+ assert.equal((await call(write,'staff','b1','portal-address',{...body,payload:{...payload,e:910000,n:1490000}}))[0],400);
+ assert.equal(calls,0);
+ const first=await call(write,'staff','b1','portal-address',body);assert.equal(first[0],200);assert.equal(first[1].locationStatus,'resolved');assert.equal(calls,2);
+ assert.deepEqual(await call(write,'staff','b1','portal-address',body),first);assert.equal(calls,2);
+ const list=(await call('GET /api/buildings','customer'))[1].buildings;
+ assert.deepEqual(list[0].location,{source:'juso',e:910000,n:1490000});assert.equal(list[0].address,road);
+ assert.equal((await call('GET /api/buildings','deputy'))[1].buildings[0].location,undefined);
+ assert.equal((await call(write,'staff','b1','portal-address',{...body,baseRevision:1,requestId:'address-2',payload:{road:'제주특별자치도 제주시 가상로 2'}}))[1].locationStatus,'not_found');
+ const changed=(await call('GET /api/buildings','staff'))[1].buildings[0];assert.equal(changed.location,undefined);assert.equal(changed.address,'제주특별자치도 제주시 가상로 2');
+});
+test('address without keys is retained, with no invented pin',async()=>{
+ const call=fixture(),body={baseRevision:0,schemaVersion:1,requestId:'addr',payload:{road:'가상로 1'}};
+ assert.equal((await call(write,'staff','b1','portal-address',body))[1].locationStatus,'not_configured');
+ const view=(await call('GET /api/buildings','staff'))[1].buildings[0];assert.equal(view.address,'가상로 1');assert.equal(view.location,undefined);
+});

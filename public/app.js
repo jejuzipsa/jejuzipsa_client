@@ -411,7 +411,7 @@ function renderBuildingPage(requested){
  const grid=$('#building-grid'),nav=$('#building-pagination');grid.replaceChildren();nav.replaceChildren();
   for(const b of page.rows){
    const card=make('button','building-card');card.type='button';
-   card.append(make('strong','',b.building_name));if(b.source==='pc-test'){card.append(make('span','pc-sync-label','PC 수신 확인 · 청소 '+b.cleaning_count+'건'),make('span','','마지막 수신 '+new Date(b.updated_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})));}else card.append(make('span','','전체 '+b.total_units+'호실 · 공실 '+b.vacant_units+'호실'),make('span','building-unpaid','미납 '+won(b.unpaid)));card.append(make('span','building-link','관리 현황 보기 →'));
+   card.append(make('strong','',b.building_name));if(b.address)card.append(make('span','building-address',b.address));if(b.source==='pc-test'){card.append(make('span','pc-sync-label','PC 수신 확인 · 청소 '+b.cleaning_count+'건'),make('span','','마지막 수신 '+new Date(b.updated_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})));}else card.append(make('span','','전체 '+b.total_units+'호실 · 공실 '+b.vacant_units+'호실'),make('span','building-unpaid','미납 '+won(b.unpaid)));card.append(make('span','building-link','관리 현황 보기 →'));
    card.addEventListener('click',()=>openBuilding(b.id));grid.append(card);
   }
 
@@ -451,7 +451,7 @@ function mountBuildingMap(){
   if(event.data?.type!=='JZ_MAP_STATUS')return;
   const state=event.data.state;
   if(state==='ready')frame.contentWindow.postMessage({type:'JZ_MAP_PINS',pins},location.origin);
-  const messages={ready:'지도 타일 연결 중…',ok:pins.length===buildingRows.length?'':('주소 좌표 미연동 '+(buildingRows.length-pins.length)+'개'),missing:'서비스 지도 인증 설정 미완료',failed:'지도 타일 수신 실패 · 서비스 인증 또는 네트워크 확인'};
+  const messages={ready:'지도 타일 연결 중…',ok:pins.length===buildingRows.length?'':('주소·좌표 확인 필요 '+(buildingRows.length-pins.length)+'개'),missing:'서비스 지도 인증 설정 미완료',failed:'지도 타일 수신 실패 · 서비스 인증 또는 네트워크 확인'};
   if(!Object.hasOwn(messages,state))return;
   clearTimeout(timer);frame.classList.add('is-ready');status.textContent=messages[state];
  };

@@ -30,6 +30,63 @@ function decodeBody(event) {
   catch { return null; }
 }
 
+// Building address only; tenant/owner addresses, room numbers and client coordinates are not accepted.
+function addressInput(value){
+ if(!value||Array.isArray(value)||typeof value!=='object'||Object.keys(value).some(k=>!['road','jibun','building_id'].includes(k)))return null;
+ const result={};
+ for(const k of ['road','jibun','building_id']){
+  const raw=value[k]??'';
+  if(typeof raw!=='string'||raw.length>250||/[\x00-\x1f\x7f]/.test(raw))return null;
+  result[k]=raw.normalize('NFC').trim().replace(/\s+/g,' ');
+ }
+ if(!(result.road||result.jibun)||result.building_id&&!/^\d{25}$/.test(result.building_id))return null;
+ return result;
+}
+const normalizedAddress=s=>String(s||'').normalize('NFC').replace(/\s*\([^)]*\)\s*$/,'').replace(/\s+/g,'').trim();
+function createAddressResolver({searchKey='',coordinateKey='',fetcher=globalThis.fetch}={}){
+ async function query(endpoint,params){
+  const response=await fetcher('https://business.juso.go.kr/addrlink/'+endpoint+'?'+new URLSearchParams(params),{signal:AbortSignal.timeout(4500),redirect:'error'});
+  if(!response.ok)throw Error('provider_http');
+  const body=await response.json();
+  if(String(body?.results?.common?.errorCode)!=='0')throw Error('provider_response');
+  if(!Array.isArray(body.results.juso))return [];
+  const count=Number(body.results.common.totalCount);
+  if(!Number.isSafeInteger(count)||count<0||count>body.results.juso.length)return null;
+  return body.results.juso;
+ }
+ return async address=>{
+  const pending=status=>({address,status});
+  if(!searchKey||!coordinateKey)return pending('not_configured');
+  try{
+   let match=null;
+   for(const [field,keyword] of [['road',address.road],['jibun',address.jibun]]){
+    if(!keyword)continue;
+    const list=await query('addrLinkApi.do',{confmKey:searchKey,currentPage:'1',countPerPage:'100',keyword,resultType:'json',hstryYn:'N'});
+    if(list===null)return pending('ambiguous');
+    const exact=list.filter(row=>{
+     if(!/^\d{25}$/.test(String(row.bdMgtSn||'')))return false;
+     if(address.building_id&&address.building_id!==row.bdMgtSn)return false;
+     const road=normalizedAddress(row.roadAddrPart1||row.roadAddr),jibun=normalizedAddress(row.jibunAddr);
+     if(field==='road'&&road!==normalizedAddress(keyword)||field==='jibun'&&jibun!==normalizedAddress(keyword))return false;
+     return (!address.road||road===normalizedAddress(address.road))&&(!address.jibun||jibun===normalizedAddress(address.jibun));
+    });
+    const unique=[...new Map(exact.map(x=>[x.bdMgtSn,x])).values()];
+    if(unique.length>1)return pending('ambiguous');
+    if(unique.length===1){match=unique[0];break;}
+   }
+   if(!match)return pending('not_found');
+   const params={};for(const k of ['admCd','rnMgtSn','udrtYn','buldMnnm','buldSlno'])params[k]=String(match[k]??'');
+   if(!/^\d{10}$/.test(params.admCd)||!/^\d{12}$/.test(params.rnMgtSn)||!/^[01]$/.test(params.udrtYn)||!/^\d{1,5}$/.test(params.buldMnnm)||!/^\d{1,5}$/.test(params.buldSlno))return pending('not_found');
+   const coords=await query('addrCoordApi.do',{...params,confmKey:coordinateKey,resultType:'json'});
+   if(coords===null)return pending('ambiguous');
+   const matches=coords.filter(row=>row.bdMgtSn===match.bdMgtSn&&Object.keys(params).every(k=>String(row[k]??'')===params[k]));
+   if(matches.length!==1)return pending(matches.length?'ambiguous':'not_found');
+   const row=matches[0],e=Number(row.entX),n=Number(row.entY);
+   if(!String(row.entX??'').trim()||!String(row.entY??'').trim()||!Number.isFinite(e)||!Number.isFinite(n)||e<500000||e>1500000||n<1200000||n>2400000)return pending('not_found');
+   return {address,status:'resolved',source:'juso',e,n,building_id:match.bdMgtSn};
+  }catch{return pending('provider_unavailable');}
+ };
+}
 function mapLocation(record){
  const p=record?.payload;
  return p?.source==='juso'&&Number.isFinite(p.e)&&Number.isFinite(p.n)&&p.e>=500000&&p.e<=1500000&&p.n>=1200000&&p.n<=2400000?{source:'juso',e:p.e,n:p.n}:null;
@@ -375,7 +432,7 @@ function memberDirectory(){
  };
 }
 
-function createHandler(store, now = () => new Date().toISOString(), operations = null, sessions = null, members = null) {
+function createHandler(store, now = () => new Date().toISOString(), operations = null, sessions = null, members = null, resolveAddress = createAddressResolver()) {
   return async event => {
     try {
       if(event.routeKey==='POST /api/session/restore')return sessions?await sessions.restore(event):error(503,'AUTH_STORAGE_UNAVAILABLE');
@@ -425,8 +482,10 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
         for(let i=0;i<visible.length;i+=8){
           buildings.push(...await Promise.all(visible.slice(i,i+8).map(async b=>{
             const base={id:b.id,building_name:b.building_name,source:'aws',updated_at:b.updated_at,total_units:b.total_units??0,vacant_units:b.vacant_units??0,unpaid:b.unpaid??0};
-            const location=mapLocation(await store.get(recordKey(b.id,'official-address-location')));
+            const addressRecord=await store.get(recordKey(b.id,'official-address-location'));
+            const location=mapLocation(addressRecord);
             if(location)base.location=location;
+            if(addressRecord?.payload?.address){base.address=addressRecord.payload.address.road||addressRecord.payload.address.jibun;base.locationStatus=addressRecord.payload.status;}
             if(!b.pc_registered)return base;
             const record=await store.get(recordKey(b.id,'portal-summary'));
             if(!record)return base;
@@ -460,10 +519,10 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
       }
       const kind = event.pathParameters?.kind;
       if (!idIsValid(kind)) return error(400,'INVALID_RECORD_TYPE');
-      // Official coordinate records are written only by a future trusted address resolver, never generic sync.
+      // The official record is reserved: clients submit the registration address only.
       if(kind==='official-address-location')return error(403,'FORBIDDEN');
       if (['owner','sub_admin'].includes(profile.role)) return error(403,'FORBIDDEN');
-      const record = recordKey(id,kind);
+      const record = recordKey(id,kind==='portal-address'?'official-address-location':kind);
       if (event.routeKey === 'GET /api/v1/buildings/{buildingId}/records/{kind}') {
         const previous = await store.get(record);
         if (!previous) return error(404,'RECORD_NOT_FOUND');
@@ -477,6 +536,8 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
           !Number.isSafeInteger(body.schemaVersion) || body.schemaVersion < 1 ||
           !body.payload || typeof body.payload !== 'object') return error(400,'INVALID_SYNC_REQUEST');
       if (body.requestId.length > 120 || Buffer.byteLength(JSON.stringify(body.payload)) > 350000) return error(413,'PAYLOAD_TOO_LARGE');
+      const address=kind==='portal-address'?addressInput(body.payload):null;
+      if(kind==='portal-address'&&(!address||body.schemaVersion!==1))return error(400,'INVALID_ADDRESS');
       const receipt = key(record.pk, 'REQUEST#' + kind + '#' + body.requestId);
       const digest = createHash('sha256').update(JSON.stringify([body.baseRevision,body.schemaVersion,body.payload])).digest('hex');
       const updated_at = now();
@@ -485,7 +546,14 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
       const retryAck = previous => previous?.actor === claims.sub && previous?.digest === digest ? reply(200,previous.ack) : error(409,'REVISION_CONFLICT');
       const prior = await store.get(receipt);
       if (prior) return retryAck(prior);
-      const item = {...record,revision,updated_at,schemaVersion:body.schemaVersion,payload:body.payload};
+      let payload=body.payload;
+      if(kind==='portal-address'){
+        const previous=await store.get(record);
+        if((previous?.revision||0)!==body.baseRevision)return error(409,'REVISION_CONFLICT');
+        payload=previous?.payload?.status==='resolved'&&JSON.stringify(previous.payload.address)===JSON.stringify(address)?previous.payload:await resolveAddress(address);
+        ack.locationStatus=payload.status;
+      }
+      const item = {...record,revision,updated_at,schemaVersion:body.schemaVersion,payload};
       const marker = {...receipt,actor:claims.sub,digest,ack,expires_at:Math.floor(Date.parse(updated_at)/1000)+86400};
       if (await store.write(item,marker,body.baseRevision)) return reply(200,ack);
       return retryAck(await store.get(receipt));
@@ -495,7 +563,7 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
   };
 }
 
-module.exports = {createHandler, canAccess, createSessionService, createMembers};
+module.exports = {createHandler, canAccess, createSessionService, createMembers, createAddressResolver, addressInput};
 
 let handler;
 module.exports.handler = async event => {
@@ -560,7 +628,7 @@ module.exports.handler = async event => {
       }
     };
     const now=()=>new Date().toISOString();
-    handler=createHandler(store,now,createOperations(store,now),createSessionService(store,now,refresh=>refreshEndpoint(refresh),refresh=>refreshEndpoint(refresh,'revoke')),createMembers(store,now,memberDirectory()));
+    handler=createHandler(store,now,createOperations(store,now),createSessionService(store,now,refresh=>refreshEndpoint(refresh),refresh=>refreshEndpoint(refresh,'revoke')),createMembers(store,now,memberDirectory()),createAddressResolver({searchKey:process.env.JUSO_SEARCH_KEY,coordinateKey:process.env.JUSO_COORD_KEY}));
   }
   return handler(event);
 };

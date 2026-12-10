@@ -5,6 +5,16 @@
     "LoginDomainPrefix": {
       "Type": "String",
       "AllowedPattern": "[a-z0-9][a-z0-9-]*[a-z0-9]"
+    },
+    "JusoSearchKey": {
+      "Type": "String",
+      "Default": "",
+      "NoEcho": true
+    },
+    "JusoCoordKey": {
+      "Type": "String",
+      "Default": "",
+      "NoEcho": true
     }
   },
   "Resources": {
@@ -278,6 +288,12 @@
             },
             "PORTAL_POOL": {
               "Ref": "Pool"
+            },
+            "JUSO_SEARCH_KEY": {
+              "Ref": "JusoSearchKey"
+            },
+            "JUSO_COORD_KEY": {
+              "Ref": "JusoCoordKey"
             }
           }
         },
