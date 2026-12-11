@@ -1,8 +1,8 @@
 {
-  "version": "0.1.0-alpha.72",
-  "release_tag": "v0.1.0-alpha.72-build-4bffae4f",
-  "published_at": "2026-12-10T23:05:04Z",
-  "size": 48206713,
-  "sha256": "085add3e38e83b09b7837f05350b271694a04ec8e3e2a5f62e26d56a21f45b12",
-  "download_url": "https://github.com/jejuzipsa/PropertyManagement_JejuZipsa/releases/download/v0.1.0-alpha.72-build-4bffae4f/JejuZipsaSetup-v0.1.0-alpha.72.exe"
+  "version": "0.1.0-alpha.73",
+  "release_tag": "v0.1.0-alpha.73-build-a7dc0910",
+  "published_at": "2026-12-11T08:18:24Z",
+  "size": 48218151,
+  "sha256": "acf2f1b9d2eb252c542afc63492ac5c808e3ec85db41594dc074a5b845809fb1",
+  "download_url": "https://github.com/jejuzipsa/PropertyManagement_JejuZipsa/releases/download/v0.1.0-alpha.73-build-a7dc0910/JejuZipsaSetup-v0.1.0-alpha.73.exe"
 }
