@@ -337,7 +337,7 @@ async function loadWorkCalendar(s){
  finally{if(workActive(s)){s.busy=false;drawWorkCalendar(s);}}
 }
 function openWorkEditor(s,day,row=null){
- if(!workActive(s)||s.busy)return;
+ if(!workActive(s)||s.busy||(!row&&!s.loaded))return;
  s.day=day;s.editor={day,row};drawWorkCalendar(s);
 }
 function drawWorkCalendar(s){
@@ -357,6 +357,7 @@ function drawWorkCalendar(s){
   const dateButton=workButton(String(Number(day.slice(-2)))+' +',()=>openWorkEditor(s,day),'work-date');
   dateButton.setAttribute('aria-label',day+' 일정 추가');dateButton.disabled=s.busy||!s.loaded;
   cell.append(dateButton);
+  cell.addEventListener('click',event=>{if(event.target===cell)openWorkEditor(s,day);});
   const rows=all.filter(r=>r.day===day).sort((a,b)=>a.time.localeCompare(b.time)||a.title.localeCompare(b.title,'ko'));
   for(const r of rows.slice(0,2)){
    const b=workButton((r.time?r.time+' ':'')+r.title,()=>openWorkEditor(s,day,r),'work-event '+(r.source==='cleaning'?'work-clean':'work-manual')+(r.status==='완료'?' work-done':r.status==='취소'?' work-cancel':''));

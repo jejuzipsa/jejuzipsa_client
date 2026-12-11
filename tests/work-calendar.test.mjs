@@ -29,3 +29,5 @@ test('inline layout, existing API revision protection, no browser persistence',(
  assert.match(code,/baseRevision:s.revision/);assert.match(code,/'PUT'/);assert.match(code,/RECORD_NOT_FOUND/);assert.doesNotMatch(code,/localStorage|sessionStorage|innerHTML|showModal|window\.open/);
  assert.match(a,/function unmountDetailLocation\(\)\{\s*unmountWorkCalendar\(\)/);
 });
+
+test('empty date cell also opens inline creation',()=>{assert.match(code,/event.target===cell\)openWorkEditor\(s,day\)/);});
