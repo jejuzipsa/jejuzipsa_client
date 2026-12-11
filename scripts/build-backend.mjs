@@ -7,6 +7,17 @@ const source=await readFile(new URL('../backend/portal.cjs',import.meta.url),'ut
 const compact=source.includes('`')||/\\\r?\n/.test(source)?source:source.split(/\r?\n/).map(line=>line.trim()).filter(line=>line&&!line.startsWith('//')).join('\n');
 new Script(compact,{filename:'portal.cjs'});
 template.Resources.Handler.Properties.Code.ZipFile=compact;
+// Explanatory source metadata is preserved in Git; omit only documentation
+// from the generated deployment artifact to stay within the inline limit.
+for(const resource of Object.values(template.Resources)){
+ if(resource.Metadata?.['com.aws.cloudformation.Context']){
+  delete resource.Metadata['com.aws.cloudformation.Context'];
+  if(!Object.keys(resource.Metadata).length)delete resource.Metadata;
+ }
+}
+delete template.Description;
+for(const parameter of Object.values(template.Parameters||{}))delete parameter.Description;
+for(const item of Object.values(template.Outputs||{}))delete item.Description;
 const output=JSON.stringify(template),bytes=Buffer.byteLength(output);
 if(bytes>51200)throw Error('CloudFormation inline template exceeds 51200 bytes: '+bytes+'; use a private S3 deployment artifact.');
 console.log('CloudFormation inline template: '+bytes+'/51200 bytes');
