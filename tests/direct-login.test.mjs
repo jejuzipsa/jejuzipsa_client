@@ -67,3 +67,13 @@ test('desktop administrator entry only accepts verified site administrator',asyn
  const admin=fixture([token],{siteAdmin:true,role:'site_admin'});
  await admin.run("beginDirectLogin('admin','synthetic')");assert.deepEqual(admin.shown,['admin']);
 });
+
+
+test('login folds username only; challenge uses canonical username and password remains exact',async()=>{
+ const f=fixture([{ChallengeName:'SOFTWARE_TOKEN_MFA',Session:'a',ChallengeParameters:{USER_ID_FOR_SRP:'ordinary'}},{AuthenticationResult:{AccessToken:'access'}}]);
+ await f.run("beginDirectLogin(' OrDiNaRy ','AbC123!')");
+ assert.equal(f.calls[0].body.AuthParameters.USERNAME,'ordinary');
+ assert.equal(f.calls[0].body.AuthParameters.PASSWORD,'AbC123!');
+ f.$('#auth-otp').value='123456';await f.run('continueDirectLogin()');
+ assert.equal(f.calls[1].body.ChallengeResponses.USERNAME,'ordinary');
+});

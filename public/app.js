@@ -129,6 +129,7 @@ async function acceptDirectResult(result,username){
 }
 async function beginDirectLogin(username,password){
  clearDirectChallenge();
+ username=username.trim().toLowerCase();
  const result=await cognitoCall('InitiateAuth',{AuthFlow:'USER_PASSWORD_AUTH',ClientId:awsPortalConfig.clientId,AuthParameters:{USERNAME:username,PASSWORD:password}});
  await acceptDirectResult(result,username);
 }
@@ -575,7 +576,7 @@ $('#member-cancel').addEventListener('click',()=>{$('#member-form').hidden=true;
 $('#member-role').addEventListener('change',()=>renderMemberScope());
 $('#member-form').addEventListener('submit',event=>{
  event.preventDefault();
- const body={action:memberSelected?'update':'create',username:$('#member-user').value.trim(),role:$('#member-role').value,scope:Array.from($('#member-scope').selectedOptions,o=>o.value)};
+ const body={action:memberSelected?'update':'create',username:memberSelected?$('#member-user').value.trim():$('#member-user').value.trim().toLowerCase(),role:$('#member-role').value,scope:Array.from($('#member-scope').selectedOptions,o=>o.value)};
  if(!memberSelected){body.password=$('#member-password').value;body.contact=$('#member-contact').value.trim();}else if(memberSelected.status==='FORCE_CHANGE_PASSWORD'&&$('#member-password').value){body.password=$('#member-password').value;}
  $('#member-password').value='';
  void changeMember(body);

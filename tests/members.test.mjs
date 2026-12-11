@@ -88,3 +88,10 @@ test('authorized manager can convert a pending existing password, but not reset 
  assert.equal(f.users.get('childA').UserStatus,'CONFIRMED');
  assert.equal((await f.call('mainA',body)).statusCode,400);
 });
+
+
+test('new username is lowercase while existing member identifiers are not rewritten',async()=>{
+ const f=fixture();const p=await f.call('root',{...create('company_admin'),username:'NeWUser'});
+ assert.equal(p.statusCode,201);assert.equal(JSON.parse(p.body).member.username,'newuser');assert.ok(f.users.has('newuser'));
+ assert.equal((await f.call('mainA',{action:'disable',username:'childA'})).statusCode,200);
+});

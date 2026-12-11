@@ -373,7 +373,7 @@ function createMembers(store,now,cognito){
    if(!fields||!validContact(contact))return error(400,'INVALID_MEMBER');
    if(!validInitialPassword(password))return error(400,'INVALID_INITIAL_PASSWORD');
    let user;
-   try{user=await cognito.create(username,password);}catch(e){if(e.name==='UsernameExistsException')return error(409,'MEMBER_EXISTS');if(e.name==='InvalidPasswordException')return error(400,'INVALID_INITIAL_PASSWORD');throw e;}
+   try{user=await cognito.create(username.toLowerCase(),password);}catch(e){if(e.name==='UsernameExistsException')return error(409,'MEMBER_EXISTS');if(e.name==='InvalidPasswordException')return error(400,'INVALID_INITIAL_PASSWORD');throw e;}
    const target=memberAttr(user,'sub');
    if(!idIsValid(target))return error(503,'MEMBER_MAPPING_REQUIRED');
    if(!await store.insertOnce({...profileKey(target),...fields,contact,active:true,created_at:now(),updated_at:now(),updated_by:sub}))return error(409,'MEMBER_MAPPING_REQUIRED');
