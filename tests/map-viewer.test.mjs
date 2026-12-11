@@ -64,3 +64,21 @@ test('wheel zoom keeps the cursor coordinate fixed; buttons keep the center',asy
  const edge=call([500001,1200001],10,1,-200,200);assert.deepEqual(edge.center,[500000,1200000]);
  assert.match(js,/change\(ev\.deltaY<0\?1:-1,dx,dy\)/);assert.match(js,/document\.getElementById\('plus'\)\.onclick=\(\)=>change\(1\)/);
 });
+
+
+test('desktop pins arriving before real bounds are fitted on the first real render, late pins refit, identical pins preserve user zoom',async()=>{
+ const js=await read('public/map.js'),frames=new Map();let seq=0,observer;
+ class Element{constructor(){this.children=[];this.style={};this.classList={add(){},toggle(){}};this.clientWidth=1;this.clientHeight=1;this.hidden=false;}append(...nodes){for(const n of nodes){n.parent=this;this.children.push(n);}}replaceChildren(){this.children=[];}remove(){if(this.parent)this.parent.children=this.parent.children.filter(n=>n!==this);}addEventListener(){}setAttribute(){}set src(v){this.url=v;}}
+ const elements=new Map(),el=k=>{if(!elements.has(k))elements.set(k,new Element());return elements.get(k);};
+ const window={jejuNgiiKey:'synthetic-test-key',__jzDesktop:{nonce:'a'.repeat(24),pins:[]}};window.parent=window;
+ const ctx=vm.createContext({window,document:{getElementById:el,createElement:()=>new Element(),querySelector:el,body:el('body')},location:{hash:''},URLSearchParams,requestAnimationFrame:f=>{frames.set(++seq,f);return seq;},cancelAnimationFrame:i=>frames.delete(i),ResizeObserver:class{constructor(f){observer=f;}observe(){}}});
+ const flush=()=>{for(let k=0;frames.size&&k<10;k++){const batch=[...frames.values()];frames.clear();for(const f of batch)f();}};
+ const finish=()=>{flush();for(const t of el('tiles').children){t.naturalWidth=t.naturalHeight=256;t.onload();}flush();};
+ vm.runInContext(js,ctx);flush();const rows=[{id:1,e:910000,n:1490000,name:'A'},{id:2,e:915000,n:1491000,name:'B'}];
+ assert.equal(window.jzMap.setPins(rows,true),2);flush();assert.equal(el('tiles').children.length,0);
+ el('map').clientWidth=900;el('map').clientHeight=450;observer();finish();assert.equal(el('pins').children.length,2);
+ const zoom=()=>new URL(el('tiles').children[0].url).searchParams.get('tilematrix');const initial=zoom();assert.notEqual(initial,'L10');
+ window.jzMap.zoom(1);finish();const userZoom=zoom();assert.notEqual(userZoom,initial);
+ window.jzMap.setPins(rows,false);finish();assert.equal(zoom(),userZoom);
+ window.jzMap.setPins([...rows,{id:3,e:920000,n:1493000,name:'C'}],true);finish();assert.equal(el('pins').children.length,3);
+});

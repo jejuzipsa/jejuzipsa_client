@@ -37,7 +37,7 @@ function fitPins(rows,width,height){
  if(!/^[A-Za-z0-9_-]{10,128}$/.test(key||'')){notice.textContent='국토정보플랫폼 배포 설정이 필요합니다.';signal('missing');return;}
  const origin=[-200000,4000000],initial=[909785.6827041353,1489129.0042930883];
  let center=initial.slice(),zoom=10,drag=null,pending=0,assign=false,rows=[],loaded=new Set(),lastState='',myLocation=null,autoFit=true,webPinsReceived=false;
- const activeTiles=new Map();let tileZoom=null,visible=[];let updateFrame=0;
+ const activeTiles=new Map();let tileZoom=null,visible=[];let updateFrame=0,fitPending=false;
  const query=new URLSearchParams(location.hash.slice(1));
  const e=Number(query.get('e')),n=Number(query.get('n')),z=Number(query.get('z'));
  const inRange=(e,n)=>Number.isFinite(e)&&Number.isFinite(n)&&e>=500000&&e<=1500000&&n>=1200000&&n<=2400000;
@@ -83,6 +83,7 @@ function fitPins(rows,width,height){
  function queueTileUpdate(){if(!updateFrame)updateFrame=requestAnimationFrame(updateTiles);}
  function render(){
   const w=map.clientWidth,h=map.clientHeight;if(w<=1||h<=1)return;
+  if(fitPending&&autoFit){applyFit();fitPending=false;}
   const r=res(),left=(center[0]-origin[0])/r-w/2,top=(origin[1]-center[1])/r-h/2;
   const list=[],gw=Math.ceil(32024123.62/(r*256)),gh=gw;
   for(let y=Math.max(0,Math.floor(top/256));y<Math.min(gh,Math.ceil((top+h)/256));y++)
@@ -111,13 +112,21 @@ function fitPins(rows,width,height){
   if(delta!==1&&delta!==-1)return;
   const target=zoomAt(center,zoom,delta,dx,dy);
   if(target.zoom===zoom)return;
-  autoFit=false;center=target.center;zoom=target.zoom;schedule();
+  autoFit=false;fitPending=false;center=target.center;zoom=target.zoom;schedule();
  }
- function fit(){
-  autoFit=true;
+ function applyFit(){
   const target=fitPins(rows,map.clientWidth,map.clientHeight);
   if(target){center=target.center;zoom=target.zoom;}else{center=start.slice();zoom=startZoom;}
-  schedule();
+ }
+ function fit(){
+  autoFit=true;fitPending=true;schedule();
+ }
+ function setDesktopPins(items,refit=false){
+  const next=safeRows(items);
+  const changed=next.length!==rows.length||next.some((p,i)=>p.id!==rows[i]?.id||p.e!==rows[i]?.e||p.n!==rows[i]?.n);
+  rows=next;
+  if(rows.length&&(refit===true||autoFit&&changed))fit();else schedule();
+  return rows.length;
  }
  function locate(){
   const button=document.getElementById('locate'),message=document.getElementById('location-message');
@@ -127,13 +136,13 @@ function fitPins(rows,width,height){
   navigator.geolocation.getCurrentPosition(pos=>{
    button.disabled=false;const point=projectLocation(pos.coords.latitude,pos.coords.longitude);
    if(!point||!inRange(...point)){tell('현재 위치는 지도 서비스 범위 밖입니다.');return;}
-   myLocation=point;center=point.slice();zoom=16;autoFit=false;tell('');schedule();
+   myLocation=point;center=point.slice();zoom=16;autoFit=false;fitPending=false;tell('');schedule();
   },err=>{button.disabled=false;tell(err.code===1?'브라우저에서 위치 권한을 허용해 주세요.':'현재 위치를 확인하지 못했습니다.');},{enableHighAccuracy:true,timeout:10000,maximumAge:30000});
  }
  function setAssign(value){assign=value===true;map.classList.toggle('assign',assign);}
  if(nonce){
   rows=safeRows(desktop.pins);
-  window.jzMap=Object.freeze({setPins(items){const first=!rows.length;rows=safeRows(items);if(first&&rows.length&&autoFit)fit();else drawPins();},setAssign,fit,zoom(delta){if(delta===1||delta===-1)change(delta);}});
+  window.jzMap=Object.freeze({setPins:setDesktopPins,setAssign,fit,zoom(delta){if(delta===1||delta===-1)change(delta);}});
  }
  if(!nonce&&window.parent!==window)window.addEventListener('message',event=>{
   if(event.origin!==location.origin||event.source!==window.parent||event.data?.type!=='JZ_MAP_PINS')return;
@@ -162,9 +171,9 @@ function fitPins(rows,width,height){
    if(assign&&nonce){const rect=map.getBoundingClientRect(),e=center[0]+(ev.clientX-rect.left-map.clientWidth/2)*res(),n=center[1]-(ev.clientY-rect.top-map.clientHeight/2)*res();if(inRange(e,n)&&loaded.has(tileAt(e,n)))signal('position',e.toFixed(3)+','+n.toFixed(3));}
    return;
   }
-  autoFit=false;center[0]-=dx*res();center[1]+=dy*res();clamp();schedule();
+  autoFit=false;fitPending=false;center[0]-=dx*res();center[1]+=dy*res();clamp();schedule();
  });
  map.addEventListener('pointercancel',()=>{drag=null;tiles.style.transform='';pins.style.transform='';});
  new ResizeObserver(schedule).observe(map);
- if(rows.length)requestAnimationFrame(fit);else schedule();
+ if(rows.length)fit();else schedule();
 })();
