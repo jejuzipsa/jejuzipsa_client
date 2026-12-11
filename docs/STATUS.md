@@ -369,3 +369,6 @@ C0004 구현: 사용자가 지정한 1번 머리/보타이, 2번 테두리 있�
 
 ### 최신 PC 릴리스 반영 — 2026-12-11 18:47 KST 이후
 C0096 AWS IAM 권한 수정 및 48742756067 attempt 2 성공, Codex 기록과 GitHub Actions 확인. PC P0121 alpha.73 Windows run 48742871767 success, release v0.1.0-alpha.73-build-a7dc0910, 설치 EXE 48218151 bytes, GitHub API SHA256 확인. public/version.json만 최신 검증 릴리스 정보로 갱신, 기존 다운로드 페이지/로그인/지도/업무 코드 유지. 웹 배포 재실행 및 실사용 브라우저/설치 확인 전. alpha.72에는 시작 시 버전 조회 기능이 없으므로 첫 73 설치는 수동, 이후 최신 manifest보다 낮은 버전에서 안내. 자동 manifest 게시 권한 아직 미구성. 기준 9ec851a52bd9553308488296cb54b5db78dd69bc. 이력 유지.
+
+## C0097 — 공통 지도 리사이즈 렌더링 개선
+2026-12-11T10:50:16.209Z (UTC; KST UTC+9) | 기준 609b986f937cb24bd2dada58f5a20af5a7026bd8. 사용자 alpha.74 영상에서 분할선 이동 시 전체 타일 공백/로딩 반복 보고, 수정 승인. 동일 줌 현재 화면에 겹치는 타일 DOM 재사용, 신규 노출 영역만 요청, 벗어난 요소 제거, 비동기 타일 콜백 식별 및 RAF 묶음 처리, 리사이즈 시 중심·줌 유지, 첫 PC 자동 핀 수신 시 전체 위치 맞춤. 영구 캐시/저장 없음, 줌 변경은 새 레벨 요청, 초기 연결 실패 신호 유지, 연결 성공 후 일시적 타일 실패로 native viewer 파괴하지 않음(실패 안내 표시). 기존 주소/인증/업무/키/인프라 변경 없음. 테스트: tests/map-viewer.test.mjs 모의 DOM 리사이즈·요청 수·이전 콜백 회귀 추가, CI 및 실기기 성능 미검증. 참고 PC QA 7f1da50 및 MDN ResizeObserver/requestAnimationFrame, 기존 provider 직접 타일 방식. 기존 이력 보존.

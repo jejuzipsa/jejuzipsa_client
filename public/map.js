@@ -29,7 +29,8 @@ function fitPins(rows,width,height){
  if(nonce)document.body.classList.add('desktop');
  if(!/^[A-Za-z0-9_-]{10,128}$/.test(key||'')){notice.textContent='국토정보플랫폼 배포 설정이 필요합니다.';signal('missing');return;}
  const origin=[-200000,4000000],initial=[909785.6827041353,1489129.0042930883];
- let center=initial.slice(),zoom=10,generation=0,drag=null,pending=0,assign=false,rows=[],loaded=new Set(),lastState='',myLocation=null,autoFit=true,webPinsReceived=false;
+ let center=initial.slice(),zoom=10,drag=null,pending=0,assign=false,rows=[],loaded=new Set(),lastState='',myLocation=null,autoFit=true,webPinsReceived=false;
+ const activeTiles=new Map();let tileZoom=null,visible=[];let updateFrame=0;
  const query=new URLSearchParams(location.hash.slice(1));
  const e=Number(query.get('e')),n=Number(query.get('n')),z=Number(query.get('z'));
  const inRange=(e,n)=>Number.isFinite(e)&&Number.isFinite(n)&&e>=500000&&e<=1500000&&n>=1200000&&n<=2400000;
@@ -62,21 +63,41 @@ function fitPins(rows,width,height){
   if(myLocation){const [e,n]=myLocation,x=(e-center[0])/res()+map.clientWidth/2,y=(center[1]-n)/res()+map.clientHeight/2;if(x>=0&&x<=map.clientWidth&&y>=0&&y<=map.clientHeight){const dot=document.createElement('span');dot.className='my-location';dot.style.left=x+'px';dot.style.top=y+'px';dot.setAttribute('aria-label','내 위치');pins.append(dot);}}
  }
  function state(s){if(lastState!==s){lastState=s;signal(s);}}
+ function updateTiles(){
+  updateFrame=0;
+  loaded=new Set(visible.filter(t=>t.state==='ok').map(t=>t.id));
+  const good=loaded.size,done=visible.every(t=>t.state!=='pending');
+  status.textContent='지도 타일 '+good+'/'+visible.length;
+  if(good){notice.hidden=true;state('ok');}
+  else if(done&&visible.length){notice.hidden=false;notice.textContent='지도 이미지 수신 실패 · 도메인 인증 또는 API 응답 확인 필요';if(lastState!=='ok')state('failed');}
+  else if(lastState!=='ok'){notice.hidden=false;notice.textContent='지도 불러오는 중…';}
+  drawPins();
+ }
+ function queueTileUpdate(){if(!updateFrame)updateFrame=requestAnimationFrame(updateTiles);}
  function render(){
-  const current=++generation;tiles.replaceChildren();pins.replaceChildren();loaded=new Set();notice.hidden=false;notice.textContent='지도 불러오는 중…';
-  const w=map.clientWidth,h=map.clientHeight,r=res(),left=(center[0]-origin[0])/r-w/2,top=(origin[1]-center[1])/r-h/2;
+  const w=map.clientWidth,h=map.clientHeight;if(w<=1||h<=1)return;
+  const r=res(),left=(center[0]-origin[0])/r-w/2,top=(origin[1]-center[1])/r-h/2;
   const list=[],gw=Math.ceil(32024123.62/(r*256)),gh=gw;
   for(let y=Math.max(0,Math.floor(top/256));y<Math.min(gh,Math.ceil((top+h)/256));y++)
    for(let x=Math.max(0,Math.floor(left/256));x<Math.min(gw,Math.ceil((left+w)/256));x++)if(list.length<160)list.push([x,y]);
-  let good=0,done=0;
-  const update=()=>{if(current!==generation)return;status.textContent='지도 타일 '+good+'/'+list.length;if(good){notice.hidden=true;state('ok');drawPins();}else if(done===list.length){notice.hidden=false;notice.textContent='지도 이미지 수신 실패 · 도메인 인증 또는 API 응답 확인 필요';state('failed');}};
+  // Reuse only the current viewport's same-zoom image elements. No persistent tile cache.
+  if(tileZoom!==zoom){for(const t of activeTiles.values())t.img.remove();activeTiles.clear();tileZoom=zoom;}
+  const needed=new Set(list.map(([x,y])=>x+':'+y));
+  for(const [id,t] of activeTiles)if(!needed.has(id)||t.state==='error'){t.img.remove();activeTiles.delete(id);}
+  visible=[];
   for(const [x,y] of list){
-   const img=document.createElement('img');img.alt='';img.draggable=false;img.style.left=Math.round(x*256-left)+'px';img.style.top=Math.round(y*256-top)+'px';
-   img.onload=()=>{if(current!==generation)return;if(img.naturalWidth===256&&img.naturalHeight===256){loaded.add(x+':'+y);good++;}else img.remove();done++;update();};
-   img.onerror=()=>{if(current!==generation)return;img.remove();done++;update();};
-   img.referrerPolicy='strict-origin-when-cross-origin';img.src=tileUrl(x,y);tiles.append(img);
+   const id=x+':'+y;let t=activeTiles.get(id);
+   if(!t){
+    const img=document.createElement('img');img.alt='';img.draggable=false;
+    t={id,img,state:'pending'};activeTiles.set(id,t);
+    const finish=ok=>{if(activeTiles.get(id)!==t)return;t.state=ok?'ok':'error';if(!ok)img.remove();queueTileUpdate();};
+    img.onload=()=>finish(img.naturalWidth===256&&img.naturalHeight===256);
+    img.onerror=()=>finish(false);img.referrerPolicy='strict-origin-when-cross-origin';img.src=tileUrl(x,y);tiles.append(img);
+   }
+   t.img.style.left=Math.round(x*256-left)+'px';t.img.style.top=Math.round(y*256-top)+'px';visible.push(t);
   }
-  update();
+  if(updateFrame){cancelAnimationFrame(updateFrame);updateFrame=0;}
+  updateTiles();
  }
  const schedule=()=>{cancelAnimationFrame(pending);pending=requestAnimationFrame(render);};
  function change(delta){autoFit=false;zoom=Math.max(5,Math.min(18,zoom+delta));schedule();}
@@ -100,7 +121,7 @@ function fitPins(rows,width,height){
  function setAssign(value){assign=value===true;map.classList.toggle('assign',assign);}
  if(nonce){
   rows=safeRows(desktop.pins);
-  window.jzMap=Object.freeze({setPins(items){rows=safeRows(items);drawPins();},setAssign,fit,zoom(delta){if(delta===1||delta===-1)change(delta);}});
+  window.jzMap=Object.freeze({setPins(items){const first=!rows.length;rows=safeRows(items);if(first&&rows.length&&autoFit)fit();else drawPins();},setAssign,fit,zoom(delta){if(delta===1||delta===-1)change(delta);}});
  }
  if(!nonce&&window.parent!==window)window.addEventListener('message',event=>{
   if(event.origin!==location.origin||event.source!==window.parent||event.data?.type!=='JZ_MAP_PINS')return;
@@ -125,6 +146,6 @@ function fitPins(rows,width,height){
   autoFit=false;center[0]-=dx*res();center[1]+=dy*res();clamp();schedule();
  });
  map.addEventListener('pointercancel',()=>{drag=null;tiles.style.transform='';pins.style.transform='';});
- new ResizeObserver(()=>{if(autoFit&&rows.length)fit();else schedule();}).observe(map);
+ new ResizeObserver(schedule).observe(map);
  if(rows.length)requestAnimationFrame(fit);else schedule();
 })();

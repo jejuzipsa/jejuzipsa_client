@@ -27,3 +27,22 @@ test('desktop pin data is in-memory and native events are restricted',async()=>{
 import vm from 'node:vm';
 test('initial viewport fits one and all pins, and geolocation projection matches EPSG:5179',async()=>{const js=await read('public/map.js');const ctx=vm.createContext({});vm.runInContext(js.slice(0,js.indexOf('(() => {')),ctx);const call=s=>JSON.parse(vm.runInContext('JSON.stringify('+s+')',ctx));assert.equal(call('fitPins([],320,400)'),null);assert.deepEqual(call('fitPins([{e:900000,n:1490000}],320,400)'),{center:[900000,1490000],zoom:16});const points=[{e:900000,n:1490000},{e:910000,n:1500000},{e:895000,n:1492000}];for(const [w,h] of [[320,400],[1000,600]]){const fit=call('fitPins('+JSON.stringify(points)+','+w+','+h+')');const r=2088.96/2**(fit.zoom-5);for(const p of points){assert.ok(Math.abs(p.e-fit.center[0])/r<=w/2-88);assert.ok(Math.abs(p.n-fit.center[1])/r<=h/2-60);}}const origin=call('projectLocation(38,127.5)');assert.ok(Math.abs(origin[0]-1000000)<.01&&Math.abs(origin[1]-2000000)<.01);const jeju=call('projectLocation(33.4996,126.5312)');assert.ok(jeju[0]>900000&&jeju[0]<920000&&jeju[1]>1490000&&jeju[1]<1510000);assert.equal(call('projectLocation(0,0)'),null);});
 test('map overlay buttons and opt-in location do not require separate provider requests',async()=>{const [h,js,c]=await Promise.all(['public/map.html','public/map.js','public/map.css'].map(read));assert.doesNotMatch(h,/<header>|<footer>/);assert.match(h,/id="locate"/);assert.match(js,/navigator\.geolocation\.getCurrentPosition/);assert.match(c,/rgba\(255,255,255,\.82\)/);assert.doesNotMatch(js,/localStorage|sessionStorage|watchPosition/);});
+
+
+test('same-zoom resize keeps existing image nodes and requests only newly visible tiles',async()=>{
+ const js=await read('public/map.js');
+ const frames=new Map();let id=0,requests=0,observer;
+ class Element{constructor(){this.children=[];this.style={};this.classList={add(){},toggle(){}};this.clientWidth=520;this.clientHeight=400;this.hidden=false;}
+ append(...nodes){for(const n of nodes){n.parent=this;this.children.push(n);}}
+ replaceChildren(){for(const n of this.children)n.parent=null;this.children=[];}
+ remove(){if(this.parent){this.parent.children=this.parent.children.filter(n=>n!==this);this.parent=null;}}
+ addEventListener(){} setAttribute(){} set src(v){this.url=v;requests++;} }
+ const elements=new Map();const el=k=>{if(!elements.has(k))elements.set(k,new Element());return elements.get(k);};
+ const window={jejuNgiiKey:'synthetic-test-key'};window.parent=window;
+ const ctx=vm.createContext({window,document:{getElementById:el,createElement:()=>new Element(),querySelector:el,body:el('body')},location:{hash:''},URLSearchParams,requestAnimationFrame:f=>{frames.set(++id,f);return id;},cancelAnimationFrame:i=>frames.delete(i),ResizeObserver:class{constructor(f){observer=f;}observe(){}}});
+ const flush=()=>{for(let k=0;frames.size&&k<10;k++){const batch=[...frames.values()];frames.clear();for(const f of batch)f();}};
+ vm.runInContext(js,ctx);flush();const before=el('tiles').children.slice();assert.ok(before.length>0);for(const t of before){t.naturalWidth=t.naturalHeight=256;t.onload();}flush();assert.equal(el('notice').hidden,true);
+ const count=requests;observer();flush();assert.equal(requests,count);assert.deepEqual(el('tiles').children,before);
+ el('map').clientHeight+=320;observer();flush();assert.ok(before.every(t=>el('tiles').children.includes(t)));assert.equal(requests-count,el('tiles').children.length-before.length);assert.equal(el('notice').hidden,true);
+ el('plus').onclick();flush();assert.ok(before.every(t=>!el('tiles').children.includes(t)));const after=el('tiles').children.length;before[0].onload();flush();assert.equal(el('tiles').children.length,after);
+});
