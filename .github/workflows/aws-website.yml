@@ -106,6 +106,15 @@ jobs:
               else
                 echo "::warning::Map embedding headers not verified; apply the website infrastructure workflow before testing embedded map."
               fi
+            else
+              curl --fail --silent --retry 3 --dump-header "$RUNNER_TEMP/roadview-headers.txt" --output /dev/null "${SITE_URL%/}/roadview.html"
+              if grep -Eiq "^x-frame-options:[[:space:]]*SAMEORIGIN" "$RUNNER_TEMP/roadview-headers.txt" && grep -Eiq "^content-security-policy:.*frame-ancestors[[:space:]]+'self'" "$RUNNER_TEMP/roadview-headers.txt"; then
+                echo "Roadview same-origin embedding headers verified."
+                echo "Roadview same-origin embedding headers verified; sandbox SDK compatibility remains unverified." >> "$GITHUB_STEP_SUMMARY"
+              else
+                echo "::warning::Roadview embedding headers not verified; apply the website infrastructure workflow before testing embedded roadview."
+                echo "Roadview embedding headers not verified; standalone fallback remains available." >> "$GITHUB_STEP_SUMMARY"
+              fi
             fi
             echo "$prefix HTML published; provider rendering requires a live browser test."
             echo "| $prefix | HTML published; provider rendering not verified |" >> "$GITHUB_STEP_SUMMARY"

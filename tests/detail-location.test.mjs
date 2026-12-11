@@ -20,3 +20,16 @@ test('overview placement and isolation; no all-building pins or SDK in portal',(
  assert.match(code,/setAttribute\('sandbox','allow-scripts'\)/);assert.doesNotMatch(code,/allow-same-origin/);assert.match(code,/pins:\[pin\]/);
  assert.match(code,/event.source===road.contentWindow&&event.origin==='null'/);assert.match(code,/removeEventListener\('message',receive\)/);assert.match(code,/noopener noreferrer/);assert.match(a,/unmountBuildingMap\(\);unmountDetailLocation\(\);current=data/);assert.match(rv,/JZ_ROADVIEW_STATUS/);
 });
+
+
+test('detail viewers use available content width for responsive side-by-side or stacked layout',async()=>{
+ const css=await read('public/style.css');
+ assert.match(css,/\.detail-location\{display:grid;grid-template-columns:repeat\(auto-fit,minmax\(min\(100%,400px\),1fr\)\);gap:16px/);
+ assert.match(css,/\.detail-location \.building-map-host,\.detail-roadview-host\{position:relative;min-width:0;/);
+ assert.match(css,/\.detail-location \.building-map-host,\.detail-roadview-host\{height:clamp\(280px,45svh,480px\)\}/);
+ assert.doesNotMatch(code,/ResizeObserver|matchMedia/); // CSS reflows without reloading either iframe.
+ assert.match(code,/if\(state!=='ready'\)clearTimeout\(mt\)/);
+ const list=a.slice(a.indexOf('function mountBuildingMap()'),a.indexOf('async function showBuildings()'));
+ assert.match(list,/if\(state!=='ready'\)clearTimeout\(timer\)/);
+ const wf=await read('.github/workflows/aws-website.yml');assert.match(wf,/Roadview same-origin embedding headers verified/);assert.match(wf,/Roadview embedding headers not verified/);
+});

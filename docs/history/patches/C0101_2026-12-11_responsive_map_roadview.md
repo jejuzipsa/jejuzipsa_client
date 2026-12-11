@@ -1,0 +1,4 @@
+# C0101
+
+## C0101 — 웹 개별 물건 지도·로드뷰 반응형 배치
+2026-12-11T12:01:11.013Z UTC (KST UTC+9) | 기준 0fa6593dac75a937b0864874c567fa3eefe28a12. 사용자: PC 공식 핀 2/2 정상 확인 후 웹 지도·로드뷰 패치 승인, 넓은 창은 지도 옆 로드뷰, 좁은 창은 지도 위 로드뷰 아래 요청. 기존 C0094 선택 건물 공식 좌표/역투영/단일 핀/권한 범위/로드뷰 iframe sandbox 및 새 창 fallback 보존. 실제 콘텐츠 폭 816 CSS px 이상에서 400px 최소 열 두 개와 16px 간격, 그 미만은 한 열, 기존 높이/모바일 규칙 유지. CSS grid로 창 크기 변화 시 iframe 재생성 없이 재배치. 전체 물건 목록의 지도 위치·페이지네이션 유지. 공통 C0100 휠 커서 기준 확대 포함. 지도 ready 신호는 타일 완료가 아니므로 연결 타이머 유지, terminal 상태에서 해제. 웹 배포 workflow에 실제 HTTPS roadview SAMEORIGIN/frame-ancestors self 헤더 검사(경고만) 추가, 기존 AWS 인프라/인증/DB/PC 변경 없음. 이전 C0100 배포 48777765511 success, 로그에서 지도 내장 헤더 및 두 viewer 파일 게시 확인. C0094 로드뷰 전용 헤더 실제 적용 및 sandbox Kakao SDK 호환, 실제 웹 로그인/PC·모바일 렌더링은 미확인. tests/detail-location.test.mjs 정적 반응형·타이머·배포 검증 추가. 실제 CI/브라우저 검증 전. 참고 C0094/C0100, https://developer.mozilla.org/en-US/docs/Web/CSS/repeat 및 기존 Kakao SDK. 이전 기록 보존.

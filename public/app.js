@@ -241,7 +241,7 @@ function mountDetailLocation(data){
    if(state==='ready')map.contentWindow.postMessage({type:'JZ_MAP_PINS',pins:[pin]},location.origin);
    const messages={ready:'지도 타일 연결 중…',ok:'',missing:'지도 인증 설정 확인 필요',failed:'지도 타일 수신 실패'};
    if(!Object.hasOwn(messages,state))return;
-   clearTimeout(mt);map.classList.add('is-ready');mapStatus.textContent=messages[state];
+   if(state!=='ready')clearTimeout(mt);map.classList.add('is-ready');mapStatus.textContent=messages[state];
   }
   if(event.source===road.contentWindow&&event.origin==='null'&&event.data?.type==='JZ_ROADVIEW_STATUS'){
    if(event.data.state==='ready'){clearTimeout(rt);roadStatus.hidden=true;}
@@ -519,7 +519,7 @@ function mountBuildingMap(){
   if(state==='ready')frame.contentWindow.postMessage({type:'JZ_MAP_PINS',pins},location.origin);
   const messages={ready:'지도 타일 연결 중…',ok:pins.length===buildingRows.length?'':('주소·좌표 확인 필요 '+(buildingRows.length-pins.length)+'개'),missing:'서비스 지도 인증 설정 미완료',failed:'지도 타일 수신 실패 · 서비스 인증 또는 네트워크 확인'};
   if(!Object.hasOwn(messages,state))return;
-  clearTimeout(timer);frame.classList.add('is-ready');status.textContent=messages[state];
+  if(state!=='ready')clearTimeout(timer);frame.classList.add('is-ready');status.textContent=messages[state];
  };
  const unavailable=()=>{status.textContent='공용 지도 연결 실패 · 서비스 배포 및 인증 설정 확인';};
  window.addEventListener('message',receive);
