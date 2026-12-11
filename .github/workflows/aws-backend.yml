@@ -58,6 +58,14 @@ jobs:
           : "${LOGIN_PREFIX:?Set AWS_BACKEND_LOGIN_PREFIX in the environment}"
           : "${SERVICE_ROLE:?Set AWS_BACKEND_SERVICE_ROLE_ARN in the environment}"
           node scripts/build-backend.mjs "$RUNNER_TEMP/backend.json"
+          # Report presence only; never print API keys or their lengths.
+          if [[ -n "${JUSO_SEARCH_KEY:-}" && -n "${JUSO_COORD_KEY:-}" ]]; then
+            echo "Address API: both secret inputs present." >> "$GITHUB_STEP_SUMMARY"
+            echo "Address API: both secret inputs present."
+          else
+            echo "::warning::Address API: one or both secret inputs missing."
+            echo "Address API: one or both secret inputs missing." >> "$GITHUB_STEP_SUMMARY"
+          fi
           # Write optional secret parameters to a temporary file, never the log or Git.
           umask 077
           node -e 'const fs=require("node:fs");const values={LoginDomainPrefix:process.env.LOGIN_PREFIX,JusoSearchKey:process.env.JUSO_SEARCH_KEY,JusoCoordKey:process.env.JUSO_COORD_KEY};fs.writeFileSync(process.env.RUNNER_TEMP+"/backend-parameters.json",JSON.stringify(Object.entries(values).filter(([,v])=>v).map(([ParameterKey,ParameterValue])=>({ParameterKey,ParameterValue}))));'
