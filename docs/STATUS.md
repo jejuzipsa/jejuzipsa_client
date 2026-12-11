@@ -378,3 +378,6 @@ C0096 AWS IAM 권한 수정 및 48742756067 attempt 2 성공, Codex 기록과 Gi
 
 ## C0099 — 주소 검색 배포 템플릿 크기 보완
 2026-12-11T11:40:48.985Z UTC (KST UTC+9) | C0098 5529ab4401cd69bcfee00d0dae8e238fcebbba32 backend/CI 실패. Run 48775028520 job 149948596262 로그: CloudFormation inline template exceeds 51200 bytes: 53943; deploy skipped. 생성 산출물에만 설명용 com.aws.cloudformation.Context 및 template/parameter/output Description 제거; 원본 인프라 문서, 모든 리소스/속성/보안/키/주소 검색 코드 유지. 동일 JSON UTF-8 크기 계산 51130/51200, 실제 CI/배포 재검증 필요. 잔여 여유가 작으므로 다음 backend 확장 시 승인된 private S3 아티팩트 방식 검토. 기존 이력 보존.
+
+## C0100 — 커서 위치 기준 휠 지도 확대·축소
+2026-12-11T11:56:43.461Z UTC (KST UTC+9) | 기준 d555f4fd67cc1cde02c537057acd365b5b2fbf19. 사용자: 현재 중앙 확대 대신 마우스 휠 위치 기준 확대 요청. 공통 map.js의 EPSG:5179 화면 중심과 줌 해상도 차이를 사용하여 커서 아래 투영 좌표 고정, 확대·축소 양방향, 화면/지도 좌표 변환은 기존과 동일. +/− 버튼과 PC bridge zoom은 기존 중앙 기준 유지, 5~18 레벨 및 기존 지도 범위 clamp 유지(경계에서는 앵커 고정 제한), 0 delta/드래그 중 휠 무시. 기존 타일 렌더/보안/핀/DB/주소 API/백엔드·AWS 인프라 변경 없음. tests/map-viewer.test.mjs 좌표 고정/왕복/중앙/최대최소/경계/이벤트 연결 회귀 추가. GitHub CI/웹 배포 및 실제 사용자 Windows 검증 전. 참고 C0097, public/map.js 기존 투영/해상도 및 화면 좌표 수식. 이전 이력 보존.

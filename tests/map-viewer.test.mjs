@@ -46,3 +46,21 @@ test('same-zoom resize keeps existing image nodes and requests only newly visibl
  el('map').clientHeight+=320;observer();flush();assert.ok(before.every(t=>el('tiles').children.includes(t)));assert.equal(requests-count,el('tiles').children.length-before.length);assert.equal(el('notice').hidden,true);
  el('plus').onclick();flush();assert.ok(before.every(t=>!el('tiles').children.includes(t)));const after=el('tiles').children.length;before[0].onload();flush();assert.equal(el('tiles').children.length,after);
 });
+
+
+test('wheel zoom keeps the cursor coordinate fixed; buttons keep the center',async()=>{
+ const js=await read('public/map.js'),ctx=vm.createContext({});vm.runInContext(js.slice(0,js.indexOf('(() => {')),ctx);
+ const call=(center,z,d,dx=0,dy=0)=>JSON.parse(vm.runInContext('JSON.stringify(zoomAt('+[JSON.stringify(center),z,d,dx,dy].join(',')+'))',ctx));
+ const start=[910000,1490000],res=z=>2088.96/2**(z-5);
+ for(const [dx,dy] of [[190,-130],[-180,100],[0,0]])for(const d of [-1,1]){
+  const out=call(start,12,d,dx,dy);assert.equal(out.zoom,12+d);
+  assert.ok(Math.abs(start[0]+dx*res(12)-out.center[0]-dx*res(out.zoom))<1e-8);
+  assert.ok(Math.abs(start[1]-dy*res(12)-out.center[1]+dy*res(out.zoom))<1e-8);
+  const back=call(out.center,out.zoom,-d,dx,dy);assert.ok(Math.abs(back.center[0]-start[0])<1e-8&&Math.abs(back.center[1]-start[1])<1e-8);
+ }
+ assert.deepEqual(call(start,12,1),{center:start,zoom:13});
+ assert.deepEqual(call(start,18,1,180,100),{center:start,zoom:18});
+ assert.deepEqual(call(start,5,-1,180,100),{center:start,zoom:5});
+ const edge=call([500001,1200001],10,1,-200,200);assert.deepEqual(edge.center,[500000,1200000]);
+ assert.match(js,/change\(ev\.deltaY<0\?1:-1,dx,dy\)/);assert.match(js,/document\.getElementById\('plus'\)\.onclick=\(\)=>change\(1\)/);
+});
