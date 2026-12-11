@@ -63,6 +63,10 @@ jobs:
           done < scripts/aws-website-assets.txt
           curl --fail --silent --retry 3 --output "$RUNNER_TEMP/site.html" "$SITE_URL"
           cmp --silent public/index.html "$RUNNER_TEMP/site.html"
+          for object in update.html update.js version.json; do
+            curl --fail --silent --retry 3 --output "$RUNNER_TEMP/$object" "${SITE_URL%/}/$object"
+            cmp --silent "public/$object" "$RUNNER_TEMP/$object"
+          done
           echo "Website uploaded and HTTPS content verified."
       - name: Configure and publish optional map viewers
         env:

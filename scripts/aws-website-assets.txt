@@ -20,4 +20,7 @@ map.html
 map.js
 map.css
 map-config.js
+update.js
+version.json
+update.html
 index.html

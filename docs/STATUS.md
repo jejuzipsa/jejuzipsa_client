@@ -360,3 +360,6 @@ C0004 구현: 사용자가 지정한 1번 머리/보타이, 2번 테두리 있�
 
 ## 2026-12-11 17:05:10 KST — PC 설치 프로그램 다운로드 진입 링크 (사용자 추가 요구)
 사용자가 로그인 페이지 스크린샷의 왼쪽 하단 관리자 로그인 바로 오른쪽을 지정. public/index.html 기존 footer-left의 CI 문구/관리자 로그인 뒤에 'PC 관리 프로그램 받기' 작은 텍스트 링크를 추가하고 /update.html로 연결하는 방향. 관리자 로그인과 동일한 회색 계열·밑줄·간격, 모바일 기존 flex-wrap 활용, 기존 로그인 카드/브랜드/레이아웃/관리자 버튼 동작 유지. 일반 로그인 없이 업데이트 페이지에 접근 가능하되 현재 비공개 GitHub 릴리스 실제 다운로드에는 GitHub 저장소 접근 권한 필요. PC의 최신 버전 안내 버튼과 홈페이지 하단 링크는 같은 /update.html 사용. 최신 성공 릴리스 메타데이터로만 다운로드 버튼 연결하고 AWS에 설치 EXE를 올리지 않음. 새 경로 배포 권한 및 실제 다운로드 검증 후 활성화. 이번은 직전 업데이트 설계의 UI 위치 추가 기록만, 아직 코드·AWS·PC·릴리스 변경 없음. 참고 public/index.html footer-left, public/style.css .admin-login/.footer-left, 직전 업데이트 계획. 기준 1456fd61f3a98d19558c6e638595eaa3afa2aba0. 이전 이력 보존.
+
+## C0096 — PC 설치파일 페이지 및 버전 정보
+2026-12-11 17:05 KST 이후. 사용자 구현 승인. 기존 0.1.34 포털 본체/로그인 변경 없이 footer 텍스트 링크, update.html/update.js/version.json 및 로컬 경로, 배포 allowlist/HTTPS 대조 테스트 추가. 초기 manifest는 확인된 alpha.72 성공 prerelease 및 GitHub API의 SHA256/크기/배포일. Private GitHub 다운로드 권한 필요, 파일 AWS 미업로드. 최신 정보는 우선 manifest 수동 커밋 갱신; 자동 cross-repo 게시 자격증명/권한 미확정. 신규 S3 경로 IAM 권한 실제 배포 확인 필요. 업데이트 페이지와 JSON 유효성 테스트 추가, CI/실제 배포 미확인. 기존 포털 버전 문자열/로그인/지도/DB 유지. 참고 docs/STATUS.md 기존 업데이트 계획 및 PC release. 기준 2d4dd8a4b4f65a51103f1ca16181c3781b0d26df.
