@@ -1,7 +1,8 @@
 'use strict';
 (() => {
  const notice=document.getElementById('notice'),reset=document.getElementById('reset');
- const fail=(s)=>{notice.textContent=s;notice.hidden=false;reset.disabled=true;};
+ const signal=state=>{if(window.parent!==window)window.parent.postMessage({type:'JZ_ROADVIEW_STATUS',state},location.origin);};
+ const fail=(s)=>{notice.textContent=s;notice.hidden=false;reset.disabled=true;signal('failed');};
  window.addEventListener('hashchange',()=>location.reload());
  const p=new URLSearchParams(location.hash.slice(1));
  const latRaw=p.get('lat'),lonRaw=p.get('lon');
@@ -31,7 +32,7 @@
         rv.setPanoId(panoId,pos);
       });
     }
-    const ready=()=>{clearTimeout(timer);loading=false;notice.hidden=true;reset.disabled=false;};
+    const ready=()=>{clearTimeout(timer);loading=false;notice.hidden=true;reset.disabled=false;signal('ready');};
     kakao.maps.event.addListener(rv,'init',ready);
     kakao.maps.event.addListener(rv,'panoid_changed',ready);
     reset.addEventListener('click',start);
