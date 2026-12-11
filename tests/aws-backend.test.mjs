@@ -160,3 +160,15 @@ test('central address search is role protected, validates input, and returns onl
  const failed=await portal.createAddressSearch({searchKey:'synthetic-secret',fetcher:async()=>{throw Error('synthetic-secret')}})({keyword:'abc',page:1});assert.equal(failed.statusCode,502);assert.doesNotMatch(failed.body,/synthetic-secret/);
  const {readFile}=await import('node:fs/promises');const config=JSON.parse(await readFile(new URL('../infrastructure/backend.json',import.meta.url),'utf8'));assert.equal(config.Resources.AddressSearch.Properties.AuthorizationType,'JWT');assert.equal(config.Resources.AddressSearch.Properties.RouteKey,'POST /api/address/search');
 });
+
+
+test('manual work calendar record stays separate from summary and within existing building permission',async()=>{
+ const call=fixture(),body={requestId:'calendar1',baseRevision:0,schemaVersion:1,payload:{events:[{id:'event1',day:'2026-12-11',title:'Synthetic',kind:'기타 업무',status:'예정',time:'',memo:''}]}};
+ assert.equal((await call(write,'staff','b1','work-calendar',body))[0],200);
+ assert.deepEqual((await call(read,'staff','b1','work-calendar'))[1].payload,body.payload);
+ assert.equal((await call(write,'staff','b1','work-calendar',{...body,requestId:'calendar2'}))[0],409);
+ for(const role of ['customer','deputy']){assert.ok([403,404].includes((await call(read,role,'b1','work-calendar'))[0]));assert.ok([403,404].includes((await call(write,role,'b1','work-calendar',body))[0]));}
+ assert.equal((await call(read,'staff','b2','work-calendar'))[0],404);
+ assert.equal((await call(read,'staff','b1','portal-summary'))[0],404);
+ const view=(await call('GET /api/building','customer','b1'))[1].building;assert.equal(view.events,undefined);
+});

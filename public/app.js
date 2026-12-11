@@ -209,8 +209,9 @@ function roadviewPosition(e,n){
  const lon=127.5+(D-(1+2*T+C)*D**3/6+(5-2*C+28*T-3*C*C+8*ep+24*T*T)*D**5/120)/c/rad;
  return Number.isFinite(lat)&&Number.isFinite(lon)&&lat>=32&&lat<=39.5&&lon>=124&&lon<=132?{lat,lon}:null;
 }
-let detailLocationCleanup=null,detailLocationId=null;
+let detailLocationCleanup=null,detailLocationId=null,workCalendar=null;
 function unmountDetailLocation(){
+ unmountWorkCalendar();
  if(detailLocationCleanup)detailLocationCleanup();
  detailLocationCleanup=null;detailLocationId=null;
  $('#detail-location-map')?.replaceChildren();$('#detail-location-roadview')?.replaceChildren();
@@ -255,15 +256,15 @@ function mountDetailLocation(data){
  mt=setTimeout(()=>{mapStatus.textContent='지도 연결 실패';},12000);
  rt=setTimeout(roadFailure,22000);
 }
-function tab(name){if(name!=='cleaning')clearCleaningDetail();for(const el of document.querySelectorAll('[data-tab]'))el.setAttribute('aria-pressed',String(el.dataset.tab===name));for(const id of ['overview','units','cleaning','reports'])$('#'+id).hidden=id!==name;if(name==='overview'&&!$('#dashboard').hidden)mountDetailLocation(current);else unmountDetailLocation();}
+function tab(name){if(name!=='cleaning')clearCleaningDetail();for(const el of document.querySelectorAll('[data-tab]'))el.setAttribute('aria-pressed',String(el.dataset.tab===name));for(const id of ['overview','units','cleaning','reports'])$('#'+id).hidden=id!==name;if(name==='overview'&&!$('#dashboard').hidden){mountDetailLocation(current);mountWorkCalendar(current);}else unmountDetailLocation();}
 function drawUnits(){const grid=$('#unit-grid');grid.replaceChildren();if(!current)return;const filter=$('#unit-filter').value;for(const u of current.units){if(filter!=='all'&&u.status!==filter)continue;const el=make('div','unit '+(u.status==='미납'?'bad':u.status==='공실'?'empty':''));el.append(make('strong','',u.number+'호'),make('p','',u.status));if(u.status==='미납')el.append(make('p','','차임 '+won(u.rent_unpaid)),make('p','','관리비 '+won(u.fee_unpaid)));grid.append(el);}}
 function renderBuilding(data){unmountBuildingMap();unmountDetailLocation();current=data;$('#building-list').hidden=true;$('#profile').hidden=true;$('#login').hidden=true;$('#dashboard').hidden=false;$('#building-title').textContent=data.building_name;$('#stamp').textContent=(data.source==='aws'?'AWS 마지막 갱신 ':data.source==='pc-test'?'PC 마지막 수신 ':'예시 기준일 ')+new Date(data.updated_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});const grid=$('#metrics');grid.replaceChildren();for(const [label,v,cls] of [['전체 호실',data.units.length+'호실'],['공실',data.units.filter(u=>u.status==='공실').length+'호실'],['차임 수납',won(data.rent_received)],['관리비 수납',won(data.fee_received)],['차임 미납',won(data.rent_unpaid),'alert'],['관리비 미납',won(data.fee_unpaid),'alert']]){const x=make('div','metric '+(cls||''));x.append(make('span','',label),make('strong','',v));grid.append(x);}const chart=$('#chart');chart.replaceChildren();const max=Math.max(1,...data.monthly);data.monthly.forEach((n,i)=>{const g=make('div','bar-group'),b=make('i');b.style.height=(n/max*130)+'px';b.title=(i+1)+'월 '+n+'만원';g.append(b,make('span','',i+1+'월'));chart.append(g);});$('#unit-filter').value='all';drawUnits();initCleaning(data);const pc=data.source==='pc-test';for(const el of document.querySelectorAll('[data-tab]'))el.hidden=pc&&el.dataset.tab!=='cleaning';$('#clean-source').textContent=data.source==='aws'?'AWS에 저장된 일정입니다.':pc?'PC에서 수신한 테스트 일정 · 실제 고객 자료 아님':'가상 일정입니다. 실제 PC 일정 동기화 및 관리자 완료 처리는 아직 연결되지 않았습니다.';$('#dashboard-note').textContent=data.source==='aws'?'AWS에서 조회한 관리 현황입니다.':pc?'PC 연동 테스트 전용 · 수신 자료는 7일 후 만료됩니다.':'이 화면은 가상 데이터로 구성된 개발용 샘플입니다.';tab(pc?'cleaning':'overview');}
 $('#unit-filter').addEventListener('change',drawUnits);document.querySelectorAll('[data-tab]').forEach(el=>el.addEventListener('click',()=>tab(el.dataset.tab)));
 
 const messages={SESSION_REVOKED:'로그인 세션이 종료되었습니다. 다시 로그인해 주세요.',AUTH_STORAGE_NOT_CONFIGURED:'관리자 인증 설정이 아직 완료되지 않았습니다.',AUTH_STORAGE_UNAVAILABLE:'인증 서버에 연결할 수 없습니다.',INVALID_CREDENTIALS:'아이디 또는 비밀번호를 확인해 주세요.',TOO_MANY_ATTEMPTS:'로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.',LOGIN_REQUIRED:'로그인 시간이 만료되었습니다. 다시 로그인해 주세요.',ORIGIN_DENIED:'정식 접속 주소에서 로그인해 주세요.',INVALID_CURRENT_PASSWORD:'현재 비밀번호가 일치하지 않습니다.',PASSWORD_LENGTH:'새 비밀번호는 8~256자로 설정해 주세요.',PASSWORD_UNCHANGED:'기존 비밀번호와 다른 비밀번호를 입력하세요.',PASSWORD_CHANGE_CONFLICT:'계정 상태가 변경되었습니다. 다시 로그인해 주세요.'};
-async function request(path,body){
+async function request(path,body,method='POST'){
  const options={credentials:'same-origin',cache:'no-store'};
- if(body!==undefined){options.method='POST';options.headers={'Content-Type':'application/json'};options.body=JSON.stringify(body);}
+ if(body!==undefined){options.method=method;options.headers={'Content-Type':'application/json'};options.body=JSON.stringify(body);}
  if(awsPortalConfig){
   if(!awsAccessToken)throw Object.assign(new Error(messages.LOGIN_REQUIRED),{status:401});
   const expires=tokenExpiry(awsAccessToken);
@@ -273,6 +274,148 @@ async function request(path,body){
   path=new URL(path,awsPortalConfig.apiOrigin);
  }
  const res=await fetch(path,options);const data=await res.json();if(!res.ok){const e=new Error(messages[data.error]||'요청을 처리하지 못했습니다.');e.status=res.status;e.code=data.error;throw e;}return data;
+}
+
+
+// C0103: main administrator's inline work calendar. Separate record, never
+// overwrite the PC-managed summary or expose new events in the owner view.
+const workKinds=['기타 업무','청소','계약','시설·수리','방문·미팅','보고서'];
+const workStates=['예정','완료','취소'];
+function workDayValid(day){
+ return typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(dateFromKey(day).getTime())&&keyFromDate(dateFromKey(day))===day;
+}
+function workDays(day,mode){
+ const d=dateFromKey(day);
+ return mode==='month'?monthGrid(d.getUTCFullYear(),d.getUTCMonth()):dayRange(shiftDay(day,-d.getUTCDay()),7);
+}
+function workShift(day,mode,delta){
+ if(mode==='week')return shiftDay(day,7*delta);
+ const d=dateFromKey(day),target=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+delta,1));
+ return keyFromDate(target);
+}
+function workRow(row){
+ if(!row||typeof row.id!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(row.id)||!workDayValid(row.day)||
+ typeof row.title!=='string'||!row.title.trim()||row.title.length>100||!workKinds.includes(row.kind)||!workStates.includes(row.status)||
+ typeof row.memo!=='string'||row.memo.length>500||typeof row.time!=='string'||(row.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(row.time)))return null;
+ return {id:row.id,day:row.day,title:row.title.trim(),kind:row.kind,status:row.status,time:row.time,memo:row.memo};
+}
+function workRecord(record){
+ if(!record||record.schemaVersion!==1||!Number.isSafeInteger(record.revision)||record.revision<1||!Array.isArray(record.payload?.events)||record.payload.events.length>300)throw Error('저장된 일정 형식을 확인해야 합니다.');
+ const rows=record.payload.events.map(workRow);
+ if(rows.some(r=>!r)||new Set(rows.map(r=>r.id)).size!==rows.length)throw Error('저장된 일정 형식을 확인해야 합니다.');
+ return {revision:record.revision,rows};
+}
+function workCleaning(data){
+ return (Array.isArray(data.cleaning)?data.cleaning:[]).filter(t=>workDayValid(t.day)).map(t=>({day:t.day,title:cleanTitle(t),kind:'청소',status:t.status,time:taskTime(t),memo:String(t.memo||''),source:'cleaning'}));
+}
+function workPath(id){return '/api/v1/buildings/'+encodeURIComponent(id)+'/records/work-calendar';}
+function workAllowed(data){return Boolean(awsPortalConfig&&account?.role==='company_admin'&&data?.source==='aws'&&buildingRows.some(b=>b.id===data.id));}
+function workActive(s){return workCalendar===s&&account===s.account&&current?.id===s.id&&!$('#dashboard').hidden&&!$('#overview').hidden;}
+function unmountWorkCalendar(){
+ workCalendar=null;
+ const host=$('#work-calendar');if(host){host.hidden=true;host.replaceChildren();}
+}
+function workButton(text,action,cls='secondary small'){
+ const b=make('button',cls,text);b.type='button';b.addEventListener('click',action);return b;
+}
+function mountWorkCalendar(data){
+ if(!workAllowed(data)){unmountWorkCalendar();return;}
+ if(workCalendar?.id===data.id)return;
+ unmountWorkCalendar();
+ const s={id:data.id,account,day:todayKey(),mode:'week',rows:[],cleaning:workCleaning(data),revision:0,loaded:false,busy:false,message:'일정을 불러오는 중…',editor:null};
+ workCalendar=s;$('#work-calendar').hidden=false;drawWorkCalendar(s);void loadWorkCalendar(s);
+}
+async function loadWorkCalendar(s){
+ if(!workActive(s)||s.busy)return;
+ s.busy=true;s.loaded=false;s.message='일정을 불러오는 중…';drawWorkCalendar(s);
+ try{
+  let record;
+  try{record=workRecord(await request(workPath(s.id)));}catch(e){if(e.status===404&&e.code==='RECORD_NOT_FOUND')record={revision:0,rows:[]};else throw e;}
+  if(!workActive(s))return;
+  s.rows=record.rows;s.revision=record.revision;s.loaded=true;s.message='';
+ }catch(e){if(!workActive(s))return;s.message='일정 조회 실패 · 다시 불러오기를 눌러 주세요.';}
+ finally{if(workActive(s)){s.busy=false;drawWorkCalendar(s);}}
+}
+function openWorkEditor(s,day,row=null){
+ if(!workActive(s)||s.busy)return;
+ s.day=day;s.editor={day,row};drawWorkCalendar(s);
+}
+function drawWorkCalendar(s){
+ if(!workActive(s))return;
+ const host=$('#work-calendar'),head=make('div','work-head'),heading=make('h2','','통합 일정'),tools=make('div','work-tools');
+ const d=dateFromKey(s.day),days=workDays(s.day,s.mode);
+ const caption=s.mode==='month'?s.day.slice(0,7):days[0].slice(5).replace('-','.')+' – '+days.at(-1).slice(5).replace('-','.');
+ const nav=delta=>{if(s.busy||s.editor)return;s.day=workShift(s.day,s.mode,delta);drawWorkCalendar(s);};
+ const mode=workButton(s.mode==='week'?'전체 보기 ▾':'주간 보기 ▴',()=>{if(s.busy||s.editor)return;s.mode=s.mode==='week'?'month':'week';drawWorkCalendar(s);});
+ mode.setAttribute('aria-expanded',String(s.mode==='month'));
+ tools.append(workButton('오늘',()=>{if(!s.busy&&!s.editor){s.day=todayKey();drawWorkCalendar(s);}}),workButton('‹',()=>nav(-1)),make('strong','work-period',caption),workButton('›',()=>nav(1)),mode,workButton('+ 일정',()=>openWorkEditor(s,s.day)));
+ head.append(heading,tools);
+ const grid=make('div','work-grid'),all=[...s.cleaning,...s.rows.map(r=>({...r,source:'manual'}))];
+ for(const [i,name] of ['일','월','화','수','목','금','토'].entries())grid.append(make('div','work-weekday '+(i===0?'sun':i===6?'sat':''),name));
+ for(const day of days){
+  const cell=make('div','work-cell'+(day===todayKey()?' work-today':'')+(s.mode==='month'&&day.slice(0,7)!==s.day.slice(0,7)?' work-outside':''));
+  const dateButton=workButton(String(Number(day.slice(-2)))+' +',()=>openWorkEditor(s,day),'work-date');
+  dateButton.setAttribute('aria-label',day+' 일정 추가');dateButton.disabled=s.busy||!s.loaded;
+  cell.append(dateButton);
+  const rows=all.filter(r=>r.day===day).sort((a,b)=>a.time.localeCompare(b.time)||a.title.localeCompare(b.title,'ko'));
+  for(const r of rows.slice(0,2)){
+   const b=workButton((r.time?r.time+' ':'')+r.title,()=>openWorkEditor(s,day,r),'work-event '+(r.source==='cleaning'?'work-clean':'work-manual')+(r.status==='완료'?' work-done':r.status==='취소'?' work-cancel':''));
+   b.title=r.title+' · '+r.status;b.disabled=s.busy;cell.append(b);
+  }
+  if(rows.length>2)cell.append(workButton('+'+(rows.length-2)+'개 더보기',()=>openWorkEditor(s,day,{source:'list',rows}),'work-more'));
+  grid.append(cell);
+ }
+ const status=make('p','muted work-status',s.message||'청소 일정은 기존 자료와 연동됩니다. 직접 등록 일정은 AWS에 저장됩니다.');
+ status.setAttribute('role','status');
+ host.replaceChildren(head,grid,status);
+ if(!s.loaded&&!s.busy)host.append(workButton('다시 불러오기',()=>loadWorkCalendar(s)));
+ if(s.editor)drawWorkEditor(s,host);
+}
+function drawWorkEditor(s,host){
+ const {day,row}=s.editor,box=make('div','work-editor'),top=make('div','work-head');
+ top.append(make('h3','',day+' · '+(row?.source==='list'?'일정 목록':row?'일정 상세':'일정 추가')),workButton('닫기',()=>{if(!s.busy){s.editor=null;drawWorkCalendar(s);}}));
+ box.append(top);host.append(box);
+ if(row?.source==='list'){
+  for(const r of row.rows)box.append(workButton((r.time||'종일')+' · '+r.title+' · '+r.status,()=>openWorkEditor(s,day,r)));
+  box.append(workButton('+ 일정 추가',()=>openWorkEditor(s,day)));return;
+ }
+ if(row?.source==='cleaning'){
+  box.append(make('p','',row.title+' · '+(row.time||'종일')+' · '+row.status),make('p','work-memo',row.memo),workButton('청소 관리 보기',()=>tab('cleaning')));return;
+ }
+ const form=make('form','work-form');
+ const field=(label,tag,type,value,opts)=>{const wrap=make('label','work-field',label),el=make(tag);if(type)el.type=type;if(opts)for(const v of opts){const o=make('option','',v);o.value=v;el.append(o);}el.value=value||'';wrap.append(el);form.append(wrap);return el;};
+ const title=field('제목','input','text',row?.title);title.required=true;title.maxLength=100;
+ const date=field('날짜','input','date',day);date.required=true;
+ const kind=field('업무 종류','select',null,row?.kind||workKinds[0],workKinds);
+ const time=field('시간 (공란 = 종일)','input','time',row?.time);
+ const state=field('상태','select',null,row?.status||'예정',workStates);
+ const memo=field('메모','textarea',null,row?.memo);memo.maxLength=500;memo.rows=2;
+ const actions=make('div','work-actions'),save=make('button','','저장');save.type='submit';save.disabled=s.busy||!s.loaded;
+ actions.append(workButton('취소',()=>{if(!s.busy){s.editor=null;drawWorkCalendar(s);}}),save);form.append(actions);box.append(form);
+ for(const el of [title,date,kind,time,state,memo])el.disabled=s.busy||!s.loaded;
+ form.addEventListener('submit',e=>{
+  e.preventDefault();if(!workActive(s)||s.busy||!s.loaded)return;
+  const value=workRow({id:row?.id||crypto.randomUUID(),day:date.value,title:title.value,kind:kind.value,time:time.value,status:state.value,memo:memo.value});
+  if(!value){s.message='제목, 날짜, 시간 등 입력 내용을 확인해 주세요.';const p=host.querySelector('.work-status');p.textContent=s.message;return;}
+  const rows=row?s.rows.map(r=>r.id===row.id?value:r):[...s.rows,value];
+  if(rows.length>300){s.message='일정 300개 한도에 도달했습니다.';host.querySelector('.work-status').textContent=s.message;return;}
+  s.editor={day:value.day,row:value};void saveWorkCalendar(s,rows,value.day);
+ });
+}
+async function saveWorkCalendar(s,rows,day){
+ if(!workActive(s)||s.busy||!s.loaded)return;
+ s.busy=true;s.message='AWS에 저장 중…';drawWorkCalendar(s);
+ try{
+  const result=await request(workPath(s.id),{requestId:crypto.randomUUID(),baseRevision:s.revision,schemaVersion:1,payload:{events:rows}},'PUT');
+  if(!workActive(s))return;
+  if(result.revision!==s.revision+1)throw Error('revision');
+  s.revision=result.revision;s.rows=rows;s.day=day;s.editor=null;s.message='저장 완료';
+ }catch(e){
+  if(!workActive(s))return;
+  // Do not automatically overwrite a concurrent update or assume a timed-out write failed.
+  s.loaded=false;s.message=e.status===409?'다른 곳에서 일정이 변경되었습니다. 다시 불러온 뒤 저장해 주세요.':'저장 결과를 확인할 수 없습니다. 다시 불러와 확인해 주세요.';
+  s.editor=null;
+ }finally{if(workActive(s)){s.busy=false;drawWorkCalendar(s);}}
 }
 
 function updateFooterAccount(){
