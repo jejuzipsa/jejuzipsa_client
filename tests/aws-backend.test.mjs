@@ -139,3 +139,24 @@ test('inline deploy template is within CloudFormation byte limit and compiled ha
  try{const output=join(dir,'backend.json');execFileSync(process.execPath,['scripts/build-backend.mjs',output]);const raw=await readFile(output);assert.ok(raw.byteLength<=51200);const code=JSON.parse(raw).Resources.Handler.Properties.Code.ZipFile;const modulePath=join(dir,'portal.cjs');await writeFile(modulePath,code);const packaged=createRequire(import.meta.url)(modulePath);assert.equal(typeof packaged.createHandler,'function');assert.equal(typeof packaged.createAddressResolver,'function');assert.deepEqual(packaged.addressInput({road:'가상로 1'}),portal.addressInput({road:'가상로 1'}));}
  finally{await rm(dir,{recursive:true,force:true});}
 });
+
+
+test('central address search is role protected, validates input, and returns only public address fields',async()=>{
+ const calls=[];const search=portal.createAddressSearch({searchKey:'synthetic-secret',fetcher:async(url,options)=>{
+  calls.push([url,options]);return {ok:true,text:async()=>JSON.stringify({results:{common:{errorCode:'0',totalCount:'21'},juso:[{roadAddr:'Synthetic road 1',jibunAddr:'Synthetic lot',zipNo:'12345',bdMgtSn:'1'.repeat(25),admCd:'2'.repeat(10),bdNm:'Synthetic',secret:'do not return'}]}})};
+ }});
+ const profiles={staff:{active:true,role:'company_admin'},owner:{active:true,role:'owner'},disabled:{active:false,role:'company_admin'}};
+ const handler=createHandler({get:k=>k.pk==='ACCOUNT'?profiles[k.sk]:null},undefined,null,null,null,undefined,search);
+ const call=(sub,body,token_use='access')=>handler({routeKey:'POST /api/address/search',body:JSON.stringify(body),requestContext:sub?{authorizer:{jwt:{claims:{sub,token_use}}}}:{}});
+ const input={keyword:'Synthetic road',page:2};
+ assert.equal((await call(null,input)).statusCode,401);assert.equal((await call('staff',input,'id')).statusCode,401);
+ for(const sub of ['owner','disabled','unknown'])assert.equal((await call(sub,input)).statusCode,403);
+ for(const invalid of [{keyword:'a',page:1},{keyword:'abc',page:0},{keyword:'abc',page:1,detail:'private'},{keyword:'abc',page:1001}])assert.equal((await call('staff',invalid)).statusCode,400);
+ assert.equal(calls.length,0);
+ const result=await call('staff',input);assert.equal(result.statusCode,200);assert.equal(result.headers['cache-control'],'no-store');
+ assert.deepEqual(JSON.parse(result.body),{total:21,rows:[{road:'Synthetic road 1',jibun:'Synthetic lot',postal:'12345',building_name:'Synthetic',building_id:'1'.repeat(25),admin_code:'2'.repeat(10)}]});
+ assert.equal(calls[0][0],'https://business.juso.go.kr/addrlink/addrLinkApi.do');assert.equal(calls[0][1].method,'POST');assert.equal(calls[0][1].body.get('confmKey'),'synthetic-secret');assert.equal(calls[0][1].body.get('currentPage'),'2');assert.equal(calls[0][1].redirect,'error');
+ assert.equal((await portal.createAddressSearch()({keyword:'abc',page:1})).statusCode,503);
+ const failed=await portal.createAddressSearch({searchKey:'synthetic-secret',fetcher:async()=>{throw Error('synthetic-secret')}})({keyword:'abc',page:1});assert.equal(failed.statusCode,502);assert.doesNotMatch(failed.body,/synthetic-secret/);
+ const {readFile}=await import('node:fs/promises');const config=JSON.parse(await readFile(new URL('../infrastructure/backend.json',import.meta.url),'utf8'));assert.equal(config.Resources.AddressSearch.Properties.AuthorizationType,'JWT');assert.equal(config.Resources.AddressSearch.Properties.RouteKey,'POST /api/address/search');
+});

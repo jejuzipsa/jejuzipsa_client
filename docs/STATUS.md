@@ -372,3 +372,6 @@ C0096 AWS IAM 권한 수정 및 48742756067 attempt 2 성공, Codex 기록과 Gi
 
 ## C0097 — 공통 지도 리사이즈 렌더링 개선
 2026-12-11T10:50:16.209Z (UTC; KST UTC+9) | 기준 609b986f937cb24bd2dada58f5a20af5a7026bd8. 사용자 alpha.74 영상에서 분할선 이동 시 전체 타일 공백/로딩 반복 보고, 수정 승인. 동일 줌 현재 화면에 겹치는 타일 DOM 재사용, 신규 노출 영역만 요청, 벗어난 요소 제거, 비동기 타일 콜백 식별 및 RAF 묶음 처리, 리사이즈 시 중심·줌 유지, 첫 PC 자동 핀 수신 시 전체 위치 맞춤. 영구 캐시/저장 없음, 줌 변경은 새 레벨 요청, 초기 연결 실패 신호 유지, 연결 성공 후 일시적 타일 실패로 native viewer 파괴하지 않음(실패 안내 표시). 기존 주소/인증/업무/키/인프라 변경 없음. 테스트: tests/map-viewer.test.mjs 모의 DOM 리사이즈·요청 수·이전 콜백 회귀 추가, CI 및 실기기 성능 미검증. 참고 PC QA 7f1da50 및 MDN ResizeObserver/requestAnimationFrame, 기존 provider 직접 타일 방식. 기존 이력 보존.
+
+## C0098 — 중앙 주소 검색 API
+2026-12-11T11:38:49.682Z UTC (KST UTC+9) | 기준 336757d9e1029dfe032ad377f672717d1ac7a0be. 사용자 PC 주소 검색 승인키 입력창 제거 요청 승인. 기존 Lambda 및 JUSO_SEARCH_KEY 재사용, JWT POST /api/address/search 신규 route, 활성 company_admin 권한/폐기 검사 후 keyword/page만 검증(2~150자, 1~1000쪽), Juso POST 검색 10건/쪽, 공개 주소/우편번호/건물관리번호 등 허용 필드만 반환, no-store, 공급사 오류/키 미설정 구분, redirect 차단/timeout/응답 제한. 검색어/상세주소/키 원문 저장 및 로그 추가 없음. 기존 stage throttle 유지, 새로운 DB/키/서비스 역할 없음. PC에서 명시 검색어만 전달하고 상세주소는 로컬 유지. 기존 주소 좌표 resolver 및 웹 지도/로그인 유지. CloudFormation 새 route 추가이므로 배포 권한 및 운영 응답 미검증. tests/aws-backend.test.mjs 권한/검증/페이지/응답/비밀 미노출 가상 테스트 추가, workflow 무인증 401 smoke 추가. 참조 https://business.juso.go.kr/jsp/JspApiExperience 및 C0095. 기존 이력 보존.

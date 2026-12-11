@@ -81,5 +81,6 @@ jobs:
           endpoint=$(aws cloudformation describe-stacks --stack-name jejuzipsa-backend \
             --query 'Stacks[0].Outputs[?OutputKey==`ApiUrl`].OutputValue | [0]' --output text 2>/dev/null)
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$endpoint/api/session")" = 401
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"keyword":"synthetic","page":1}' "$endpoint/api/address/search")" = 401
           echo "Backend stack deployed and unauthenticated requests denied."
 

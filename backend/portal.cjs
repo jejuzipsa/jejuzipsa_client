@@ -43,6 +43,36 @@ function addressInput(value){
  return result;
 }
 const normalizedAddress=s=>String(s||'').normalize('NFC').replace(/\s*\([^)]*\)\s*$/,'').replace(/\s+/g,'').trim();
+function addressSearchInput(body){
+ if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!['keyword','page'].includes(k)))return null;
+ if(typeof body.keyword!=='string'||/[\x00-\x1f\x7f]/.test(body.keyword))return null;
+ const keyword=body.keyword.normalize('NFC').trim();
+ if(keyword.length<2||keyword.length>150||!Number.isSafeInteger(body.page)||body.page<1||body.page>1000)return null;
+ return {keyword,page:body.page};
+}
+function createAddressSearch({searchKey='',fetcher=globalThis.fetch}={}){
+ return async ({keyword,page})=>{
+  if(!searchKey)return error(503,'ADDRESS_SEARCH_NOT_CONFIGURED');
+  try{
+   const params=new URLSearchParams({confmKey:searchKey,currentPage:String(page),countPerPage:'10',keyword,resultType:'json',hstryYn:'N'});
+   const response=await fetcher('https://business.juso.go.kr/addrlink/addrLinkApi.do',{method:'POST',body:params,signal:AbortSignal.timeout(6500),redirect:'error'});
+   if(!response.ok)return error(502,'ADDRESS_SEARCH_PROVIDER_ERROR');
+   const raw=await response.text();
+   if(raw.length>2000000)return error(502,'ADDRESS_SEARCH_PROVIDER_ERROR');
+   const body=JSON.parse(raw),common=body?.results?.common;
+   if(String(common?.errorCode)!=='0')return error(502,'ADDRESS_SEARCH_PROVIDER_ERROR');
+   const total=Number(common.totalCount),items=body.results.juso??[];
+   if(!Number.isSafeInteger(total)||total<0||!Array.isArray(items)||items.length>10)return error(502,'ADDRESS_SEARCH_PROVIDER_ERROR');
+   const clean=(v,max=250)=>typeof v==='string'&&!/[\x00-\x1f\x7f]/.test(v)?v.slice(0,max):'';
+   const rows=items.filter(x=>x&&typeof x==='object').map(x=>({
+    road:clean(x.roadAddr||x.roadAddrPart1),jibun:clean(x.jibunAddr),postal:clean(x.zipNo,5),
+    building_name:clean(x.bdNm),building_id:typeof x.bdMgtSn==='string'&&/^\d{25}$/.test(x.bdMgtSn)?x.bdMgtSn:'',
+    admin_code:typeof x.admCd==='string'&&/^\d{10}$/.test(x.admCd)?x.admCd:''
+   })).filter(x=>x.road||x.jibun);
+   return reply(200,{total,rows});
+  }catch{return error(502,'ADDRESS_SEARCH_PROVIDER_ERROR');}
+ };
+}
 function createAddressResolver({searchKey='',coordinateKey='',fetcher=globalThis.fetch}={}){
  async function query(endpoint,params){
   const response=await fetcher('https://business.juso.go.kr/addrlink/'+endpoint+'?'+new URLSearchParams(params),{signal:AbortSignal.timeout(4500),redirect:'error'});
@@ -432,7 +462,7 @@ function memberDirectory(){
  };
 }
 
-function createHandler(store, now = () => new Date().toISOString(), operations = null, sessions = null, members = null, resolveAddress = createAddressResolver()) {
+function createHandler(store, now = () => new Date().toISOString(), operations = null, sessions = null, members = null, resolveAddress = createAddressResolver(), searchAddress = createAddressSearch()) {
   return async event => {
     try {
       if(event.routeKey==='POST /api/session/restore')return sessions?await sessions.restore(event):error(503,'AUTH_STORAGE_UNAVAILABLE');
@@ -445,6 +475,12 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
       if(profileRevoked(profile,claims))return error(401,'SESSION_REVOKED');
       if(profile.parentSub){const parent=await parentFor(store,profile);if(!parent)return error(403,'FORBIDDEN');if(profileRevoked(parent,claims))return error(401,'SESSION_REVOKED');profile={...profile,parentCompanyIds:parent.companyIds||[]};}
       const account = accountView(profile, claims);
+      if(event.routeKey==='POST /api/address/search'){
+        if(profile.role!=='company_admin')return error(403,'FORBIDDEN');
+        const input=addressSearchInput(decodeBody(event));
+        if(!input)return error(400,'INVALID_ADDRESS_SEARCH');
+        return await searchAddress(input);
+      }
       if(event.routeKey==='GET /api/session'&&event.queryStringParameters?.view==='myinfo')return reply(200,{info:await ownInfo(store,claims.sub,profile)});
       if(event.routeKey==='POST /api/session/members'&&decodeBody(event)?.action==='self-password')return members?await members.selfPassword(event,claims):error(503,'MEMBER_DIRECTORY_UNAVAILABLE');
       if(event.routeKey==='POST /api/session/members'&&decodeBody(event)?.action==='self-info')return saveOwnInfo(store,event,claims.sub,profile,now);
@@ -563,7 +599,7 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
   };
 }
 
-module.exports = {createHandler, canAccess, createSessionService, createMembers, createAddressResolver, addressInput};
+module.exports = {createHandler, canAccess, createSessionService, createMembers, createAddressResolver, createAddressSearch, addressInput};
 
 let handler;
 module.exports.handler = async event => {
@@ -628,7 +664,7 @@ module.exports.handler = async event => {
       }
     };
     const now=()=>new Date().toISOString();
-    handler=createHandler(store,now,createOperations(store,now),createSessionService(store,now,refresh=>refreshEndpoint(refresh),refresh=>refreshEndpoint(refresh,'revoke')),createMembers(store,now,memberDirectory()),createAddressResolver({searchKey:process.env.JUSO_SEARCH_KEY,coordinateKey:process.env.JUSO_COORD_KEY}));
+    handler=createHandler(store,now,createOperations(store,now),createSessionService(store,now,refresh=>refreshEndpoint(refresh),refresh=>refreshEndpoint(refresh,'revoke')),createMembers(store,now,memberDirectory()),createAddressResolver({searchKey:process.env.JUSO_SEARCH_KEY,coordinateKey:process.env.JUSO_COORD_KEY}),createAddressSearch({searchKey:process.env.JUSO_SEARCH_KEY}));
   }
   return handler(event);
 };

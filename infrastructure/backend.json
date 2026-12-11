@@ -651,6 +651,30 @@
           "why": "Site administrator member management; server checks role and origin."
         }
       }
+    },
+    "AddressSearch": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "POST /api/address/search",
+        "Target": {
+          "Fn::Sub": "integrations/${Integration}"
+        },
+        "AuthorizationType": "JWT",
+        "AuthorizerId": {
+          "Ref": "Authorizer"
+        },
+        "AuthorizationScopes": [
+          "aws.cognito.signin.user.admin"
+        ]
+      },
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Authenticated company administrator address lookup; provider credentials remain server-side."
+        }
+      }
     }
   },
   "Outputs": {
