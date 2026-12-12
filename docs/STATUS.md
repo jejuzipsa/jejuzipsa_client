@@ -401,3 +401,6 @@ C0096 AWS IAM 권한 수정 및 48742756067 attempt 2 성공, Codex 기록과 Gi
 
 ## C0105 — 로드뷰 처음 위치 복원 및 재시도
 2026-12-12T14:33:57.822+09:00 (KST) | 기준 96d43cccac1f1dd0107b9d51e21baa920f4ca786. 사용자 PC 화면에서 처음 위치 클릭 뒤 장시간 로딩. 기존 reset은 동일 좌표 getNearestPanoId 재호출 및 setPanoId 후 init/panoid_changed만 대기, 동일 pano에서 이벤트 미발생 가능(공식 문서 panoid_changed=ID 변경). 실제 SDK 이벤트/네트워크 정지 원인은 미확인. 최초 pano 및 pan/tilt/zoom 저장, 동일 pano는 setViewpoint 즉시 복원, 다른 pano는 기존 초기 ID 복귀 이벤트에서 시점 복원. 중복 위치 검색 제거, generation으로 만료 callback 무시, 18초 제한/실패 시 재시도 가능, 초기 실패 재로드. 기존 좌표/iframe sandbox/API 키/인증/업무자료 유지. tests/roadview-reset.test.mjs 가상 SDK 동일/다른 pano/timeout 회귀, 실제 SDK 및 PC 검증 전. 참고 https://apis.map.kakao.com/web/documentation/#Roadview , C0101/C0102. 이전 기록 보존.
+
+## C0106 — 로컬 시설 일정 종류 호환
+2026-12-12T19:00:39.526+09:00 (KST) | 기준 ded2da024cfb49f8fea601735592e8a1233df690, PC P0136 alpha.87 b1c5d41d51b1f9bda1f77b2d41b959ce8aedb2e6. 사용자 로컬 시설 관리 청소/수선/기타 분리. 기존 portal-summary category/room을 그대로 사용하고 PC 투영 일정의 호실 수선/공용 수선→시설·수리, 기타 업무→시설 기타, 기존 청소→청소 분류. 호실 예약 표기→호실 청소, 기타 업무→기타. 기존 work-calendar 별도 레코드/권한/원본 수정 정책 유지, PC 메모 전송 확대 없음. 웹 직접 등록 편집 UI 변경 없음. 자동 테스트 및 실사용 확인 전. 이전 이력 보존.

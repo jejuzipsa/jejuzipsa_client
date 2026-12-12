@@ -307,8 +307,9 @@ function workRecord(record){
  if(rows.some(r=>!r)||new Set(rows.map(r=>r.id)).size!==rows.length)throw Error('저장된 일정 형식을 확인해야 합니다.');
  return {revision:record.revision,rows};
 }
+function facilityTaskKind(category){return category==='호실 수선'||category==='공용 수선'?'시설·수리':category==='기타 업무'?'시설 기타':'청소';}
 function workCleaning(data){
- return (Array.isArray(data.cleaning)?data.cleaning:[]).filter(t=>workDayValid(t.day)).map(t=>({day:t.day,title:cleanTitle(t),kind:'청소',status:t.status,time:taskTime(t),memo:String(t.memo||''),source:'cleaning'}));
+ return (Array.isArray(data.cleaning)?data.cleaning:[]).filter(t=>workDayValid(t.day)).map(t=>({day:t.day,title:cleanTitle(t),kind:facilityTaskKind(t.category),status:t.status,time:taskTime(t),memo:String(t.memo||''),source:'cleaning'}));
 }
 function workPath(id){return '/api/v1/buildings/'+encodeURIComponent(id)+'/records/work-calendar';}
 function workAllowed(data){return Boolean(awsPortalConfig&&account?.role==='company_admin'&&data?.source==='aws'&&buildingRows.some(b=>b.id===data.id));}
@@ -368,7 +369,7 @@ function drawWorkCalendar(s){
   if(rows.length>2)cell.append(workButton('+'+(rows.length-2)+'개 더보기',()=>openWorkEditor(s,day,{source:'list',rows}),'work-more'));
   grid.append(cell);
  }
- const status=make('p','muted work-status',s.message||'청소 일정은 기존 자료와 연동됩니다. 직접 등록 일정은 AWS에 저장됩니다.');
+ const status=make('p','muted work-status',s.message||'시설 일정은 기존 자료와 연동됩니다. 직접 등록 일정은 AWS에 저장됩니다.');
  status.setAttribute('role','status');
  host.replaceChildren(head,grid,status);
  if(!s.loaded&&!s.busy)host.append(workButton('다시 불러오기',()=>loadWorkCalendar(s)));
@@ -383,7 +384,7 @@ function drawWorkEditor(s,host){
   box.append(workButton('+ 일정 추가',()=>openWorkEditor(s,day)));return;
  }
  if(row?.source==='cleaning'){
-  box.append(make('p','',row.title+' · '+(row.time||'종일')+' · '+row.status),make('p','work-memo',row.memo),make('p','muted','PC에서 연동된 청소 일정 · 원본 수정은 로컬 프로그램에서 가능합니다.'));return;
+  box.append(make('p','',row.title+' · '+(row.time||'종일')+' · '+row.status),make('p','work-memo',row.memo),make('p','muted','PC에서 연동된 시설 일정 · 원본 수정은 로컬 프로그램에서 가능합니다.'));return;
  }
  const form=make('form','work-form');
  const field=(label,tag,type,value,opts)=>{const wrap=make('label','work-field',label),el=make(tag);if(type)el.type=type;if(opts)for(const v of opts){const o=make('option','',v);o.value=v;el.append(o);}el.value=value||'';wrap.append(el);form.append(wrap);return el;};
@@ -990,7 +991,7 @@ function dayRange(key,n){return Array.from({length:n},(_,i)=>shiftDay(key,i));}
 function monthGrid(y,m){const first=dateKey(y,m,1),offset=dateFromKey(first).getUTCDay(),count=new Date(Date.UTC(y,m+1,0)).getUTCDate();return dayRange(shiftDay(first,-offset),Math.ceil((offset+count)/7)*7);}
 function todayKey(){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const get=k=>parts.find(p=>p.type===k)?.value;return dateKey(Number(get('year')),Number(get('month'))-1,Number(get('day')));}
 function taskTime(t){return typeof t.scheduled_time==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t.scheduled_time)?t.scheduled_time:'';}
-function cleanTitle(t){return t.category+(t.room?' · '+t.room+'호':'');}
+function cleanTitle(t){return (t.category==='호실 예약'?'호실 청소':t.category==='기타 업무'?'기타':t.category)+(t.room?' · '+t.room+'호':'');}
 function orderTasks(a,b){return a.day.localeCompare(b.day)||taskTime(a).localeCompare(taskTime(b))||cleanTitle(a).localeCompare(cleanTitle(b),'ko');}
 function clearCleaningDetail(){const dialog=$('#clean-dialog');if(dialog?.open)dialog.close();$('#clean-dialog-content')?.replaceChildren();}
 function showTask(t){
