@@ -134,7 +134,7 @@ function summaryOf(building, record) {
     cleaning:Array.isArray(p.cleaning) ? p.cleaning.map(c => ({
       id:String(c?.id ?? ''), day:String(c?.day ?? ''), category:String(c?.category ?? ''),
       status:String(c?.status ?? ''), room:String(c?.room ?? ''), memo:String(c?.memo ?? ''),
-      scheduled_time:c?.scheduled_time ?? null, completed_at:c?.completed_at ?? null
+      scheduled_time:c?.scheduled_time ?? null, scheduled_end:c?.scheduled_end ?? null, completed_at:c?.completed_at ?? null
     })) : [],
     rent_received:finite(p.rent_received), fee_received:finite(p.fee_received),
     rent_unpaid:finite(p.rent_unpaid), fee_unpaid:finite(p.fee_unpaid),

@@ -309,7 +309,7 @@ function workRecord(record){
 }
 function facilityTaskKind(category){return category==='호실 수선'||category==='공용 수선'?'시설·수리':category==='기타 업무'?'시설 기타':'청소';}
 function workCleaning(data){
- return (Array.isArray(data.cleaning)?data.cleaning:[]).filter(t=>workDayValid(t.day)).map(t=>({day:t.day,title:cleanTitle(t),kind:facilityTaskKind(t.category),status:t.status,time:taskTime(t),memo:String(t.memo||''),source:'cleaning'}));
+ return (Array.isArray(data.cleaning)?data.cleaning:[]).filter(t=>workDayValid(t.day)).map(t=>({day:t.day,title:cleanTitle(t),kind:facilityTaskKind(t.category),status:t.status,time:taskTime(t),end:taskEnd(t),memo:String(t.memo||''),source:'cleaning'}));
 }
 function workPath(id){return '/api/v1/buildings/'+encodeURIComponent(id)+'/records/work-calendar';}
 function workAllowed(data){return Boolean(awsPortalConfig&&account?.role==='company_admin'&&data?.source==='aws'&&buildingRows.some(b=>b.id===data.id));}
@@ -363,7 +363,7 @@ function drawWorkCalendar(s){
   cell.addEventListener('click',event=>{if(event.target===cell)openWorkEditor(s,day);});
   const rows=all.filter(r=>r.day===day).sort((a,b)=>a.time.localeCompare(b.time)||a.title.localeCompare(b.title,'ko'));
   for(const r of rows.slice(0,2)){
-   const b=workButton((r.time?r.time+' ':'')+r.title,()=>openWorkEditor(s,day,r),'work-event '+(r.source==='cleaning'?'work-clean':'work-manual')+(r.status==='완료'?' work-done':r.status==='취소'?' work-cancel':''));
+   const b=workButton((r.time?workTimeLabel(r)+' ':'')+r.title,()=>openWorkEditor(s,day,r),'work-event '+(r.source==='cleaning'?'work-clean':'work-manual')+(r.status==='완료'?' work-done':r.status==='취소'?' work-cancel':''));
    b.title=r.title+' · '+r.status;b.disabled=s.busy;cell.append(b);
   }
   if(rows.length>2)cell.append(workButton('+'+(rows.length-2)+'개 더보기',()=>openWorkEditor(s,day,{source:'list',rows}),'work-more'));
@@ -380,11 +380,11 @@ function drawWorkEditor(s,host){
  top.append(make('h3','',day+' · '+(row?.source==='list'?'일정 목록':row?'일정 상세':'일정 추가')),workButton('닫기',()=>{if(!s.busy){s.editor=null;drawWorkCalendar(s);}}));
  box.append(top);host.append(box);
  if(row?.source==='list'){
-  for(const r of row.rows)box.append(workButton((r.time||'종일')+' · '+r.title+' · '+r.status,()=>openWorkEditor(s,day,r)));
+  for(const r of row.rows)box.append(workButton(workTimeLabel(r)+' · '+r.title+' · '+r.status,()=>openWorkEditor(s,day,r)));
   box.append(workButton('+ 일정 추가',()=>openWorkEditor(s,day)));return;
  }
  if(row?.source==='cleaning'){
-  box.append(make('p','',row.title+' · '+(row.time||'종일')+' · '+row.status),make('p','work-memo',row.memo),make('p','muted','PC에서 연동된 시설 일정 · 원본 수정은 로컬 프로그램에서 가능합니다.'));return;
+  box.append(make('p','',row.title+' · '+workTimeLabel(row)+' · '+row.status),make('p','work-memo',row.memo),make('p','muted','PC에서 연동된 시설 일정 · 원본 수정은 로컬 프로그램에서 가능합니다.'));return;
  }
  const form=make('form','work-form');
  const field=(label,tag,type,value,opts)=>{const wrap=make('label','work-field',label),el=make(tag);if(type)el.type=type;if(opts)for(const v of opts){const o=make('option','',v);o.value=v;el.append(o);}el.value=value||'';wrap.append(el);form.append(wrap);return el;};
@@ -992,11 +992,14 @@ function monthGrid(y,m){const first=dateKey(y,m,1),offset=dateFromKey(first).get
 function todayKey(){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const get=k=>parts.find(p=>p.type===k)?.value;return dateKey(Number(get('year')),Number(get('month'))-1,Number(get('day')));}
 function taskTime(t){return typeof t.scheduled_time==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t.scheduled_time)?t.scheduled_time:'';}
 function cleanTitle(t){return (t.category==='호실 예약'?'호실 청소':t.category==='기타 업무'?'기타':t.category)+(t.room?' · '+t.room+'호':'');}
+function taskEnd(t){const start=taskTime(t),end=taskTime({scheduled_time:t.scheduled_end});return start&&end>start?end:'';}
+function taskTimeLabel(t){const start=taskTime(t),end=taskEnd(t);return start?(end?start+' – '+end:start):'종일';}
+function workTimeLabel(r){return r.time?(r.end?r.time+' – '+r.end:r.time):'종일';}
 function orderTasks(a,b){return a.day.localeCompare(b.day)||taskTime(a).localeCompare(taskTime(b))||cleanTitle(a).localeCompare(cleanTitle(b),'ko');}
 function clearCleaningDetail(){const dialog=$('#clean-dialog');if(dialog?.open)dialog.close();$('#clean-dialog-content')?.replaceChildren();}
 function showTask(t){
  const dialog=$('#clean-dialog'),body=$('#clean-dialog-content');
- body.replaceChildren(make('h3','',cleanTitle(t)),make('p','muted',t.day+' · '+(taskTime(t)||'종일')),make('span','clean-state '+(cleanStatus[t.status]||''),t.status));
+ body.replaceChildren(make('h3','',cleanTitle(t)),make('p','muted',t.day+' · '+taskTimeLabel(t)),make('span','clean-state '+(cleanStatus[t.status]||''),t.status));
  if(t.completed_at)body.append(make('p','muted','완료 '+String(t.completed_at).replace('T',' ').slice(0,16)));
  if(t.memo)body.append(make('p','clean-memo',String(t.memo)));
  if(!dialog.open)dialog.showModal();
@@ -1031,8 +1034,8 @@ function drawCleaning(){
   button.append(dots);button.addEventListener('click',()=>selectCleaningDay(key));cell.append(button);
   const desktop=make('div','clean-cell-tasks');
   for(const t of events.slice(0,events.length>3?2:3)){
-   const task=make('button','clean-task '+(cleanStatus[t.status]||''),(t.status==='완료'?'✓ ':t.status==='취소'?'× ':'○ ')+(taskTime(t)?taskTime(t)+' ':'')+cleanTitle(t));
-   task.type='button';task.title=[cleanTitle(t),t.day+' · '+(taskTime(t)||'종일'),t.status,t.memo].filter(Boolean).join('\n');
+   const task=make('button','clean-task '+(cleanStatus[t.status]||''),(t.status==='완료'?'✓ ':t.status==='취소'?'× ':'○ ')+(taskTime(t)?taskTimeLabel(t)+' ':'')+cleanTitle(t));
+   task.type='button';task.title=[cleanTitle(t),t.day+' · '+taskTimeLabel(t),t.status,t.memo].filter(Boolean).join('\n');
    task.addEventListener('click',()=>showTask(t));desktop.append(task);
   }
   if(events.length>3){const more=make('button','clean-more','+'+(events.length-2)+'개 더보기');more.type='button';more.addEventListener('click',()=>selectCleaningDay(key,true));desktop.append(more);}
@@ -1048,7 +1051,7 @@ function drawCleaning(){
   const group=make('div','clean-agenda-items');
   for(const t of grouped.get(key)||[]){
    const row=make('button','clean-item '+(cleanStatus[t.status]||'')),left=make('span','clean-item-main');row.type='button';
-   left.append(make('span','clean-item-date',taskTime(t)||'종일'),make('strong','',cleanTitle(t)));
+   left.append(make('span','clean-item-date',taskTimeLabel(t)),make('strong','',cleanTitle(t)));
    if(t.status==='완료'&&t.completed_at)left.append(make('span','muted','완료 '+String(t.completed_at).replace('T',' ').slice(0,16)));
    row.append(left,make('span','clean-state '+(cleanStatus[t.status]||''),t.status));row.addEventListener('click',()=>showTask(t));group.append(row);
   }

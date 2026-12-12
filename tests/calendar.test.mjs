@@ -29,6 +29,8 @@ test('monthly calendar crosses year boundaries and supports six rows',()=>{
  assert.equal(run("dayRange('2026-12-30',4).join(',')"),'2026-12-30,2026-12-31,2027-01-01,2027-01-02');
  assert.equal(run("taskTime({scheduled_time:'09:05'})"),'09:05');
  assert.equal(run("taskTime({scheduled_time:'24:00'})"),'');
+ assert.equal(run("taskTimeLabel({scheduled_time:'09:05',scheduled_end:'10:15'})"),'09:05 – 10:15');
+ assert.equal(run("taskTimeLabel({scheduled_time:'09:05',scheduled_end:'08:00'})"),'09:05');
 });
 test('desktop overflow, mobile day span, and task dialog',()=>{
  const {run,$}=calendar();
