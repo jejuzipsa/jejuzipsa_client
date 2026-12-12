@@ -412,3 +412,7 @@ C0096 AWS IAM 권한 수정 및 48742756067 attempt 2 성공, Codex 기록과 Gi
 
 ## C0108 — 웹 달력 화살표 공통 스타일
 2026-12-12T21:11:55.058+09:00 (KST) | 기준 4e12a7d0b7fcf8b256cd2f003ee532938af720b1. 사용자 화면: 이전/다음 버튼 배경만 보이고 화살표 누락. 기존 '‹/›' 문자와 제주고딕 글리프 미지원 가능성(실제 브라우저 폰트 로딩 원인 미확인). CSS border chevron으로 글꼴 의존 제거, 기본 투명 배경/중립 회색 화살표, 마우스 오버 은은한 음각(inset shadow)과 진한 회색, 클릭 시 약간 더 진한 음각, 키보드 focus 유지, 36px 버튼 영역. 전체 현황·시설 관리 공통 work-calendar 및 기존 청소 월/일 이동 버튼 통일. 다른 일반 버튼/건물 페이지 번호/PC UI 유지. 기존 이동 로직/권한/DB/AWS 백엔드 미변경. CSS/JS cache query 변경, 버전 0.1.35 유지. tests/work-calendar.test.mjs 정적 회귀 추가, npm test 및 웹 배포 결과 확인 전, 실제 브라우저/모바일 미검증. 이전 기록 보존.
+
+
+## C0109 — 웹 달력 화살표 재수정 / 음각 제거
+2026-12-12T21:14:45.946+09:00 (KST) | 기준 084138c8d4a4bd3ecac4c279531ba3ecd374a138. C0108 CI 48972724000 및 배포 48972723948 success 확인했으나 사용자 스크린샷에 회색 빈 버튼 재현. CSS 미적용/캐시 또는 실제 렌더링 문제 추정, 원인은 확정하지 않음. CSS pseudo-element 대신 실제 inline SVG path(명시 크기/stroke/currentColor)로 전환, 동적 전체/시설 달력과 기존 청소 달력 이전/다음 공통. 기본 투명, hover/active 화살표 색만 #64748b→#334155, 음각/배경/그림자 제거, focus/ARIA 유지. JS/CSS 캐시 버전 갱신, S3 HTML/JS/CSS no-cache must-revalidate 및 배포 HTTPS 실제 참조 asset URL 바이트 대조 추가. 다른 UI/DB/권한/백엔드 변경 없음. 테스트 DOM mock SVG/path/ARIA 및 정적 hover 검사 추가; npm test/배포/실브라우저 검증 전. 기존 기록 보존.

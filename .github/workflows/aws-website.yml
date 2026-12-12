@@ -56,7 +56,9 @@ jobs:
           while IFS= read -r object; do
             case "$object" in map.html|map.js|map.css|map-config.js|roadview.html|roadview.js|roadview.css|roadview-config.js) continue;; esac
             test -f "public/$object" && test ! -L "public/$object"
-            aws s3 cp "public/$object" "s3://$BUCKET/$object" --only-show-errors >/dev/null 2>&1 || {
+            cache_args=()
+            case "$object" in app.js|style.css|index.html) cache_args=(--cache-control 'no-cache, must-revalidate');; esac
+            aws s3 cp "public/$object" "s3://$BUCKET/$object" "${cache_args[@]}" --only-show-errors >/dev/null 2>&1 || {
               echo "Website asset upload failed: $object"
               exit 1
             }
@@ -66,6 +68,12 @@ jobs:
           for object in update.html update.js version.json; do
             curl --fail --silent --retry 3 --output "$RUNNER_TEMP/$object" "${SITE_URL%/}/$object"
             cmp --silent "public/$object" "$RUNNER_TEMP/$object"
+          done
+          # Check the actual browser asset URLs referenced by the published HTML, not just HTML itself.
+          for object in app.js style.css; do
+            asset=$(node -e 'const h=require("fs").readFileSync("public/index.html","utf8"),n=process.argv[1];const start=h.indexOf("./"+n+"?v=");if(start<0)process.exit(1);process.stdout.write(h.slice(start+2).split(String.fromCharCode(34))[0])' "$object")
+            curl --fail --silent --retry 3 --header 'Cache-Control: no-cache' --output "$RUNNER_TEMP/$object" "${SITE_URL%/}/$asset"
+            cmp --silent "public/$object" "$RUNNER_TEMP/$object" || { echo "Website asset HTTPS mismatch: $object"; exit 1; }
           done
           echo "Website uploaded and HTTPS content verified."
       - name: Configure and publish optional map viewers

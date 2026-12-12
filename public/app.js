@@ -321,10 +321,14 @@ function unmountWorkCalendar(){
 function workButton(text,action,cls='secondary small'){
  const b=make('button',cls,text);b.type='button';b.addEventListener('click',action);return b;
 }
-// A CSS chevron does not depend on the Korean UI font's glyph coverage.
+// Explicit SVG is visible even if a previous stylesheet is cached.
 function workNavButton(delta,action,mode){
  const b=workButton('',action,'calendar-nav-arrow '+(delta<0?'calendar-nav-prev':'calendar-nav-next'));
  b.setAttribute('aria-label',(delta<0?'이전 ':'다음 ')+(mode==='month'?'달':'주'));
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+ for(const [k,v] of Object.entries({width:'18',height:'18',viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'2.5','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(k,v);
+ path.setAttribute('d',delta<0?'M15 5 L8 12 L15 19':'M9 5 L16 12 L9 19');
+ svg.append(path);b.append(svg);
  return b;
 }
 function mountWorkCalendar(data,scope='all'){
