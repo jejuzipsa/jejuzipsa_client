@@ -54,3 +54,12 @@ test('facility board validation, filter and separate record',()=>{
 });
 
 test('video accepts only HTTPS YouTube video links',()=>{assert.equal(run('facilityVideo("https://youtu.be/abcdefghijk")'),'https://www.youtube.com/watch?v=abcdefghijk');assert.equal(run('facilityVideo("javascript:alert(1)")'),null);assert.equal(run('facilityVideo("https://youtube.com.evil.test/watch?v=abcdefghijk")'),null);});
+
+test('calendar navigation uses font-independent chevrons with accessible labels',()=>{
+ assert.match(code,/workNavButton\(-1,\(\)=>nav\(-1\),s.mode\)/);
+ assert.match(code,/workNavButton\(1,\(\)=>nav\(1\),s.mode\)/);
+ assert.match(code,/b.setAttribute\('aria-label',\(delta<0\?'이전 ':'다음 '\)/);
+ assert.match(css,/button\.calendar-nav-arrow::before\s*\{[^}]*border-right:2px solid currentColor/);
+ assert.match(css,/button\.calendar-nav-arrow:hover:not\(:disabled\)\s*\{[^}]*box-shadow:inset/);
+ for(const id of ['clean-prev','clean-next','clean-back-days','clean-forward-days'])assert.match(h,new RegExp('class="calendar-nav-arrow calendar-nav-(prev|next)" id="'+id+'" aria-label="[^"]+"></button>'));
+});

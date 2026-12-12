@@ -321,6 +321,12 @@ function unmountWorkCalendar(){
 function workButton(text,action,cls='secondary small'){
  const b=make('button',cls,text);b.type='button';b.addEventListener('click',action);return b;
 }
+// A CSS chevron does not depend on the Korean UI font's glyph coverage.
+function workNavButton(delta,action,mode){
+ const b=workButton('',action,'calendar-nav-arrow '+(delta<0?'calendar-nav-prev':'calendar-nav-next'));
+ b.setAttribute('aria-label',(delta<0?'이전 ':'다음 ')+(mode==='month'?'달':'주'));
+ return b;
+}
 function mountWorkCalendar(data,scope='all'){
  if(!workAllowed(data)){unmountWorkCalendar();return;}
  if(workCalendar?.id===data.id&&workCalendar.scope===scope)return;
@@ -351,7 +357,7 @@ function drawWorkCalendar(s){
  const nav=delta=>{if(s.busy||s.editor)return;s.day=workShift(s.day,s.mode,delta);drawWorkCalendar(s);};
  const mode=workButton(s.mode==='week'?'전체 보기 ▾':'주간 보기 ▴',()=>{if(s.busy||s.editor)return;s.mode=s.mode==='week'?'month':'week';drawWorkCalendar(s);});
  mode.setAttribute('aria-expanded',String(s.mode==='month'));
- tools.append(workButton('오늘',()=>{if(!s.busy&&!s.editor){s.day=todayKey();drawWorkCalendar(s);}}),workButton('‹',()=>nav(-1)),make('strong','work-period',caption),workButton('›',()=>nav(1)),mode,workButton('+ 일정',()=>openWorkEditor(s,s.day)));
+ tools.append(workButton('오늘',()=>{if(!s.busy&&!s.editor){s.day=todayKey();drawWorkCalendar(s);}}),workNavButton(-1,()=>nav(-1),s.mode),make('strong','work-period',caption),workNavButton(1,()=>nav(1),s.mode),mode,workButton('+ 일정',()=>openWorkEditor(s,s.day)));
  head.append(heading,tools);
  const grid=make('div','work-grid'),all=workVisible([...s.cleaning,...s.rows.map(r=>({...r,source:'manual'}))],s.scope);
  for(const [i,name] of ['일','월','화','수','목','금','토'].entries())grid.append(make('div','work-weekday '+(i===0?'sun':i===6?'sat':''),name));
