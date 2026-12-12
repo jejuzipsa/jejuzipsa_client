@@ -209,9 +209,9 @@ function roadviewPosition(e,n){
  const lon=127.5+(D-(1+2*T+C)*D**3/6+(5-2*C+28*T-3*C*C+8*ep+24*T*T)*D**5/120)/c/rad;
  return Number.isFinite(lat)&&Number.isFinite(lon)&&lat>=32&&lat<=39.5&&lon>=124&&lon<=132?{lat,lon}:null;
 }
-let detailLocationCleanup=null,detailLocationId=null,workCalendar=null;
+let detailLocationCleanup=null,detailLocationId=null,workCalendar=null,facilityBoard=null;
 function unmountDetailLocation(){
- unmountWorkCalendar();
+ unmountWorkCalendar();unmountFacilityBoard();
  if(detailLocationCleanup)detailLocationCleanup();
  detailLocationCleanup=null;detailLocationId=null;
  $('#detail-location-map')?.replaceChildren();$('#detail-location-roadview')?.replaceChildren();
@@ -256,9 +256,9 @@ function mountDetailLocation(data){
  mt=setTimeout(()=>{mapStatus.textContent='지도 연결 실패';},12000);
  rt=setTimeout(roadFailure,22000);
 }
-function tab(name){if(name!=='cleaning')clearCleaningDetail();for(const el of document.querySelectorAll('[data-tab]'))el.setAttribute('aria-pressed',String(el.dataset.tab===name));for(const id of ['overview','units','cleaning','reports'])$('#'+id).hidden=id!==name;if(name==='overview'&&!$('#dashboard').hidden){mountDetailLocation(current);mountWorkCalendar(current);}else unmountDetailLocation();}
+function tab(name){if(name!=='cleaning')clearCleaningDetail();for(const el of document.querySelectorAll('[data-tab]'))el.setAttribute('aria-pressed',String(el.dataset.tab===name));for(const id of ['overview','units','cleaning','reports'])$('#'+id).hidden=id!==name;if(name==='overview'&&!$('#dashboard').hidden){mountDetailLocation(current);mountWorkCalendar(current);}else{unmountDetailLocation();if(name==='cleaning'&&workAllowed(current)){mountWorkCalendar(current,'facility');mountFacilityBoard(current);}}}
 function drawUnits(){const grid=$('#unit-grid');grid.replaceChildren();if(!current)return;const filter=$('#unit-filter').value;for(const u of current.units){if(filter!=='all'&&u.status!==filter)continue;const el=make('div','unit '+(u.status==='미납'?'bad':u.status==='공실'?'empty':''));el.append(make('strong','',u.number+'호'),make('p','',u.status));if(u.status==='미납')el.append(make('p','','차임 '+won(u.rent_unpaid)),make('p','','관리비 '+won(u.fee_unpaid)));grid.append(el);}}
-function renderBuilding(data){unmountBuildingMap();unmountDetailLocation();current=data;$('#building-list').hidden=true;$('#profile').hidden=true;$('#login').hidden=true;$('#dashboard').hidden=false;$('#building-title').textContent=data.building_name;$('#stamp').textContent=(data.source==='aws'?'AWS 마지막 갱신 ':data.source==='pc-test'?'PC 마지막 수신 ':'예시 기준일 ')+new Date(data.updated_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});const grid=$('#metrics');grid.replaceChildren();for(const [label,v,cls] of [['전체 호실',data.units.length+'호실'],['공실',data.units.filter(u=>u.status==='공실').length+'호실'],['차임 수납',won(data.rent_received)],['관리비 수납',won(data.fee_received)],['차임 미납',won(data.rent_unpaid),'alert'],['관리비 미납',won(data.fee_unpaid),'alert']]){const x=make('div','metric '+(cls||''));x.append(make('span','',label),make('strong','',v));grid.append(x);}const chart=$('#chart');chart.replaceChildren();const max=Math.max(1,...data.monthly);data.monthly.forEach((n,i)=>{const g=make('div','bar-group'),b=make('i');b.style.height=(n/max*130)+'px';b.title=(i+1)+'월 '+n+'만원';g.append(b,make('span','',i+1+'월'));chart.append(g);});$('#unit-filter').value='all';drawUnits();initCleaning(data);const pc=data.source==='pc-test';for(const el of document.querySelectorAll('[data-tab]'))el.hidden=pc&&el.dataset.tab!=='cleaning';$('#clean-source').textContent=data.source==='aws'?'AWS에 저장된 일정입니다.':pc?'PC에서 수신한 테스트 일정 · 실제 고객 자료 아님':'가상 일정입니다. 실제 PC 일정 동기화 및 관리자 완료 처리는 아직 연결되지 않았습니다.';$('#dashboard-note').textContent=data.source==='aws'?'AWS에서 조회한 관리 현황입니다.':pc?'PC 연동 테스트 전용 · 수신 자료는 7일 후 만료됩니다.':'이 화면은 가상 데이터로 구성된 개발용 샘플입니다.';tab(pc?'cleaning':'overview');}
+function renderBuilding(data){unmountBuildingMap();unmountDetailLocation();current=data;const facility=workAllowed(data);document.querySelector('[data-tab="cleaning"]').textContent=facility?'시설 관리':'청소 관리';$('#legacy-cleaning').hidden=facility;$('#building-list').hidden=true;$('#profile').hidden=true;$('#login').hidden=true;$('#dashboard').hidden=false;$('#building-title').textContent=data.building_name;$('#stamp').textContent=(data.source==='aws'?'AWS 마지막 갱신 ':data.source==='pc-test'?'PC 마지막 수신 ':'예시 기준일 ')+new Date(data.updated_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});const grid=$('#metrics');grid.replaceChildren();for(const [label,v,cls] of [['전체 호실',data.units.length+'호실'],['공실',data.units.filter(u=>u.status==='공실').length+'호실'],['차임 수납',won(data.rent_received)],['관리비 수납',won(data.fee_received)],['차임 미납',won(data.rent_unpaid),'alert'],['관리비 미납',won(data.fee_unpaid),'alert']]){const x=make('div','metric '+(cls||''));x.append(make('span','',label),make('strong','',v));grid.append(x);}const chart=$('#chart');chart.replaceChildren();const max=Math.max(1,...data.monthly);data.monthly.forEach((n,i)=>{const g=make('div','bar-group'),b=make('i');b.style.height=(n/max*130)+'px';b.title=(i+1)+'월 '+n+'만원';g.append(b,make('span','',i+1+'월'));chart.append(g);});$('#unit-filter').value='all';drawUnits();initCleaning(data);const pc=data.source==='pc-test';for(const el of document.querySelectorAll('[data-tab]'))el.hidden=pc&&el.dataset.tab!=='cleaning';$('#clean-source').textContent=data.source==='aws'?'AWS에 저장된 일정입니다.':pc?'PC에서 수신한 테스트 일정 · 실제 고객 자료 아님':'가상 일정입니다. 실제 PC 일정 동기화 및 관리자 완료 처리는 아직 연결되지 않았습니다.';$('#dashboard-note').textContent=data.source==='aws'?'AWS에서 조회한 관리 현황입니다.':pc?'PC 연동 테스트 전용 · 수신 자료는 7일 후 만료됩니다.':'이 화면은 가상 데이터로 구성된 개발용 샘플입니다.';tab(pc?'cleaning':'overview');}
 $('#unit-filter').addEventListener('change',drawUnits);document.querySelectorAll('[data-tab]').forEach(el=>el.addEventListener('click',()=>tab(el.dataset.tab)));
 
 const messages={SESSION_REVOKED:'로그인 세션이 종료되었습니다. 다시 로그인해 주세요.',AUTH_STORAGE_NOT_CONFIGURED:'관리자 인증 설정이 아직 완료되지 않았습니다.',AUTH_STORAGE_UNAVAILABLE:'인증 서버에 연결할 수 없습니다.',INVALID_CREDENTIALS:'아이디 또는 비밀번호를 확인해 주세요.',TOO_MANY_ATTEMPTS:'로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.',LOGIN_REQUIRED:'로그인 시간이 만료되었습니다. 다시 로그인해 주세요.',ORIGIN_DENIED:'정식 접속 주소에서 로그인해 주세요.',INVALID_CURRENT_PASSWORD:'현재 비밀번호가 일치하지 않습니다.',PASSWORD_LENGTH:'새 비밀번호는 8~256자로 설정해 주세요.',PASSWORD_UNCHANGED:'기존 비밀번호와 다른 비밀번호를 입력하세요.',PASSWORD_CHANGE_CONFLICT:'계정 상태가 변경되었습니다. 다시 로그인해 주세요.'};
@@ -279,7 +279,9 @@ async function request(path,body,method='POST'){
 
 // C0103: main administrator's inline work calendar. Separate record, never
 // overwrite the PC-managed summary or expose new events in the owner view.
-const workKinds=['기타 업무','청소','계약','시설·수리','방문·미팅','보고서'];
+const facilityKinds=['청소','시설·수리','시설 점검','시설 기타'];
+const workKinds=['기타 업무','청소','계약','시설·수리','방문·미팅','보고서','시설 점검','시설 기타'];
+function workVisible(rows,scope){return scope==='facility'?rows.filter(r=>facilityKinds.includes(r.kind)):rows;}
 const workStates=['예정','완료','취소'];
 function workDayValid(day){
  return typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(dateFromKey(day).getTime())&&keyFromDate(dateFromKey(day))===day;
@@ -310,20 +312,20 @@ function workCleaning(data){
 }
 function workPath(id){return '/api/v1/buildings/'+encodeURIComponent(id)+'/records/work-calendar';}
 function workAllowed(data){return Boolean(awsPortalConfig&&account?.role==='company_admin'&&data?.source==='aws'&&buildingRows.some(b=>b.id===data.id));}
-function workActive(s){return workCalendar===s&&account===s.account&&current?.id===s.id&&!$('#dashboard').hidden&&!$('#overview').hidden;}
+function workActive(s){return workCalendar===s&&account===s.account&&current?.id===s.id&&!$('#dashboard').hidden&&!$(s.scope==='facility'?'#cleaning':'#overview').hidden;}
 function unmountWorkCalendar(){
  workCalendar=null;
- const host=$('#work-calendar');if(host){host.hidden=true;host.replaceChildren();}
+ for(const id of ['#work-calendar','#facility-calendar']){const host=$(id);if(host){host.hidden=true;host.replaceChildren();}}
 }
 function workButton(text,action,cls='secondary small'){
  const b=make('button',cls,text);b.type='button';b.addEventListener('click',action);return b;
 }
-function mountWorkCalendar(data){
+function mountWorkCalendar(data,scope='all'){
  if(!workAllowed(data)){unmountWorkCalendar();return;}
- if(workCalendar?.id===data.id)return;
+ if(workCalendar?.id===data.id&&workCalendar.scope===scope)return;
  unmountWorkCalendar();
- const s={id:data.id,account,day:todayKey(),mode:'week',rows:[],cleaning:workCleaning(data),revision:0,loaded:false,busy:false,message:'일정을 불러오는 중…',editor:null};
- workCalendar=s;$('#work-calendar').hidden=false;drawWorkCalendar(s);void loadWorkCalendar(s);
+ const s={id:data.id,account,scope,day:todayKey(),mode:'week',rows:[],cleaning:workCleaning(data),revision:0,loaded:false,busy:false,message:'일정을 불러오는 중…',editor:null};
+ workCalendar=s;$(scope==='facility'?'#facility-calendar':'#work-calendar').hidden=false;drawWorkCalendar(s);void loadWorkCalendar(s);
 }
 async function loadWorkCalendar(s){
  if(!workActive(s)||s.busy)return;
@@ -342,7 +344,7 @@ function openWorkEditor(s,day,row=null){
 }
 function drawWorkCalendar(s){
  if(!workActive(s))return;
- const host=$('#work-calendar'),head=make('div','work-head'),heading=make('h2','','통합 일정'),tools=make('div','work-tools');
+ const host=$(s.scope==='facility'?'#facility-calendar':'#work-calendar'),head=make('div','work-head'),heading=make('h2','',s.scope==='facility'?'시설 관리 일정':'통합 일정'),tools=make('div','work-tools');
  const d=dateFromKey(s.day),days=workDays(s.day,s.mode);
  const caption=s.mode==='month'?s.day.slice(0,7):days[0].slice(5).replace('-','.')+' – '+days.at(-1).slice(5).replace('-','.');
  const nav=delta=>{if(s.busy||s.editor)return;s.day=workShift(s.day,s.mode,delta);drawWorkCalendar(s);};
@@ -350,7 +352,7 @@ function drawWorkCalendar(s){
  mode.setAttribute('aria-expanded',String(s.mode==='month'));
  tools.append(workButton('오늘',()=>{if(!s.busy&&!s.editor){s.day=todayKey();drawWorkCalendar(s);}}),workButton('‹',()=>nav(-1)),make('strong','work-period',caption),workButton('›',()=>nav(1)),mode,workButton('+ 일정',()=>openWorkEditor(s,s.day)));
  head.append(heading,tools);
- const grid=make('div','work-grid'),all=[...s.cleaning,...s.rows.map(r=>({...r,source:'manual'}))];
+ const grid=make('div','work-grid'),all=workVisible([...s.cleaning,...s.rows.map(r=>({...r,source:'manual'}))],s.scope);
  for(const [i,name] of ['일','월','화','수','목','금','토'].entries())grid.append(make('div','work-weekday '+(i===0?'sun':i===6?'sat':''),name));
  for(const day of days){
   const cell=make('div','work-cell'+(day===todayKey()?' work-today':'')+(s.mode==='month'&&day.slice(0,7)!==s.day.slice(0,7)?' work-outside':''));
@@ -381,13 +383,14 @@ function drawWorkEditor(s,host){
   box.append(workButton('+ 일정 추가',()=>openWorkEditor(s,day)));return;
  }
  if(row?.source==='cleaning'){
-  box.append(make('p','',row.title+' · '+(row.time||'종일')+' · '+row.status),make('p','work-memo',row.memo),workButton('청소 관리 보기',()=>tab('cleaning')));return;
+  box.append(make('p','',row.title+' · '+(row.time||'종일')+' · '+row.status),make('p','work-memo',row.memo),make('p','muted','PC에서 연동된 청소 일정 · 원본 수정은 로컬 프로그램에서 가능합니다.'));return;
  }
  const form=make('form','work-form');
  const field=(label,tag,type,value,opts)=>{const wrap=make('label','work-field',label),el=make(tag);if(type)el.type=type;if(opts)for(const v of opts){const o=make('option','',v);o.value=v;el.append(o);}el.value=value||'';wrap.append(el);form.append(wrap);return el;};
  const title=field('제목','input','text',row?.title);title.required=true;title.maxLength=100;
  const date=field('날짜','input','date',day);date.required=true;
- const kind=field('업무 종류','select',null,row?.kind||workKinds[0],workKinds);
+ const kinds=s.scope==='facility'?facilityKinds:workKinds;
+ const kind=field('업무 종류','select',null,row?.kind||kinds[0],kinds);
  const time=field('시간 (공란 = 종일)','input','time',row?.time);
  const state=field('상태','select',null,row?.status||'예정',workStates);
  const memo=field('메모','textarea',null,row?.memo);memo.maxLength=500;memo.rows=2;
@@ -397,7 +400,7 @@ function drawWorkEditor(s,host){
  form.addEventListener('submit',e=>{
   e.preventDefault();if(!workActive(s)||s.busy||!s.loaded)return;
   const value=workRow({id:row?.id||crypto.randomUUID(),day:date.value,title:title.value,kind:kind.value,time:time.value,status:state.value,memo:memo.value});
-  if(!value){s.message='제목, 날짜, 시간 등 입력 내용을 확인해 주세요.';const p=host.querySelector('.work-status');p.textContent=s.message;return;}
+  if(!value||(s.scope==='facility'&&!facilityKinds.includes(value.kind))){s.message='제목, 날짜, 시간 등 입력 내용을 확인해 주세요.';const p=host.querySelector('.work-status');p.textContent=s.message;return;}
   const rows=row?s.rows.map(r=>r.id===row.id?value:r):[...s.rows,value];
   if(rows.length>300){s.message='일정 300개 한도에 도달했습니다.';host.querySelector('.work-status').textContent=s.message;return;}
   s.editor={day:value.day,row:value};void saveWorkCalendar(s,rows,value.day);
@@ -417,6 +420,126 @@ async function saveWorkCalendar(s,rows,day){
   s.loaded=false;s.message=e.status===409?'다른 곳에서 일정이 변경되었습니다. 다시 불러온 뒤 저장해 주세요.':'저장 결과를 확인할 수 없습니다. 다시 불러와 확인해 주세요.';
   s.editor=null;
  }finally{if(workActive(s)){s.busy=false;drawWorkCalendar(s);}}
+}
+
+
+/* C0104: facility report board. Existing per-building revision-checked API;
+   deliberately separate from schedule data and financial reports. */
+function facilityVideo(value){
+ if(!value)return '';
+ try{
+  const u=new URL(value);
+  if(u.protocol!=='https:'||u.username||u.password||u.port)return null;
+  const id=u.hostname==='youtu.be'?u.pathname.slice(1):['www.youtube.com','youtube.com','m.youtube.com'].includes(u.hostname)&&u.pathname==='/watch'?u.searchParams.get('v'):null;
+  return /^[A-Za-z0-9_-]{11}$/.test(id||'')?'https://www.youtube.com/watch?v='+id:null;
+ }catch{return null;}
+}
+function facilityPost(row){
+ if(!row||typeof row.id!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(row.id)||!workDayValid(row.day)||
+ !facilityKinds.includes(row.kind)||!workStates.includes(row.status)||
+ typeof row.title!=='string'||!row.title.trim()||row.title.length>160||
+ typeof row.body!=='string'||!row.body.trim()||row.body.length>10000||
+ typeof row.room!=='string'||row.room.length>40||typeof row.writer!=='string'||row.writer.length>160||
+ typeof row.created!=='string'||!Number.isFinite(Date.parse(row.created))||
+ typeof row.video!=='string')return null;
+ const video=facilityVideo(row.video);if(video===null)return null;
+ return {id:row.id,day:row.day,kind:row.kind,status:row.status,title:row.title.trim(),body:row.body.trim(),room:row.room.trim(),writer:row.writer,created:row.created,video};
+}
+function facilityRecord(record){
+ if(record?.schemaVersion!==1||!Number.isSafeInteger(record.revision)||record.revision<1||!Array.isArray(record.payload?.posts))throw Error('format');
+ const posts=record.payload.posts.map(facilityPost);
+ if(posts.some(p=>!p)||new Set(posts.map(p=>p.id)).size!==posts.length)throw Error('format');
+ return {revision:record.revision,posts};
+}
+function facilityPath(id){return '/api/v1/buildings/'+encodeURIComponent(id)+'/records/facility-reports';}
+function facilityActive(s){return facilityBoard===s&&s.account===account&&current?.id===s.id&&!$('#dashboard').hidden&&!$('#cleaning').hidden;}
+function unmountFacilityBoard(){
+ facilityBoard=null;const host=$('#facility-board');if(host){host.hidden=true;host.replaceChildren();}
+}
+function mountFacilityBoard(data){
+ if(!workAllowed(data))return;
+ const s={id:data.id,account,posts:[],revision:0,loaded:false,busy:false,filter:'전체',search:'',page:1,editor:null,detail:null,message:''};
+ facilityBoard=s;$('#facility-board').hidden=false;void loadFacilityBoard(s);
+}
+async function loadFacilityBoard(s){
+ if(!facilityActive(s)||s.busy)return;
+ s.busy=true;s.loaded=false;s.message='보고서를 불러오는 중…';drawFacilityBoard(s);
+ try{
+  let record;
+  try{record=facilityRecord(await request(facilityPath(s.id)));}catch(e){if(e.status===404&&e.code==='RECORD_NOT_FOUND')record={revision:0,posts:[]};else throw e;}
+  if(!facilityActive(s))return;
+  s.posts=record.posts;s.revision=record.revision;s.loaded=true;s.message='';
+ }catch{if(facilityActive(s))s.message='보고서 조회 실패 · 다시 불러와 주세요.';}
+ finally{if(facilityActive(s)){s.busy=false;drawFacilityBoard(s);}}
+}
+function facilityFiltered(s){
+ const q=s.search.trim().toLocaleLowerCase('ko');
+ return s.posts.filter(p=>(s.filter==='전체'||p.kind===s.filter)&&(!q||[p.title,p.body,p.room,p.writer].join(' ').toLocaleLowerCase('ko').includes(q))).sort((a,b)=>b.day.localeCompare(a.day)||b.created.localeCompare(a.created));
+}
+function drawFacilityBoard(s){
+ if(!facilityActive(s))return;
+ const host=$('#facility-board'),head=make('div','work-head');
+ head.append(make('h2','','시설 관리 보고'),workButton('+ 글 작성',()=>{if(s.loaded&&!s.busy){s.editor={};s.detail=null;drawFacilityBoard(s);}}));
+ const tools=make('div','work-tools'),filter=make('select'),search=make('input');
+ filter.setAttribute('aria-label','업무 종류');for(const name of ['전체',...facilityKinds]){const opt=make('option','',name);opt.value=name;filter.append(opt);}filter.value=s.filter;
+ search.type='search';search.placeholder='제목·내용·호실 검색';search.value=s.search;search.setAttribute('aria-label','보고서 검색');
+ filter.addEventListener('change',()=>{s.filter=filter.value;s.page=1;s.search=search.value;drawFacilityBoard(s);});
+ const find=()=>{s.search=search.value;s.page=1;drawFacilityBoard(s);};search.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();find();}});
+ tools.append(filter,search,workButton('검색',find));
+ const status=make('p','muted facility-status',s.message);status.setAttribute('role','status');
+ host.replaceChildren(head,tools,status);
+ if(!s.loaded&&!s.busy)host.append(workButton('다시 불러오기',()=>loadFacilityBoard(s)));
+ const rows=facilityFiltered(s),pages=Math.max(1,Math.ceil(rows.length/10));s.page=Math.min(s.page,pages);
+ const list=make('div','facility-list');
+ for(const post of rows.slice((s.page-1)*10,s.page*10)){
+  const item=make('button','facility-post');item.type='button';
+  const meta=make('div','facility-meta');meta.append(make('span','',post.day+' · '+post.kind+(post.room?' · '+post.room+'호':'')),make('span','facility-state',post.status));
+  item.append(meta,make('strong','',post.title),make('small','muted',post.writer||'작성자 미기록'));
+  item.disabled=s.busy;item.addEventListener('click',()=>{s.detail=post;s.editor=null;drawFacilityBoard(s);});
+  list.append(item);
+ }
+ if(s.loaded&&!rows.length)list.append(make('p','muted','등록된 보고서가 없습니다.'));
+ host.append(list);
+ if(pages>1){const nav=make('div','work-tools');nav.append(workButton('이전',()=>{s.page=Math.max(1,s.page-1);drawFacilityBoard(s);}),make('span','',s.page+' / '+pages),workButton('다음',()=>{s.page=Math.min(pages,s.page+1);drawFacilityBoard(s);}));host.append(nav);}
+ if(s.detail){
+  const p=s.detail,box=make('article','work-editor');
+  box.append(make('h3','',p.day+' '+p.title+(p.title.endsWith('보고')?'':' 보고')),make('p','muted',p.kind+' · '+p.status+(p.room?' · '+p.room+'호':'')),make('p','work-memo',p.body));
+  if(p.video){const a=make('a','','YouTube 영상 보기');a.href=p.video;a.target='_blank';a.rel='noopener noreferrer';box.append(a);}
+  box.append(workButton('닫기',()=>{s.detail=null;drawFacilityBoard(s);}));host.append(box);
+ }
+ if(s.editor)drawFacilityEditor(s,host);
+}
+function drawFacilityEditor(s,host){
+ const box=make('div','work-editor'),form=make('form','work-form');
+ box.append(make('h3','','작업 보고 작성'));host.append(box);box.append(form);
+ const field=(label,tag,type,initial,opts)=>{const wrap=make('label','work-field',label),el=make(tag);if(type)el.type=type;if(opts)for(const v of opts){const opt=make('option','',v);opt.value=v;el.append(opt);}el.value=initial;el.disabled=s.busy||!s.loaded;wrap.append(el);form.append(wrap);return el;};
+ const draft=s.editor;
+ const day=field('작업 날짜','input','date',draft.day||todayKey());day.required=true;
+ const kind=field('업무 종류','select',null,draft.kind||facilityKinds[0],facilityKinds);
+ const room=field('호실 (선택)','input','text',draft.room||'');room.maxLength=40;
+ const state=field('상태','select',null,draft.status||'예정',workStates);
+ const title=field('제목','input','text',draft.title||'');title.required=true;title.maxLength=160;
+ const video=field('YouTube URL (선택)','input','url',draft.video||'');video.maxLength=500;
+ const body=field('보고 내용','textarea',null,draft.body||'');body.rows=6;body.maxLength=10000;body.required=true;
+ const actions=make('div','work-actions'),save=make('button','','등록');save.type='submit';save.disabled=s.busy||!s.loaded;
+ actions.append(workButton('취소',()=>{if(!s.busy){s.editor=null;drawFacilityBoard(s);}}),save);form.append(actions);
+ form.addEventListener('submit',e=>{
+  e.preventDefault();if(!facilityActive(s)||s.busy||!s.loaded)return;
+  const post=facilityPost({id:crypto.randomUUID(),day:day.value,kind:kind.value,room:room.value,status:state.value,title:title.value,video:video.value,body:body.value,writer:String(account.username||''),created:new Date().toISOString()});
+  if(!post){host.querySelector('.facility-status').textContent='날짜·제목·본문·YouTube URL을 확인해 주세요.';return;}
+  const posts=[...s.posts,post];if(new TextEncoder().encode(JSON.stringify({posts})).length>350000){host.querySelector('.facility-status').textContent='현재 저장 용량을 초과했습니다. 추가 저장 구조가 필요합니다.';return;}
+  s.editor=post;void saveFacilityBoard(s,posts);
+ });
+}
+async function saveFacilityBoard(s,posts){
+ if(!facilityActive(s)||s.busy||!s.loaded)return;
+ s.busy=true;s.message='AWS에 보고서를 저장 중…';drawFacilityBoard(s);
+ try{
+  const result=await request(facilityPath(s.id),{requestId:crypto.randomUUID(),baseRevision:s.revision,schemaVersion:1,payload:{posts}},'PUT');
+  if(!facilityActive(s))return;if(result.revision!==s.revision+1)throw Error('revision');
+  s.posts=posts;s.revision=result.revision;s.editor=null;s.detail=null;s.filter='전체';s.search='';s.page=1;s.message='등록 완료';
+ }catch(e){if(facilityActive(s)){s.loaded=false;s.message=e.status===409?'다른 곳에서 보고서가 변경되었습니다. 다시 불러온 뒤 확인해 주세요.':'저장 결과 미확인 · 다시 불러와 확인해 주세요.';}}
+ finally{if(facilityActive(s)){s.busy=false;drawFacilityBoard(s);}}
 }
 
 function updateFooterAccount(){

@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import {rea
 const read=p=>readFile(new URL('../'+p,import.meta.url),'utf8');
 const [a,h,css]=await Promise.all(['public/app.js','public/index.html','public/style.css'].map(read));
 const code=a.slice(a.indexOf('// C0103:'),a.indexOf('function updateFooterAccount()'));
-const ctx=vm.createContext({awsPortalConfig:{},account:{role:'company_admin'},buildingRows:[{id:'b1'}]});
+const ctx=vm.createContext({awsPortalConfig:{},account:{role:'company_admin'},buildingRows:[{id:'b1'}],URL});
 vm.runInContext(a.slice(a.indexOf('function dateKey('),a.indexOf('function clearCleaningDetail()'))+code,ctx);
 const run=s=>vm.runInContext(s,ctx);
 test('compact week and month preserve selected date, including year boundaries',()=>{
@@ -31,3 +31,26 @@ test('inline layout, existing API revision protection, no browser persistence',(
 });
 
 test('empty date cell also opens inline creation',()=>{assert.match(code,/event.target===cell\)openWorkEditor\(s,day\)/);});
+
+test('facility calendar shows only facility categories and preserves shared record',()=>{
+ const rows=[{kind:'청소'},{kind:'계약'},{kind:'시설·수리'},{kind:'시설 점검'},{kind:'시설 기타'},{kind:'방문·미팅'}];
+ const actual=JSON.parse(run('JSON.stringify(workVisible('+JSON.stringify(rows)+',"facility"))'));
+ assert.deepEqual(actual,[rows[0],rows[2],rows[3],rows[4]]);
+ assert.equal(run('workVisible('+JSON.stringify(rows)+',"all").length'),6);
+ assert.match(code,/workVisible\(\[\.\.\.s.cleaning/);
+ assert.match(code,/const kinds=s.scope==='facility'\?facilityKinds:workKinds/);
+ assert.match(code,/workPath\(s.id\)/);
+ assert.ok(h.indexOf('id="facility-calendar"')<h.indexOf('id="facility-board"'));
+ assert.ok(h.indexOf('id="facility-board"')<h.indexOf('id="legacy-cleaning"'));
+});
+test('facility board validation, filter and separate record',()=>{
+ const post={id:'test',day:'2026-12-12',kind:'청소',status:'완료',title:'가상',body:'가상 내용',room:'',writer:'synthetic',created:'2026-12-12T00:00:00Z',video:''};
+ assert.equal(run('facilityPost('+JSON.stringify(post)+').title'),'가상');
+ assert.equal(run('facilityPost('+JSON.stringify({...post,kind:'계약'})+')'),null);
+ assert.equal(run('facilityPath("b1")'),'/api/v1/buildings/b1/records/facility-reports');
+ assert.equal(run('facilityFiltered('+JSON.stringify({posts:[post],filter:'시설·수리',search:''})+').length'),0);
+ assert.equal(run('facilityFiltered('+JSON.stringify({posts:[post],filter:'전체',search:'가상'})+').length'),1);
+ assert.match(code,/baseRevision:s.revision,schemaVersion:1,payload:\{posts\}/);
+});
+
+test('video accepts only HTTPS YouTube video links',()=>{assert.equal(run('facilityVideo("https://youtu.be/abcdefghijk")'),'https://www.youtube.com/watch?v=abcdefghijk');assert.equal(run('facilityVideo("javascript:alert(1)")'),null);assert.equal(run('facilityVideo("https://youtube.com.evil.test/watch?v=abcdefghijk")'),null);});
