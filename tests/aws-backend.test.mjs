@@ -49,7 +49,7 @@ test('three account roles apply building scope and customer writes are denied',a
 test('sync preserves configurable types and retains the calendar projection across retries',async()=>{
   const call=fixture();
   const body={requestId:'m1',baseRevision:0,schemaVersion:1,payload:{
-    cleaning:[{day:'2026-12-09',category:'Example',room:'101',status:'예정',scheduled_time:'09:15',scheduled_end:'10:15',internal:'omitted'}]
+    service_mask:3,cleaning:[{day:'2026-12-09',category:'Example',room:'101',status:'예정',scheduled_time:'09:15',scheduled_end:'10:15',internal:'omitted'}]
   }};
   const first=await call(write,'staff','b1','portal-summary',body);
   assert.equal(first[0],200);
@@ -59,6 +59,7 @@ test('sync preserves configurable types and retains the calendar projection acro
   assert.equal((await call(read,'staff','b1','portal-summary'))[1].revision,1);
   const [status,view]=await call('GET /api/building','customer','b1');
   assert.equal(status,200);
+  assert.equal(view.building.service_mask,3);
   assert.equal(view.building.cleaning[0].scheduled_time,'09:15');
   assert.equal(view.building.cleaning[0].scheduled_end,'10:15');
   assert.equal(view.building.cleaning[0].day,'2026-12-09');

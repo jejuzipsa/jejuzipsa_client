@@ -121,11 +121,12 @@ function mapLocation(record){
  const p=record?.payload;
  return p?.source==='juso'&&Number.isFinite(p.e)&&Number.isFinite(p.n)&&p.e>=500000&&p.e<=1500000&&p.n>=1200000&&p.n<=2400000?{source:'juso',e:p.e,n:p.n}:null;
 }
+function serviceMask(value){return Number.isInteger(value)&&value>=1&&value<=7?(value&4?7:value):null;}
 function summaryOf(building, record) {
   const p = record?.payload || {};
   const finite = value => Number.isFinite(value) ? value : 0;
   return {
-    id:building.id, building_name:building.building_name, source:'aws',
+    id:building.id, building_name:building.building_name, source:'aws', service_mask:serviceMask(p.service_mask),
     updated_at:record?.updated_at || building.updated_at,
     units:Array.isArray(p.units) ? p.units.map(u => ({
       number:String(u?.number ?? ''), status:String(u?.status ?? ''),
@@ -526,7 +527,7 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
             const record=await store.get(recordKey(b.id,'portal-summary'));
             if(!record)return base;
             const summary=summaryOf(b,record);
-            return {...base,updated_at:summary.updated_at,total_units:summary.units.length,vacant_units:summary.units.filter(u=>u.status==='공실').length,unpaid:summary.rent_unpaid+summary.fee_unpaid};
+            return {...base,service_mask:summary.service_mask,updated_at:summary.updated_at,total_units:summary.units.length,vacant_units:summary.units.filter(u=>u.status==='공실').length,unpaid:summary.rent_unpaid+summary.fee_unpaid};
           })));
         }
         return reply(200, {account, buildings, next:page.next ?? null});
@@ -572,6 +573,7 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
           !Number.isSafeInteger(body.schemaVersion) || body.schemaVersion < 1 ||
           !body.payload || typeof body.payload !== 'object') return error(400,'INVALID_SYNC_REQUEST');
       if (body.requestId.length > 120 || Buffer.byteLength(JSON.stringify(body.payload)) > 350000) return error(413,'PAYLOAD_TOO_LARGE');
+      if(kind==='portal-summary'&&Object.hasOwn(body.payload,'service_mask')&&serviceMask(body.payload.service_mask)===null)return error(400,'INVALID_SERVICE_MASK');
       const address=kind==='portal-address'?addressInput(body.payload):null;
       if(kind==='portal-address'&&(!address||body.schemaVersion!==1))return error(400,'INVALID_ADDRESS');
       const receipt = key(record.pk, 'REQUEST#' + kind + '#' + body.requestId);

@@ -33,3 +33,10 @@ test('detail viewers use available content width for responsive side-by-side or 
  assert.match(list,/if\(state!=='ready'\)clearTimeout\(timer\)/);
  const wf=await read('.github/workflows/aws-website.yml');assert.match(wf,/Roadview same-origin embedding headers verified/);assert.match(wf,/Roadview embedding headers not verified/);
 });
+
+ test('management category labels match desktop without guessing legacy categories',()=>{
+ const run=mask=>evalJSON('pinServiceType('+JSON.stringify(mask)+')');
+ assert.deepEqual([1,2,3,4,5,6,7,null,0,'3'].map(run),['(청소)','(임대)','(청소,임대)','(위탁)','(위탁)','(위탁)','(위탁)','','','']);
+ assert.equal(evalJSON('selectedPin({source:"aws",id:"x",building_name:"test"},[{id:"x",service_mask:3,location:{source:"juso",e:910000,n:1490000}}])').kind,'(청소,임대)');
+ assert.match(a,/kind:pinServiceType\(b.service_mask\)/);
+ });

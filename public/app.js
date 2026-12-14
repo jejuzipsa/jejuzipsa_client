@@ -190,11 +190,16 @@ const $=s=>document.querySelector(s), won=n=>Number(n).toLocaleString('ko-KR')+'
 let current=null,account=null,epoch=0,cleanView=null;
 function make(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
 // Selected-property location, using the authorized list projection only.
+function pinServiceType(mask){
+ if(!Number.isInteger(mask)||mask<1||mask>7)return '';
+ if(mask&4)return '(위탁)';
+ return '('+[(mask&1)?'청소':'',(mask&2)?'임대':''].filter(Boolean).join(',')+')';
+}
 function selectedPin(data,rows){
  if(data?.source!=='aws'||typeof data.id!=='string')return null;
  const row=rows.find(b=>b.id===data.id),p=row?.location;
  if(p?.source!=='juso'||!Number.isFinite(p.e)||!Number.isFinite(p.n)||p.e<500000||p.e>1500000||p.n<1200000||p.n>2400000)return null;
- return {id:data.id,e:p.e,n:p.n,name:data.building_name};
+ return {id:data.id,e:p.e,n:p.n,name:data.building_name,kind:pinServiceType(row.service_mask??data.service_mask)};
 }
 // Inverse Transverse Mercator: EPSG:5179, GRS80, metres; WGS84 at map scale.
 function roadviewPosition(e,n){
@@ -788,7 +793,7 @@ function mountBuildingMap(){
  frame.referrerPolicy='strict-origin-when-cross-origin';frame.allow='geolocation';
  status.textContent='공용 지도 연결 중…';
  let timer;
- const pins=buildingRows.filter(b=>b.location?.source==='juso'&&Number.isFinite(b.location.e)&&Number.isFinite(b.location.n)).map(b=>({id:b.id,e:b.location.e,n:b.location.n,name:b.building_name}));
+ const pins=buildingRows.filter(b=>b.location?.source==='juso'&&Number.isFinite(b.location.e)&&Number.isFinite(b.location.n)).map(b=>({id:b.id,e:b.location.e,n:b.location.n,name:b.building_name,kind:pinServiceType(b.service_mask)}));
  const receive=event=>{
   if(event.origin!==location.origin||event.source!==frame.contentWindow)return;
   if(event.data?.type==='JZ_MAP_OPEN'){if(!$('#building-list').hidden&&pins.some(p=>p.id===event.data.id))void openBuilding(event.data.id);return;}

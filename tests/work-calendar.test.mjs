@@ -60,6 +60,7 @@ test('calendar navigation renders real SVG chevrons and colour-only hover',()=>{
  assert.match(code,/workNavButton\(1,\(\)=>nav\(1\),s.mode\)/);
  const element=tag=>({tag,attributes:{},children:[],setAttribute(k,v){this.attributes[k]=v},append(c){this.children.push(c)},addEventListener(){}});
  ctx.document={createElement:element,createElementNS:(_ns,tag)=>element(tag)};
+ ctx.make=(tag,cls,text)=>{const e=element(tag);e.className=cls;e.textContent=text;return e;};
  for(const [direction,label,d] of [[-1,'이전 주','M15 5 L8 12 L15 19'],[1,'다음 주','M9 5 L16 12 L9 19']]){
   const b=run('workNavButton('+direction+',()=>{},"week")');
   assert.equal(b.attributes['aria-label'],label);
