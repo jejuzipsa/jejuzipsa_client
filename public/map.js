@@ -24,6 +24,17 @@ function fitPins(rows,width,height){
  for(;zoom>5;zoom--){const r=2088.96/2**(zoom-5);if(maxE-minE<=w*r&&maxN-minN<=h*r)break;}
  return {center,zoom};
 }
+// Group only verified, matching address strings; never group merely nearby pins.
+function groupAddressPins(rows){
+ const groups=[];
+ const sorted=rows.slice().sort((a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true})||String(a.id).localeCompare(String(b.id)));
+ for(const p of sorted){
+  const key=String(p.address||'').normalize('NFC').trim().replace(/\s+/g,' ').toLowerCase();
+  const match=key&&groups.find(g=>g.key===key&&Math.hypot(g.e-p.e,g.n-p.n)<=50);
+  if(match)match.members.push(p);else groups.push({...p,key,members:[p]});
+ }
+ return groups;
+}
 (() => {
  const map=document.getElementById('map'),tiles=document.getElementById('tiles'),pins=document.getElementById('pins'),notice=document.getElementById('notice'),status=document.getElementById('status');
  const key=window.jejuNgiiKey;
@@ -48,23 +59,36 @@ function fitPins(rows,width,height){
  const clamp=()=>{center[0]=Math.min(1500000,Math.max(500000,center[0]));center[1]=Math.min(2400000,Math.max(1200000,center[1]));};
  const tileUrl=(x,y)=>'https://map.ngii.go.kr/openapi/Gettile.do?'+new URLSearchParams({apikey:key,service:'WMTS',request:'GetTile',version:'1.0.0',layer:'korean_map',style:'korean',format:'image/png',tilematrixset:'korean',tilematrix:'L'+String(zoom).padStart(2,'0'),tilerow:String(y),tilecol:String(x)});
  const tileAt=(e,n)=>Math.floor((e-origin[0])/res()/256)+':'+Math.floor((origin[1]-n)/res()/256);
- const safeRows=(items,web=false)=>Array.isArray(items)?items.filter(p=>(web?typeof p?.id==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(p.id):Number.isSafeInteger(p?.id)&&p.id>0)&&inRange(p.e,p.n)).map(p=>({id:p.id,e:p.e,n:p.n,name:String(p.name||'').slice(0,60),kind:String(p.kind||'').slice(0,40),owner:web?'':String(p.owner||'').slice(0,60)})):[];
+ const safeRows=(items,web=false)=>Array.isArray(items)?items.filter(p=>(web?typeof p?.id==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(p.id):Number.isSafeInteger(p?.id)&&p.id>0)&&inRange(p.e,p.n)).map(p=>({id:p.id,e:p.e,n:p.n,name:String(p.name||'').slice(0,60),kind:String(p.kind||'').slice(0,40),owner:web?'':String(p.owner||'').slice(0,60),address:String(p.address||'').slice(0,250)})):[];
+ const chooser=document.createElement('div');chooser.className='pin-chooser';chooser.hidden=true;map.append(chooser);
+ const closeChooser=()=>{chooser.hidden=true;chooser.replaceChildren();};
+ const openPin=p=>{closeChooser();if(nonce)signal('open',String(p.id));else if(webPinsReceived&&window.parent!==window)window.parent.postMessage({type:'JZ_MAP_OPEN',id:p.id},location.origin);};
+ function choosePin(p){
+  if(p.members.length===1){openPin(p);return;}
+  chooser.replaceChildren();const head=document.createElement('div');head.className='pin-chooser-head';
+  const title=document.createElement('strong');title.textContent='같은 주소의 관리 물건 '+p.members.length+'개';
+  const close=document.createElement('button');close.type='button';close.textContent='닫기';close.onclick=closeChooser;head.append(title,close);chooser.append(head);
+  for(const member of p.members){const button=document.createElement('button');button.type='button';button.className='pin-choice';button.textContent=member.name+(member.kind?' '+member.kind:'');button.onclick=()=>openPin(member);chooser.append(button);}
+  chooser.hidden=false;close.focus();
+ }
+ for(const type of ['pointerdown','pointerup','pointermove','wheel'])chooser.addEventListener(type,e=>e.stopPropagation());
+ chooser.addEventListener('keydown',e=>{if(e.key==='Escape')closeChooser();});
  function drawPins(){
   pins.replaceChildren();
-  for(const p of rows){
+  for(const p of groupAddressPins(rows)){
    const x=(p.e-center[0])/res()+map.clientWidth/2,y=(center[1]-p.n)/res()+map.clientHeight/2;
    if(x<0||y<0||x>map.clientWidth||y>map.clientHeight||!loaded.has(tileAt(p.e,p.n)))continue;
    const btn=document.createElement('button');btn.type='button';btn.className='pin';btn.style.left=x+'px';btn.style.top=y+'px';
    const marker=document.createElement('span');marker.className='pin-marker';
    const label=document.createElement('span');label.className='pin-label';
-   const name=document.createElement('strong');name.textContent=p.name;
+   const name=document.createElement('strong');name.textContent=p.name+(p.members.length>1?' +'+(p.members.length-1):'');
    const kind=document.createElement('span');kind.textContent=p.kind;
    const owner=document.createElement('span');owner.className='pin-owner';owner.textContent='건물주 '+(p.owner||'미등록');
-   label.append(name,kind);if(nonce)label.append(owner);btn.append(marker,label);
-   btn.setAttribute('aria-label',p.name+' '+p.kind);
+   label.append(name,kind);if(nonce&&p.members.length===1)label.append(owner);btn.append(marker,label);
+   btn.setAttribute('aria-label',name.textContent+' '+p.kind);
    btn.addEventListener('pointerdown',ev=>ev.stopPropagation());
    btn.addEventListener('pointerup',ev=>ev.stopPropagation());
-   btn.addEventListener('click',()=>{if(!assign){if(nonce)signal('open',String(p.id));else if(webPinsReceived&&window.parent!==window)window.parent.postMessage({type:'JZ_MAP_OPEN',id:p.id},location.origin);}});
+   btn.addEventListener('click',()=>{if(!assign)choosePin(p);});
    pins.append(btn);
   }
   if(myLocation){const [e,n]=myLocation,x=(e-center[0])/res()+map.clientWidth/2,y=(center[1]-n)/res()+map.clientHeight/2;if(x>=0&&x<=map.clientWidth&&y>=0&&y<=map.clientHeight){const dot=document.createElement('span');dot.className='my-location';dot.style.left=x+'px';dot.style.top=y+'px';dot.setAttribute('aria-label','내 위치');pins.append(dot);}}
@@ -124,7 +148,7 @@ function fitPins(rows,width,height){
  function setDesktopPins(items,refit=false){
   const next=safeRows(items);
   const changed=next.length!==rows.length||next.some((p,i)=>p.id!==rows[i]?.id||p.e!==rows[i]?.e||p.n!==rows[i]?.n);
-  rows=next;
+  closeChooser();rows=next;
   if(rows.length&&(refit===true||autoFit&&changed))fit();else schedule();
   return rows.length;
  }
@@ -146,7 +170,7 @@ function fitPins(rows,width,height){
  }
  if(!nonce&&window.parent!==window)window.addEventListener('message',event=>{
   if(event.origin!==location.origin||event.source!==window.parent||event.data?.type!=='JZ_MAP_PINS')return;
-  rows=safeRows(event.data.pins,true);webPinsReceived=true;fit();
+  closeChooser();rows=safeRows(event.data.pins,true);webPinsReceived=true;fit();
  });
  signal('ready');
  document.getElementById('plus').onclick=()=>change(1);

@@ -857,7 +857,7 @@ function mountBuildingMap(){
  frame.referrerPolicy='strict-origin-when-cross-origin';frame.allow='geolocation';
  status.textContent='공용 지도 연결 중…';
  let timer;
- const pins=buildingRows.filter(b=>b.location?.source==='juso'&&Number.isFinite(b.location.e)&&Number.isFinite(b.location.n)).map(b=>({id:b.id,e:b.location.e,n:b.location.n,name:b.building_name,kind:pinServiceType(b.service_mask)}));
+ const pins=buildingRows.filter(b=>b.location?.source==='juso'&&Number.isFinite(b.location.e)&&Number.isFinite(b.location.n)).map(b=>({id:b.id,e:b.location.e,n:b.location.n,name:b.building_name,kind:pinServiceType(b.service_mask),address:b.address||''}));
  const receive=event=>{
   if(event.origin!==location.origin||event.source!==frame.contentWindow)return;
   if(event.data?.type==='JZ_MAP_OPEN'){if(!$('#building-list').hidden&&pins.some(p=>p.id===event.data.id))void openBuilding(event.data.id);return;}
