@@ -103,3 +103,11 @@ test('facility work weekday and original creation date are independent in KST',(
  assert.equal(run("facilityWriterDate({writer:'synthetic',created:'invalid'})"),'synthetic');
  assert.match(code,/facilityWorkDate\(post.day\)/);assert.match(code,/facilityWriterDate\(post\)/);
 });
+
+test('facility board cache is session object scoped and editing requires server editable IDs',()=>{
+ assert.match(code,/const facilityCaches=new WeakMap\(\)/);
+ assert.match(code,/Date.now\(\)-cached.at<15000/);
+ assert.match(code,/s.editableIds.includes\(p.id\)/);
+ assert.match(code,/draft.edit\?draft.created:new Date/);
+ assert.match(code,/JSON.stringify\(original\)!==draft.original/);
+});

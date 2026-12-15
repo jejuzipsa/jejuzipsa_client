@@ -13,6 +13,47 @@ const reply = (statusCode, body) => ({
   body:JSON.stringify(body)
 });
 const error = (status, code) => reply(status, {error:code});
+const reportFields=['day','kind','status','title','body','room','video','location'];
+const reportCanWrite=p=>['company_admin','sub_admin'].includes(p.role);
+function reportOwn(post,profile,claims){
+ if(!reportCanWrite(profile))return false;
+ // Legacy rows predate authenticated author IDs. Only the existing stored
+ // exact username of an authorized company administrator may claim one.
+ return post.author_id?post.author_id===claims.sub:profile.role==='company_admin'&&!!post.writer&&post.writer===(claims.username||claims.sub);
+}
+function reportView(payload,profile,claims){
+ const posts=Array.isArray(payload?.posts)?payload.posts:[];
+ return {payload:{posts:posts.map(({author_id,...p})=>p)},editableIds:posts.filter(p=>reportOwn(p,profile,claims)).map(p=>p.id)};
+}
+function reportValid(p){
+ if(!p||!idIsValid(p.id)||typeof p.day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(p.day)||!Number.isFinite(Date.parse(p.day))||new Date(p.day).toISOString().slice(0,10)!==p.day)return false;
+ if(!['청소','시설·수리','시설 점검','시설 기타'].includes(p.kind)||!['예정','완료','취소'].includes(p.status))return false;
+ for(const [k,max,required] of [['title',160,true],['body',10000,true],['room',40,false],['video',500,false],['location',80,false]]){
+  if(k==='location'&&p[k]===undefined)continue;
+  if(typeof p[k]!=='string'||p[k].length>max||(required&&!p[k].trim()))return false;
+ }
+ return !p.video||/^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/.test(p.video);
+}
+function reportUpdate(previous,incoming,profile,claims,at){
+ if(!reportCanWrite(profile)||!Array.isArray(incoming?.posts)||Object.keys(incoming).length!==1)return null;
+ const old=previous?.posts||[],byId=new Map(old.map(p=>[p.id,p])),seen=new Set(),posts=[];
+ for(const p of incoming.posts){
+  if(!reportValid(p)||seen.has(p.id))return null;seen.add(p.id);
+  const prior=byId.get(p.id);
+  const content=Object.fromEntries(reportFields.filter(k=>p[k]!==undefined).map(k=>[k,p[k]]));
+  if(prior){
+   if(p.writer!==prior.writer||p.created!==prior.created)return null;
+   const changed=reportFields.some(k=>(p[k]??'')!==(prior[k]??''));
+   if(!changed){posts.push(prior);continue;}
+   if(!reportOwn(prior,profile,claims))return null;
+   posts.push({...prior,...content,location:content.location??'',author_id:claims.sub,edited_at:at});
+  }else{
+   posts.push({id:p.id,...content,writer:claims.username||claims.sub,author_id:claims.sub,created:at});
+  }
+ }
+ if(old.some(p=>!seen.has(p.id)))return null;
+ return {posts};
+}
 
 function canAccess(profile, building) {
   if (!building) return false;
@@ -556,13 +597,14 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
       if (!idIsValid(kind)) return error(400,'INVALID_RECORD_TYPE');
       // The official record is reserved: clients submit the registration address only.
       if(kind==='official-address-location')return error(403,'FORBIDDEN');
-      if (['owner','sub_admin'].includes(profile.role)) return error(403,'FORBIDDEN');
+      if(kind==='facility-reports'){if(event.routeKey.startsWith('PUT')&&!reportCanWrite(profile))return error(403,'FORBIDDEN');}
+      else if (['owner','sub_admin'].includes(profile.role)) return error(403,'FORBIDDEN');
       const record = recordKey(id,kind==='portal-address'?'official-address-location':kind);
       if (event.routeKey === 'GET /api/v1/buildings/{buildingId}/records/{kind}') {
         const previous = await store.get(record);
         if (!previous) return error(404,'RECORD_NOT_FOUND');
         const {revision, updated_at, schemaVersion, payload} = previous;
-        return reply(200,{revision,updated_at,schemaVersion,payload});
+        return reply(200,{revision,updated_at,schemaVersion,...(kind==='facility-reports'?reportView(payload,profile,claims):{payload})});
       }
       if (event.routeKey !== 'PUT /api/v1/buildings/{buildingId}/records/{kind}') return error(404,'NOT_FOUND');
       const body = decodeBody(event);
@@ -583,6 +625,14 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
       const prior = await store.get(receipt);
       if (prior) return retryAck(prior);
       let payload=body.payload;
+      if(kind==='facility-reports'){
+        const previous=await store.get(record);
+        if((previous?.revision||0)!==body.baseRevision)return error(409,'REVISION_CONFLICT');
+        if(body.schemaVersion!==1)return error(400,'INVALID_SYNC_REQUEST');
+        payload=reportUpdate(previous?.payload,payload,profile,claims,updated_at);
+        if(!payload)return error(403,'FORBIDDEN');
+        if(Buffer.byteLength(JSON.stringify(payload))>350000)return error(413,'PAYLOAD_TOO_LARGE');
+      }
       if(kind==='portal-address'){
         const previous=await store.get(record);
         if((previous?.revision||0)!==body.baseRevision)return error(409,'REVISION_CONFLICT');

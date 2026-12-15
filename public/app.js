@@ -269,7 +269,7 @@ function mountDetailLocation(data){
  mt=setTimeout(()=>{mapStatus.textContent='지도 연결 실패';},12000);
  rt=setTimeout(roadFailure,22000);
 }
-function tab(name){if((name==='units'||name==='reports')&&!buildingShowsRent(current))name='overview';if(name!=='cleaning')clearCleaningDetail();for(const el of document.querySelectorAll('[data-tab]'))el.setAttribute('aria-pressed',String(el.dataset.tab===name));for(const id of ['overview','units','cleaning','reports'])$('#'+id).hidden=id!==name;if(name==='overview'&&!$('#dashboard').hidden){mountDetailLocation(current);mountWorkCalendar(current);}else{unmountDetailLocation();if(name==='cleaning'&&workAllowed(current)){mountWorkCalendar(current,'facility');mountFacilityBoard(current);}}}
+function tab(name){if((name==='units'||name==='reports')&&!buildingShowsRent(current))name='overview';if(name!=='cleaning')clearCleaningDetail();for(const el of document.querySelectorAll('[data-tab]'))el.setAttribute('aria-pressed',String(el.dataset.tab===name));for(const id of ['overview','units','cleaning','reports'])$('#'+id).hidden=id!==name;if(name==='overview'&&!$('#dashboard').hidden){mountDetailLocation(current);mountWorkCalendar(current);}else{unmountDetailLocation();if(name==='cleaning'){if(workAllowed(current))mountWorkCalendar(current,'facility');if(facilityAllowed(current))mountFacilityBoard(current);}}}
 function unitCaption(u){return typeof u.label==='string'?u.label:(String(u.number||'').match(/^\d+$/)?u.number+'호':String(u.number||''));}
 function drawUnits(){const grid=$('#unit-grid');grid.replaceChildren();if(!current)return;const filter=$('#unit-filter').value;for(const u of current.units){if(filter!=='all'&&u.status!==filter)continue;const el=make('div','unit '+(u.status==='미납'?'bad':u.status==='공실'?'empty':''));el.append(make('strong','',unitCaption(u)),make('p','',u.status));if(u.status==='미납')el.append(make('p','','차임 '+won(u.rent_unpaid)),make('p','','관리비 '+won(u.fee_unpaid)));grid.append(el);}}
 function renderBuilding(data){unmountBuildingMap();unmountDetailLocation();current=data;const facility=workAllowed(data);document.querySelector('[data-tab="cleaning"]').textContent=facility?'시설 관리':'청소 관리';$('#legacy-cleaning').hidden=facility;$('#building-list').hidden=true;$('#profile').hidden=true;$('#login').hidden=true;$('#dashboard').hidden=false;$('#building-title').textContent=data.building_name;$('#building-service').textContent=data.source==='aws'?buildingServiceLabel(data.service_mask):'';$('#building-service').hidden=data.source!=='aws';$('#stamp').textContent=(data.source==='aws'?'AWS 마지막 갱신 ':data.source==='pc-test'?'PC 마지막 수신 ':'예시 기준일 ')+new Date(data.updated_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});const rent=buildingShowsRent(data),grid=$('#metrics');grid.hidden=!rent;$('#rent-chart-panel').hidden=!rent;grid.replaceChildren();if(rent)for(const [label,v,cls] of [['전체 호실',data.units.length+'호실'],['공실',data.units.filter(u=>u.status==='공실').length+'호실'],['차임 수납',won(data.rent_received)],['관리비 수납',won(data.fee_received)],['차임 미납',won(data.rent_unpaid),'alert'],['관리비 미납',won(data.fee_unpaid),'alert']]){const x=make('div','metric '+(cls||''));x.append(make('span','',label),make('strong','',v));grid.append(x);}const chart=$('#chart');chart.replaceChildren();const max=Math.max(1,...data.monthly);if(rent)data.monthly.forEach((n,i)=>{const g=make('div','bar-group'),b=make('i');b.style.height=(n/max*130)+'px';b.title=(i+1)+'월 '+n+'만원';g.append(b,make('span','',i+1+'월'));chart.append(g);});$('#unit-filter').value='all';drawUnits();initCleaning(data);const pc=data.source==='pc-test';for(const el of document.querySelectorAll('[data-tab]'))el.hidden=pc?el.dataset.tab!=='cleaning':!rent&&['units','reports'].includes(el.dataset.tab);$('#clean-source').textContent=data.source==='aws'?'AWS에 저장된 일정입니다.':pc?'PC에서 수신한 테스트 일정 · 실제 고객 자료 아님':'가상 일정입니다. 실제 PC 일정 동기화 및 관리자 완료 처리는 아직 연결되지 않았습니다.';$('#dashboard-note').textContent=data.source==='aws'?'AWS에서 조회한 관리 현황입니다.':pc?'PC 연동 테스트 전용 · 수신 자료는 7일 후 만료됩니다.':'이 화면은 가상 데이터로 구성된 개발용 샘플입니다.';tab(pc?'cleaning':'overview');}
@@ -489,33 +489,50 @@ function facilityPost(row){
  typeof row.created!=='string'||!Number.isFinite(Date.parse(row.created))||
  typeof row.video!=='string'||(row.location!==undefined&&(typeof row.location!=='string'||row.location.length>80)))return null;
  const video=facilityVideo(row.video);if(video===null)return null;
- return {id:row.id,day:row.day,kind:row.kind,status:row.status,title:row.title.trim(),body:row.body.trim(),room:row.room.trim(),writer:row.writer,created:row.created,video,...(row.location!==undefined?{location:row.location.trim()}: {})};
+ return {id:row.id,day:row.day,kind:row.kind,status:row.status,title:row.title.trim(),body:row.body.trim(),room:row.room.trim(),writer:row.writer,created:row.created,video,...(typeof row.edited_at==='string'?{edited_at:row.edited_at}:{}),...(row.location!==undefined?{location:row.location.trim()}: {})};
 }
 function facilityRecord(record){
  if(record?.schemaVersion!==1||!Number.isSafeInteger(record.revision)||record.revision<1||!Array.isArray(record.payload?.posts))throw Error('format');
  const posts=record.payload.posts.map(facilityPost);
  if(posts.some(p=>!p)||new Set(posts.map(p=>p.id)).size!==posts.length)throw Error('format');
- return {revision:record.revision,posts};
+ return {revision:record.revision,posts,editableIds:Array.isArray(record.editableIds)?record.editableIds.filter(id=>posts.some(p=>p.id===id)):[]};
 }
+function facilityAllowed(data){return Boolean(awsPortalConfig&&['company_admin','sub_admin','owner','site_admin'].includes(account?.role)&&data?.source==='aws'&&buildingRows.some(b=>b.id===data.id));}
+function facilityWritable(){return ['company_admin','sub_admin'].includes(account?.role);}
 function facilityPath(id){return '/api/v1/buildings/'+encodeURIComponent(id)+'/records/facility-reports';}
 function facilityActive(s){return facilityBoard===s&&s.account===account&&current?.id===s.id&&!$('#dashboard').hidden&&!$('#cleaning').hidden;}
 function unmountFacilityBoard(){
  facilityBoard=null;$('#dashboard')?.classList.remove('report-composing');const host=$('#facility-board');if(host){host.hidden=true;host.replaceChildren();}
 }
+const facilityCaches=new WeakMap();
+function facilityCache(s){
+ let cache=facilityCaches.get(s.account);
+ if(!cache){cache=new Map();facilityCaches.set(s.account,cache);}
+ return cache;
+}
+function rememberFacility(s){
+ const cache=facilityCache(s);
+ cache.set(s.id,{posts:s.posts,revision:s.revision,editableIds:s.editableIds,at:Date.now()});
+ while(cache.size>8)cache.delete(cache.keys().next().value);
+}
 function mountFacilityBoard(data){
- if(!workAllowed(data))return;
- const s={id:data.id,account,posts:[],revision:0,loaded:false,busy:false,filter:'전체',search:'',page:1,editor:null,detail:null,message:''};
- facilityBoard=s;$('#facility-board').hidden=false;void loadFacilityBoard(s);
+ if(!facilityAllowed(data))return;
+ if(facilityBoard?.id===data.id&&facilityBoard.account===account)return;
+ const s={id:data.id,account,posts:[],revision:0,editableIds:[],loaded:false,busy:false,filter:'전체',search:'',page:1,editor:null,detail:null,message:''};
+ facilityBoard=s;$('#facility-board').hidden=false;
+ const cached=facilityCache(s).get(s.id);
+ if(cached&&Date.now()-cached.at<15000){Object.assign(s,cached,{loaded:true});drawFacilityBoard(s);return;}
+ void loadFacilityBoard(s);
 }
 async function loadFacilityBoard(s){
  if(!facilityActive(s)||s.busy)return;
  s.busy=true;s.loaded=false;s.message='보고서를 불러오는 중…';drawFacilityBoard(s);
  try{
   let record;
-  try{record=facilityRecord(await request(facilityPath(s.id)));}catch(e){if(e.status===404&&e.code==='RECORD_NOT_FOUND')record={revision:0,posts:[]};else throw e;}
+  try{record=facilityRecord(await request(facilityPath(s.id)));}catch(e){if(e.status===404&&e.code==='RECORD_NOT_FOUND')record={revision:0,posts:[],editableIds:[]};else throw e;}
   if(!facilityActive(s))return;
-  s.posts=record.posts;s.revision=record.revision;s.loaded=true;s.message='';
- }catch{if(facilityActive(s))s.message='보고서 조회 실패 · 다시 불러와 주세요.';}
+  s.posts=record.posts;s.revision=record.revision;s.editableIds=record.editableIds;s.loaded=true;s.message='';rememberFacility(s);
+ }catch{if(facilityActive(s)){facilityCache(s).delete(s.id);s.posts=[];s.editableIds=[];s.detail=null;s.message='보고서 조회 실패 · 다시 불러와 주세요.';}}
  finally{if(facilityActive(s)){s.busy=false;drawFacilityBoard(s);}}
 }
 function facilityFiltered(s){
@@ -527,7 +544,7 @@ function drawFacilityBoard(s){
  const host=$('#facility-board');$('#dashboard').classList.toggle('report-composing',Boolean(s.editor));
  if(s.editor){host.replaceChildren();drawFacilityEditor(s,host);return;}
  const head=make('div','work-head');
- head.append(make('h2','','시설 관리 보고'),workButton('+ 글 작성',()=>{if(s.loaded&&!s.busy){s.editor={};s.detail=null;drawFacilityBoard(s);host.scrollIntoView({block:'start'});}}));
+ head.append(make('h2','','시설 관리 보고'));const headActions=make('div','work-tools');headActions.append(workButton('새로고침',()=>loadFacilityBoard(s)));if(facilityWritable())headActions.append(workButton('+ 글 작성',()=>{if(s.loaded&&!s.busy){s.editor={};s.detail=null;drawFacilityBoard(s);host.scrollIntoView({block:'start'});}}));head.append(headActions);
  const tools=make('div','work-tools'),filter=make('select'),search=make('input');
  filter.setAttribute('aria-label','업무 종류');for(const name of ['전체',...facilityKinds]){const opt=make('option','',name);opt.value=name;filter.append(opt);}filter.value=s.filter;
  search.type='search';search.placeholder='제목·내용·호실 검색';search.value=s.search;search.setAttribute('aria-label','보고서 검색');
@@ -553,6 +570,8 @@ function drawFacilityBoard(s){
   const p=s.detail,box=make('article','work-editor');
   box.append(make('h3','',facilityDisplayTitle(p)),make('p','muted',facilityWorkDate(p.day)+' · '+p.kind+' · '+p.status+(facilityPlace(p)?' · '+facilityPlace(p):'')),make('p','muted',facilityWriterDate(p)),make('p','work-memo',p.body));
   if(p.video){const a=make('a','','YouTube 영상 보기');a.href=p.video;a.target='_blank';a.rel='noopener noreferrer';box.append(a);}
+  if(p.edited_at)box.append(make('p','muted','수정 '+new Date(p.edited_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})));
+  if(s.loaded&&!s.busy&&facilityWritable()&&s.editableIds.includes(p.id))box.append(workButton('수정',()=>{s.editor={...p,edit:true,original:JSON.stringify(p),place:p.room?'호실':facilityPlaces.includes(p.location)?p.location:'기타',other:p.room?'':p.location||'',autoTitle:false};s.detail=null;drawFacilityBoard(s);host.scrollIntoView({block:'start'});}));
   box.append(workButton('닫기',()=>{s.detail=null;drawFacilityBoard(s);}));host.append(box);
  }
  if(s.editor)drawFacilityEditor(s,host);
@@ -565,7 +584,7 @@ function toggleFacilityVideo(isOpen,value,confirmRemove){
 function drawFacilityEditor(s,host){
  const draft=s.editor,box=make('div','facility-compose'),form=make('form','facility-compose-form');
  const close=()=>{if(s.busy)return;if((draft.title||draft.body||draft.video)&&!confirm('작성 중인 내용을 취소할까요?'))return;s.editor=null;drawFacilityBoard(s);};
- const head=make('div','work-head');head.append(make('h2','','시설 관리 보고 작성'),workButton('목록으로',close));box.append(head,make('p','muted',current.building_name));host.append(box);box.append(form);
+ const head=make('div','work-head');head.append(make('h2','',draft.edit?'시설 관리 보고 수정':'시설 관리 보고 작성'),workButton('목록으로',close));box.append(head,make('p','muted',current.building_name));host.append(box);box.append(form);
  const notice=make('p','facility-status muted',s.message);notice.setAttribute('role','status');form.append(notice);
  if(!s.loaded&&!s.busy)form.append(workButton('다시 불러오기',()=>loadFacilityBoard(s)));
  const field=(parent,label,tag,type,initial,opts,cls='')=>{
@@ -579,7 +598,7 @@ function drawFacilityEditor(s,host){
  const [state]=field(meta,'상태','select',null,draft.status||'완료',workStates,'compose-state');
  const loc=make('div','compose-meta');form.append(loc);
  const [place]=field(loc,'위치','select',null,draft.place||'계단',facilityPlaces,'compose-place');
- const rooms=(current.units||[]).filter(u=>u.number).map(u=>({value:String(u.number),label:unitCaption(u)}));
+ const rooms=(current.units||[]).filter(u=>u.number).map(u=>({value:String(u.number),label:unitCaption(u)}));if(draft.room&&!rooms.some(u=>u.value===draft.room))rooms.push({value:draft.room,label:draft.room});
  const [room,rwrap]=field(loc,'호실','select',null,draft.room||'',[{label:'호실 선택',value:''},...rooms],'compose-place');
  const [other,owrap]=field(loc,'기타 위치','input','text',draft.other||'',null,'compose-other');other.maxLength=80;
  const [title]=field(form,'제목','input','text',draft.title||'');title.maxLength=160;title.placeholder='비워두면 자동 생성';
@@ -612,15 +631,22 @@ function drawFacilityEditor(s,host){
  title.addEventListener('input',()=>{draft.autoTitle=false;capture();});
  body.addEventListener('focus',()=>fillTitle());body.addEventListener('input',capture);video.addEventListener('input',capture);
  changeMeta();
- const actions=make('div','work-actions'),save=make('button','primary','등록');save.type='submit';save.disabled=s.busy||!s.loaded;
+ const actions=make('div','work-actions'),save=make('button','primary',draft.edit?'저장':'등록');save.type='submit';save.disabled=s.busy||!s.loaded;
  actions.append(workButton('취소',close),save);form.append(actions);
  form.addEventListener('submit',e=>{
   e.preventDefault();if(!facilityActive(s)||s.busy||!s.loaded)return;
   fillTitle();capture();
-  const post=facilityPost({id:draft.id||(draft.id=crypto.randomUUID()),day:day.value,kind:kind.value,room:place.value==='호실'?room.value:'',location:resolved(),status:state.value,title:facilityTitle(day.value,title.value,current.building_name,resolved(),kind.value,state.value),video:video.value,body:body.value,writer:String(account.username||''),created:new Date().toISOString()});
+  const post=facilityPost({id:draft.id||(draft.id=crypto.randomUUID()),day:day.value,kind:kind.value,room:place.value==='호실'?room.value:'',location:resolved(),status:state.value,title:facilityTitle(day.value,title.value,current.building_name,resolved(),kind.value,state.value),video:video.value,body:body.value,writer:draft.edit?draft.writer:String(account.username||''),created:draft.edit?draft.created:new Date().toISOString()});
   if(!post){notice.textContent='날짜·제목·본문·YouTube URL을 확인해 주세요.';return;}
-  if(s.posts.some(p=>p.id===post.id)){s.editor=null;s.message='이미 등록된 보고서입니다.';drawFacilityBoard(s);return;}
-  const posts=[...s.posts,post];if(new TextEncoder().encode(JSON.stringify({posts})).length>350000){notice.textContent='현재 저장 용량을 초과했습니다. 추가 저장 구조가 필요합니다.';return;}
+  let posts;
+  if(draft.edit){
+   const original=s.posts.find(p=>p.id===post.id);
+   if(!s.editableIds.includes(post.id)||!original||JSON.stringify(original)!==draft.original){notice.textContent='기존 글이 변경되었습니다. 목록에서 원문을 다시 확인하세요. 입력 내용은 유지됩니다.';return;}
+   posts=s.posts.map(p=>p.id===post.id?post:p);
+  }else{
+   if(s.posts.some(p=>p.id===post.id)){s.editor=null;s.message='이미 등록된 보고서입니다.';drawFacilityBoard(s);return;}
+   posts=[...s.posts,post];
+  }if(new TextEncoder().encode(JSON.stringify({posts})).length>350000){notice.textContent='현재 저장 용량을 초과했습니다. 추가 저장 구조가 필요합니다.';return;}
   void saveFacilityBoard(s,posts);
  });
 }
@@ -630,8 +656,8 @@ async function saveFacilityBoard(s,posts){
  try{
   const result=await request(facilityPath(s.id),{requestId:crypto.randomUUID(),baseRevision:s.revision,schemaVersion:1,payload:{posts}},'PUT');
   if(!facilityActive(s))return;if(result.revision!==s.revision+1)throw Error('revision');
-  s.posts=posts;s.revision=result.revision;s.editor=null;s.detail=null;s.filter='전체';s.search='';s.page=1;s.message='등록 완료';
- }catch(e){if(facilityActive(s)){s.loaded=false;s.message=e.status===409?'다른 곳에서 보고서가 변경되었습니다. 다시 불러온 뒤 확인해 주세요.':'저장 결과 미확인 · 다시 불러와 확인해 주세요.';}}
+  const editing=Boolean(s.editor?.edit);facilityCache(s).delete(s.id);s.revision=result.revision;s.editor=null;s.detail=null;s.filter='전체';s.search='';s.page=1;s.message=editing?'수정 완료':'등록 완료';s.busy=false;await loadFacilityBoard(s);
+ }catch(e){if(facilityActive(s)){facilityCache(s).delete(s.id);s.loaded=false;s.message=e.status===409?'다른 곳에서 보고서가 변경되었습니다. 다시 불러온 뒤 확인해 주세요.':'저장 결과 미확인 · 다시 불러와 확인해 주세요.';}}
  finally{if(facilityActive(s)){s.busy=false;drawFacilityBoard(s);}}
 }
 
@@ -661,7 +687,7 @@ function resetLogin(message='',preserveMarker=false){
  $('#operations').hidden=true;$('#operations-open').hidden=true;clearOps();
  if(awsPortalConfig){forgetSession(preserveMarker);awsAccessToken='';directRefreshToken='';authMode='';clearDirectChallenge();}
  clearCleaningDetail();
- epoch++;unmountDetailLocation();account=null;current=null;buildingRows=[];buildingPage=1;unmountBuildingMap();$('#building-pagination')?.replaceChildren();$('#building-grid').replaceChildren();$('#metrics').replaceChildren();$('#unit-grid').replaceChildren();$('#chart').replaceChildren();$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#clean-summary').textContent='';$('#clean-date').textContent='';$('#clean-month').textContent='';cleanView=null;
+ epoch++;unmountDetailLocation();if(account)facilityCaches.delete(account);account=null;current=null;buildingRows=[];buildingPage=1;unmountBuildingMap();$('#building-pagination')?.replaceChildren();$('#building-grid').replaceChildren();$('#metrics').replaceChildren();$('#unit-grid').replaceChildren();$('#chart').replaceChildren();$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#clean-summary').textContent='';$('#clean-date').textContent='';$('#clean-month').textContent='';cleanView=null;
  $('#building-list').hidden=true;$('#dashboard').hidden=true;$('#login').hidden=false;$('#admin-login').hidden=!awsPortalConfig;$('#header-role').textContent='';$('#header-role').hidden=true;$('#profile-open').hidden=true;$('#members-open').hidden=true;$('#profile').hidden=true;$('#password-form').reset();$('#profile-user').textContent='';$('#profile-role').textContent='';$('#profile-error').textContent='';$('#login-form').reset();restoreSignedOutHome();$('#error').textContent=message;
 }
 

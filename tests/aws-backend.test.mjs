@@ -190,3 +190,23 @@ test('cleaning-only legacy registration does not project stale rental metrics',a
 });
 
 test('optional managed unit nickname is projected without changing the stable number',async()=>{const call=fixture();const payload={service_mask:7,units:[{number:'302',label:'본채',status:'공실'}]};assert.equal((await call(write,'staff','b1','portal-summary',{requestId:'label',baseRevision:0,schemaVersion:1,payload}))[0],200);const u=(await call('GET /api/building','customer','b1'))[1].building.units[0];assert.equal(u.number,'302');assert.equal(u.label,'본채');});
+
+test('facility reports enforce author identity, preserve creation, and reject cross-account edits',async()=>{
+ const call=fixture(),kind='facility-reports',p={id:'post1',day:'2026-12-15',kind:'청소',status:'완료',title:'가상',body:'내용',room:'',video:'',writer:'forged',created:'2026-12-15T00:00:00Z'};
+ const body=(posts,baseRevision,requestId)=>({posts,baseRevision,requestId});
+ const put=(sub,id,posts,rev,req)=>call(write,sub,id,kind,{baseRevision:rev,requestId:req,schemaVersion:1,payload:{posts}});
+ assert.equal((await put('staff','b1',[p],0,'one'))[0],200);
+ const view=(await call(read,'staff','b1',kind))[1],original=view.payload.posts[0];
+ assert.equal(original.writer,'staff');assert.equal(original.created,'2026-12-09T00:00:00Z');assert.deepEqual(view.editableIds,['post1']);
+ assert.equal((await call(read,'customer','b1',kind))[0],200);
+ assert.deepEqual((await call(read,'customer','b1',kind))[1].editableIds,[]);
+ assert.equal((await put('customer','b1',[{...original,body:'changed'}],1,'denied'))[0],403);
+ assert.equal((await put('staff','b1',[{...original,writer:'other'}],1,'forged'))[0],403);
+ assert.equal((await put('staff','b1',[],1,'remove'))[0],403);
+ assert.equal((await put('staff','b1',[{...original,body:'edited'}],1,'edit'))[0],200);
+ const edited=(await call(read,'staff','b1',kind))[1].payload.posts[0];
+ assert.equal(edited.body,'edited');assert.equal(edited.created,original.created);assert.ok(edited.edited_at);
+ assert.equal((await put('staff','b1',[original],1,'stale'))[0],409);
+ assert.equal((await call(read,'deputy','b1',kind))[0],404);
+ assert.equal((await put('deputy','b2',[p],0,'deputy1'))[0],200);
+});
