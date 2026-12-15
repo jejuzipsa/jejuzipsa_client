@@ -55,6 +55,89 @@ function reportUpdate(previous,incoming,profile,claims,at){
  return {posts};
 }
 
+
+const scheduleMonth=m=>typeof m==='string'&&/^(20\d\d|2100)-(0[1-9]|1[0-2])$/.test(m);
+const scheduleDay=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&scheduleMonth(d.slice(0,7))&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+const scheduleClock=t=>typeof t==='string'&&(t===''||/^([01]\d|2[0-3]):[0-5]\d$/.test(t));
+function scheduleEvent(p){
+ if(!p||!scheduleDay(p.day)||typeof p.title!=='string'||!p.title.trim()||p.title.length>100||!['기타 업무','청소','계약','시설·수리','방문·미팅','보고서','시설 점검','시설 기타'].includes(p.kind)||!['예정','완료','취소'].includes(p.status)||!scheduleClock(p.time)||!scheduleClock(p.end??'')||(p.end&&(!p.time||p.end<=p.time))||typeof p.memo!=='string'||p.memo.length>1000)return null;
+ if(typeof (p.category??'')!=='string'||(p.category??'').length>40||typeof (p.room??'')!=='string'||(p.room??'').length>40)return null;
+ return {day:p.day,title:p.title.trim(),kind:p.kind,status:p.status,time:p.time,end:p.end||'',memo:p.memo,category:p.category||'',room:p.room||''};
+}
+function scheduleDates(start,p){
+ if(!scheduleDay(start)||!p||!['single','range','repeat'].includes(p.mode))return null;
+ if(p.mode==='single')return [start];
+ const first=new Date(start+'T00:00:00Z');let until,selected;
+ if(p.mode==='range'){
+  if(!scheduleDay(p.end))return null;
+  until=new Date(p.end+'T00:00:00Z');until.setUTCDate(until.getUTCDate()+1);
+ }else{
+  if(!Number.isInteger(p.months)||p.months<1||p.months>12||!Array.isArray(p.weekdays)||!p.weekdays.length||p.weekdays.some(v=>!Number.isInteger(v)||v<0||v>6))return null;
+  selected=new Set(p.weekdays);until=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+p.months,1));
+  until.setUTCDate(Math.min(first.getUTCDate(),new Date(Date.UTC(until.getUTCFullYear(),until.getUTCMonth()+1,0)).getUTCDate()));
+ }
+ const n=(until-first)/86400000;if(n<1||n>366)return null;
+ return Array.from({length:n},(_,i)=>new Date(first.getTime()+i*86400000)).filter(d=>!selected||selected.has(d.getUTCDay())).map(d=>d.toISOString().slice(0,10));
+}
+async function scheduleBuckets(store,id,months){
+ const stored=await Promise.all(months.map(m=>store.get(recordKey(id,'schedule-month-'+m))));
+ const missing=stored.some(x=>!x),legacy=missing?await store.get(recordKey(id,'work-calendar')):null;
+ return {legacy,missing,buckets:months.map((month,i)=>stored[i]?{month,revision:stored[i].revision,events:stored[i].payload.events.map(p=>({...p}))}:{month,revision:0,events:(legacy?.payload?.events||[]).filter(p=>typeof p.day==='string'&&p.day.slice(0,7)===month).map(p=>({...p,end:p.end||'',category:p.category||'',room:p.room||'',version:0}))})};
+}
+async function scheduleWindow(store,id,event,claims,now){
+ if(event.routeKey.startsWith('GET')){
+  const months=[...new Set(String(event.queryStringParameters?.months||'').split(','))];
+  if(months.length>3||months.some(m=>!scheduleMonth(m)))return error(400,'INVALID_SCHEDULE_RANGE');
+  const {buckets}=await scheduleBuckets(store,id,months);
+  const revisions=new Map(String(event.queryStringParameters?.known||'').split(',').map(x=>{const [m,v]=x.split(':');return [m,Number(v)];}));
+  return reply(200,{buckets:buckets.map(b=>b.revision>0&&revisions.get(b.month)===b.revision?{month:b.month,revision:b.revision,unchanged:true}:{...b,events:b.events.filter(p=>!p.deleted)})});
+ }
+ const body=decodeBody(event),p=body?.payload;
+ if(body?.schemaVersion!==1||body.baseRevision!==0||!idIsValid(body.requestId)||!p||!['create','edit','delete'].includes(p.op)||Buffer.byteLength(JSON.stringify(p))>16000)return error(400,'INVALID_SYNC_REQUEST');
+ const marker=recordKey(id,'schedule-mode'),receipt=key(marker.pk,'REQUEST#schedule-window#'+body.requestId);
+ const digest=createHash('sha256').update(JSON.stringify(p)).digest('hex'),prior=await store.get(receipt);
+ const retry=r=>r?.actor===claims.sub&&r.digest===digest?reply(200,r.ack):error(409,'REVISION_CONFLICT');
+ if(prior)return retry(prior);
+ let dates=[],value=null,months;
+ if(p.op==='create'){
+  value=scheduleEvent(p.event);dates=value?scheduleDates(value.day,p.pattern):null;
+  if(!dates?.length||dates.some(d=>!scheduleDay(d)))return error(400,'INVALID_SCHEDULE_RANGE');
+  months=[...new Set(dates.map(d=>d.slice(0,7)))];
+ }else{
+  if(!scheduleDay(p.fromDay)||!idIsValid(p.id)||!Number.isSafeInteger(p.expected)||p.expected<0)return error(400,'INVALID_SCHEDULE');
+  value=p.op==='edit'?scheduleEvent(p.event):null;
+  if(p.op==='edit'&&!value)return error(400,'INVALID_SCHEDULE');
+  months=[...new Set([p.fromDay.slice(0,7),...(value?[value.day.slice(0,7)]:[])])];
+ }
+ const [{buckets,legacy,missing},mode]=await Promise.all([scheduleBuckets(store,id,months),store.get(marker)]);
+ const byMonth=new Map(buckets.map(b=>[b.month,b])),at=now();
+ if(p.op==='create'){
+  for(const day of dates){
+   const b=byMonth.get(day.slice(0,7)),eid=body.requestId+'-'+day;
+   if(!idIsValid(eid)||b.events.some(x=>x.id===eid))return error(409,'REVISION_CONFLICT');
+   b.events.push({...value,day,id:eid,series:body.requestId,version:1,updated_at:at});
+  }
+ }else{
+  const from=byMonth.get(p.fromDay.slice(0,7)),i=from.events.findIndex(x=>x.id===p.id&&x.day===p.fromDay&&!x.deleted);
+  if(i<0||from.events[i].version!==p.expected)return error(409,'REVISION_CONFLICT');
+  const old=from.events[i],version=old.version+1;
+  if(p.op==='delete')from.events[i]={...old,deleted:true,version,updated_at:at};
+  else{
+   const dest=byMonth.get(value.day.slice(0,7)),next={...old,...value,version,updated_at:at};
+   if(dest===from)from.events[i]=next;
+   else{if(dest.events.some(x=>x.id===old.id&&!x.deleted))return error(409,'REVISION_CONFLICT');from.events.splice(i,1);dest.events.push(next);}
+  }
+ }
+ const entries=buckets.map(b=>({item:{...recordKey(id,'schedule-month-'+b.month),revision:b.revision+1,schemaVersion:1,updated_at:at,payload:{events:b.events}},previous:b.revision}));
+ if(entries.some(x=>Buffer.byteLength(JSON.stringify(x.item.payload))>120000))return error(413,'PAYLOAD_TOO_LARGE');
+ const ack={months:buckets.map(b=>b.month),count:p.op==='create'?dates.length:1};
+ const receiptItem={...receipt,actor:claims.sub,digest,ack,expires_at:Math.floor(Date.parse(at)/1000)+86400};
+ const checks=missing?[{key:recordKey(id,'work-calendar'),revision:legacy?.revision||0}]:[];
+ if(!mode)entries.push({item:{...marker,revision:1,updated_at:at,payload:{}},previous:0});
+ if(await store.writeSchedule(entries,receiptItem,checks))return reply(200,ack);
+ return retry(await store.get(receipt));
+}
+
 function canAccess(profile, building) {
   if (!building) return false;
   if (profile.role === 'site_admin') return true;
@@ -596,7 +679,11 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
       const kind = event.pathParameters?.kind;
       if (!idIsValid(kind)) return error(400,'INVALID_RECORD_TYPE');
       // The official record is reserved: clients submit the registration address only.
-      if(kind==='official-address-location')return error(403,'FORBIDDEN');
+      if(kind==='official-address-location'||kind==='schedule-mode'||kind.startsWith('schedule-month-'))return error(403,'FORBIDDEN');
+      if(kind==='schedule-window'){
+        if(profile.role!=='company_admin')return error(403,'FORBIDDEN');
+        return scheduleWindow(store,id,event,claims,now);
+      }
       if(kind==='facility-reports'){if(event.routeKey.startsWith('PUT')&&!reportCanWrite(profile))return error(403,'FORBIDDEN');}
       else if (['owner','sub_admin'].includes(profile.role)) return error(403,'FORBIDDEN');
       const record = recordKey(id,kind==='portal-address'?'official-address-location':kind);
@@ -641,7 +728,9 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
       }
       const item = {...record,revision,updated_at,schemaVersion:body.schemaVersion,payload};
       const marker = {...receipt,actor:claims.sub,digest,ack,expires_at:Math.floor(Date.parse(updated_at)/1000)+86400};
-      if (await store.write(item,marker,body.baseRevision)) return reply(200,ack);
+      const guard=kind==='work-calendar'?recordKey(id,'schedule-mode'):null;
+      if(guard&&await store.get(guard))return error(409,'REVISION_CONFLICT');
+      if (await store.write(item,marker,body.baseRevision,guard)) return reply(200,ack);
       return retryAck(await store.get(receipt));
     } catch {
       return error(503,'AUTH_STORAGE_UNAVAILABLE');
@@ -697,13 +786,25 @@ module.exports.handler = async event => {
         }));
         return {items:(response.Items || []).map(unmarshal),next:response.LastEvaluatedKey?.sk.S};
       },
-      async write(item,receipt,previous) {
+      async writeSchedule(entries,receipt,checks){
+        const condition=revision=>revision===0?{ConditionExpression:'attribute_not_exists(pk)'}:{ConditionExpression:'revision = :previous',ExpressionAttributeValues:{':previous':{N:String(revision)}}};
+        try{
+          await client.send(new TransactWriteItemsCommand({TransactItems:[
+            ...entries.map(({item,previous})=>({Put:{TableName,Item:marshall(item),...condition(previous)}})),
+            ...checks.map(({key,revision})=>({ConditionCheck:{TableName,Key:{pk:{S:key.pk},sk:{S:key.sk}},...condition(revision)}})),
+            {Put:{TableName,Item:marshall(receipt),ConditionExpression:'attribute_not_exists(pk)'}}
+          ]}));
+          return true;
+        }catch(err){if(err.name==='TransactionCanceledException'&&err.CancellationReasons?.some(x=>x.Code==='ConditionalCheckFailed'))return false;throw err;}
+      },
+      async write(item,receipt,previous,guard=null) {
         try {
           await client.send(new TransactWriteItemsCommand({TransactItems:[
             {Put:{TableName,Item:marshall(item),
               ...(previous === 0 ? {ConditionExpression:'attribute_not_exists(pk)'} :
                 {ConditionExpression:'revision = :previous',ExpressionAttributeValues:{':previous':{N:String(previous)}}})}},
-            {Put:{TableName,Item:marshall(receipt),ConditionExpression:'attribute_not_exists(pk)'}}
+            {Put:{TableName,Item:marshall(receipt),ConditionExpression:'attribute_not_exists(pk)'}},
+            ...(guard?[{ConditionCheck:{TableName,Key:{pk:{S:guard.pk},sk:{S:guard.sk}},ConditionExpression:'attribute_not_exists(pk)'}}]:[])
           ]}));
           return true;
         } catch (err) {

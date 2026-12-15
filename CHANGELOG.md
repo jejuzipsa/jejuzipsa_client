@@ -370,3 +370,7 @@ C0004 구현: 사용자가 지정한 1번 머리/보타이, 2번 테두리 있�
 
 ## C0120 — 시설 보고서 본인 수정 및 로딩 개선
 2026-12-16 02:18 KST 이후 | 기준 76e6b64ee77df108f041b74ce514ebac6ed946ad. 사용자 승인: alpha.116 관련 시설 보고서 로딩 개선 및 본인 글 수정 웹/PC. 웹 동일 세션·건물 메모리 캐시 최대 8개, 15초 이내 재진입 재요청 생략, 수동 새로고침, 저장/오류/로그아웃 캐시 무효화. 최초/만료 조회는 기존 인증과 서버 리비전 검증 유지. 작성/수정 시 서버 인증 sub 귀속, 기존 작성자·최초 작성일 유지, 수정 시각 기록, 다른 글 변경/삭제/위조 차단; 기존 username만 있는 글은 동일한 저장 작성자명과 접근권한을 가진 메인관리자만 수정 허용(이전 저장 시점의 작성자 위조 여부는 확인 불가, 레거시 호환 정책). 부관리자는 담당 건물 본인 글만, 건물주는 조회만, 다른 generic API 제한 유지. 웹 상세 수정 버튼은 서버 editableIds 기준, 기존 입력 재사용/동시 수정 충돌 입력 보존. 서버 원본 변경 없이 기존 레코드 구조 유지. CF inline 한계 51,200 bytes 대응으로 검증된 소스 gzip 포장 fallback 추가(요청 데이터 실행 아님), 기존 컴파일 테스트 유지. 실서버 응답시간 미측정, CI/배포/실화면 미검증. 이전 이력 보존.
+
+
+## C0121 — 공용 일정 API 및 반복 일괄 저장
+2026-12-16 KST | 기준 390727709db04b5439cbaabd88d3e5f21364dcbc. 사용자 비용 우선 승인. 신규 schedule-window 건물별 월 bucket 120KB 한도, 최대 3개월 GET 한 번, known revision 동일시 본문 생략(legacy revision 0 제외), 반복 규칙 1회 PUT 최대 366일, 개별 변경분만 전송 및 이벤트 version 검증, 월간 이동/일괄 생성 원자적 transaction. 기존 web work-calendar 읽기 fallback, 첫 새 쓰기 후 구형 PUT 차단, transaction guard로 경쟁 방지, 기존 원본 보존. DynamoDB 월 bucket 재쓰기 비용은 데이터 크기에 비례하므로 고밀도에서 분할 검토. 메인관리자만. 최초 문자열 치환에서 transaction 중복 매칭으로 도구 오류 발생, 커밋 없음; 기존 write를 먼저 변경 후 별도 writeSchedule 삽입으로 재시도. UI/PC 후속 연결 예정. AWS 실데이터 직접 변경 없음, CI/배포/실제 성능 미검증. 공식 참고 https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/read-write-operations.html ; https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html . 이전 이력 보존.

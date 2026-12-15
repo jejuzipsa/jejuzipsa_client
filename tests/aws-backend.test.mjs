@@ -17,13 +17,15 @@ function fixture(resolveAddress) {
     get:k=>items.get(name(k)),
     buildings:()=>({items:[...items.entries()].filter(([k])=>k.startsWith('BUILDING/')).map(([,v])=>v)}),
     insertOnce(item){if(items.has(name(item)))return false;items.set(name(item),item);return true;},
-    write(item,receipt,expected){
+    writeSchedule(entries,receipt,checks){if(items.has(name(receipt))||entries.some(e=>(items.get(name(e.item))?.revision||0)!==e.previous)||checks.some(e=>(items.get(name(e.key))?.revision||0)!==e.revision))return false;for(const e of entries)items.set(name(e.item),e.item);items.set(name(receipt),receipt);return true;},
+    write(item,receipt,expected,guard){
+      if(guard&&items.has(name(guard)))return false;
       if((items.get(name(item))?.revision||0)!==expected||items.has(name(receipt)))return false;
       items.set(name(item),item);items.set(name(receipt),receipt);return true;
     }
   },()=> '2026-12-09T00:00:00Z',null,null,null,resolveAddress);
-  return async (routeKey,sub,buildingId,kind,body,token_use='access')=>{
-    const result=await handler({routeKey,pathParameters:{buildingId,kind},body:JSON.stringify(body),
+  return async (routeKey,sub,buildingId,kind,body,token_use='access',queryStringParameters)=>{
+    const result=await handler({routeKey,pathParameters:{buildingId,kind},queryStringParameters,body:JSON.stringify(body),
       requestContext:sub?{authorizer:{jwt:{claims:{sub,token_use}}}}:{}});
     return [result.statusCode,JSON.parse(result.body)];
   };
@@ -209,4 +211,24 @@ test('facility reports enforce author identity, preserve creation, and reject cr
  assert.equal((await put('staff','b1',[original],1,'stale'))[0],409);
  assert.equal((await call(read,'deputy','b1',kind))[0],404);
  assert.equal((await put('deputy','b2',[p],0,'deputy1'))[0],200);
+});
+
+test('schedule window finite recurrence, legacy and delta protection',async()=>{
+ const call=fixture(),kind='schedule-window',old={id:'old',day:'2026-12-11',title:'Old',kind:'청소',status:'예정',time:'',memo:''};
+ const put=(payload,requestId)=>call(write,'staff','b1',kind,{baseRevision:0,schemaVersion:1,requestId,payload});
+ const get=(months,known='')=>call(read,'staff','b1',kind,undefined,'access',{months,known});
+ assert.equal((await call(write,'staff','b1','work-calendar',{baseRevision:0,schemaVersion:1,requestId:'legacy',payload:{events:[old]}}))[0],200);
+ assert.equal((await get('2026-12'))[1].buckets[0].events[0].id,'old');
+ const event={day:'2026-12-15',title:'Repeat',kind:'청소',status:'예정',time:'09:00',end:'10:00',memo:''},create={op:'create',event,pattern:{mode:'repeat',months:1,weekdays:[1,3,5]}};
+ const result=await put(create,'series');assert.equal(result[0],200);assert.equal(result[1].count,13);assert.deepEqual(await put(create,'series'),result);
+ const dec=(await get('2026-12'))[1].buckets[0];assert.ok(dec.events.some(p=>p.id==='old'));
+ assert.equal((await get('2026-12','2026-12:'+dec.revision))[1].buckets[0].unchanged,true);
+ const first=dec.events.find(p=>p.series==='series');
+ assert.equal((await put({op:'edit',id:first.id,fromDay:first.day,expected:first.version,event:{...event,day:'2027-01-02',title:'Moved'}},'move'))[0],200);
+ assert.equal((await put({op:'edit',id:first.id,fromDay:first.day,expected:first.version,event},'stale'))[0],409);
+ assert.ok((await get('2027-01'))[1].buckets[0].events.some(p=>p.id===first.id&&p.title==='Moved'));
+ assert.equal((await get('2026-12'))[1].buckets[0].events.some(p=>p.id===first.id),false);
+ assert.equal((await call(write,'staff','b1','work-calendar',{baseRevision:1,schemaVersion:1,requestId:'old-client',payload:{events:[]}}))[0],409);
+ assert.equal((await call(read,'customer','b1',kind,undefined,'access',{months:'2026-12'}))[0],403);
+ assert.equal((await call(read,'staff','b1','schedule-month-2026-12'))[0],403);
 });
