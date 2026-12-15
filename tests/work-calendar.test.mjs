@@ -71,3 +71,13 @@ test('calendar navigation renders real SVG chevrons and colour-only hover',()=>{
  assert.match(css,/button\.calendar-nav-arrow:hover:not\(:disabled\)[^{}]*\{[^}]*background:transparent;box-shadow:none/);
  for(const id of ['clean-prev','clean-next','clean-back-days','clean-forward-days'])assert.match(h,new RegExp('class="calendar-nav-arrow calendar-nav-(prev|next)" id="'+id+'" aria-label="[^"]+"><svg'));
 });
+
+test('report title follows chosen date and does not duplicate its prefix; optional location survives',()=>{
+ assert.equal(run("facilityTitle('2026-12-15','','가상건물','계단','청소','완료')"),'26.12.15 가상건물 계단 청소 완료');
+ assert.equal(run("facilityTitle('2026-12-15','25.01.01 수리 의견','가상','계단','시설·수리','완료')"),'26.12.15 수리 의견');
+ const row={id:'test',day:'2026-12-15',kind:'청소',status:'완료',title:'가상',body:'내용',room:'',location:'옥상',writer:'test',created:'2026-12-15T00:00:00Z',video:''};
+ assert.equal(run('facilityPost('+JSON.stringify(row)+').location'),'옥상');
+ assert.equal(run('facilityDisplayTitle('+JSON.stringify({...row,title:'26.12.15 가상'})+')'),'26.12.15 가상');
+ assert.match(code,/body.addEventListener\('focus',\(\)=>fillTitle\(\)\)/);
+ assert.match(css,/\.compose-date\{width:175px\}/);
+});

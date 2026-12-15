@@ -143,3 +143,21 @@ button.calendar-nav-arrow:disabled{opacity:.4;cursor:default}
 @media (prefers-reduced-motion:reduce){button.calendar-nav-arrow{transition:none}}
 
 .building-card .building-service,#building-service{color:#526578;font-weight:700;font-size:13px;margin:0}.building-card .building-service{margin-top:-4px}
+
+/* Full composer view; metadata controls keep comfortable intrinsic widths. */
+.report-composing .tabs,.report-composing>.dash-head,.report-composing #facility-calendar,.report-composing #legacy-cleaning,.report-composing #dashboard-note{display:none}
+.report-composing #facility-board{margin-top:0}
+.facility-compose{max-width:1000px;margin:auto}
+.facility-compose-form{display:grid;gap:14px;min-width:0}
+.compose-meta{display:flex;align-items:end;flex-wrap:wrap;gap:10px 14px}
+.compose-field{display:grid;gap:5px;min-width:0;font-size:14px}
+.compose-field[hidden]{display:none}
+.compose-field input,.compose-field select,.compose-field textarea{box-sizing:border-box;width:100%;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:9px;font:inherit;background:white;color:inherit}
+.compose-date{width:175px}.compose-kind{width:150px}.compose-state{width:112px}.compose-place{width:148px}.compose-other{width:220px;max-width:100%}
+.compose-body{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:white}
+.compose-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px;background:var(--soft);border-bottom:1px solid var(--line)}
+.compose-media-button{display:inline-flex;align-items:center;gap:6px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:white;color:inherit}
+.compose-media-button:disabled{opacity:.5;cursor:not-allowed}
+.compose-body>.compose-field{padding:12px}
+.compose-body textarea{min-height:300px;resize:vertical;border:0;padding:4px;line-height:1.6}
+@media(max-width:560px){.compose-meta{gap:8px}.compose-date{width:160px}.compose-kind{width:128px}.compose-state{width:100px}.compose-place{width:138px}.compose-toolbar small{flex-basis:100%}.compose-body textarea{min-height:250px}}

@@ -455,6 +455,15 @@ function facilityVideo(value){
   return /^[A-Za-z0-9_-]{11}$/.test(id||'')?'https://www.youtube.com/watch?v='+id:null;
  }catch{return null;}
 }
+const facilityPlaces=['계단','복도','옥상','주차장','외부','공용부','호실','기타'];
+const facilityKindLabel=k=>({'시설·수리':'수리','시설 점검':'점검','시설 기타':'기타'}[k]||k);
+const facilityShortDate=day=>day.slice(2).replace(/-/g,'.');
+function facilityTitle(day,title,building,place,kind,status){
+ const subject=String(title||'').trim().replace(/^\d{2}\.\d{2}\.\d{2}(?:\s+|$)/,'').trim();
+ return facilityShortDate(day)+' '+(subject||[building,place,facilityKindLabel(kind),status].filter(Boolean).join(' '));
+}
+function facilityPlace(p){return p.room?(p.room.endsWith('호')?p.room:p.room+'호'):(p.location||'');}
+function facilityDisplayTitle(p){return /^\d{2}\.\d{2}\.\d{2}\s/.test(p.title)?p.title:facilityShortDate(p.day)+' '+p.title;}
 function facilityPost(row){
  if(!row||typeof row.id!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(row.id)||!workDayValid(row.day)||
  !facilityKinds.includes(row.kind)||!workStates.includes(row.status)||
@@ -462,9 +471,9 @@ function facilityPost(row){
  typeof row.body!=='string'||!row.body.trim()||row.body.length>10000||
  typeof row.room!=='string'||row.room.length>40||typeof row.writer!=='string'||row.writer.length>160||
  typeof row.created!=='string'||!Number.isFinite(Date.parse(row.created))||
- typeof row.video!=='string')return null;
+ typeof row.video!=='string'||(row.location!==undefined&&(typeof row.location!=='string'||row.location.length>80)))return null;
  const video=facilityVideo(row.video);if(video===null)return null;
- return {id:row.id,day:row.day,kind:row.kind,status:row.status,title:row.title.trim(),body:row.body.trim(),room:row.room.trim(),writer:row.writer,created:row.created,video};
+ return {id:row.id,day:row.day,kind:row.kind,status:row.status,title:row.title.trim(),body:row.body.trim(),room:row.room.trim(),writer:row.writer,created:row.created,video,...(row.location!==undefined?{location:row.location.trim()}: {})};
 }
 function facilityRecord(record){
  if(record?.schemaVersion!==1||!Number.isSafeInteger(record.revision)||record.revision<1||!Array.isArray(record.payload?.posts))throw Error('format');
@@ -475,7 +484,7 @@ function facilityRecord(record){
 function facilityPath(id){return '/api/v1/buildings/'+encodeURIComponent(id)+'/records/facility-reports';}
 function facilityActive(s){return facilityBoard===s&&s.account===account&&current?.id===s.id&&!$('#dashboard').hidden&&!$('#cleaning').hidden;}
 function unmountFacilityBoard(){
- facilityBoard=null;const host=$('#facility-board');if(host){host.hidden=true;host.replaceChildren();}
+ facilityBoard=null;$('#dashboard')?.classList.remove('report-composing');const host=$('#facility-board');if(host){host.hidden=true;host.replaceChildren();}
 }
 function mountFacilityBoard(data){
  if(!workAllowed(data))return;
@@ -495,12 +504,14 @@ async function loadFacilityBoard(s){
 }
 function facilityFiltered(s){
  const q=s.search.trim().toLocaleLowerCase('ko');
- return s.posts.filter(p=>(s.filter==='전체'||p.kind===s.filter)&&(!q||[p.title,p.body,p.room,p.writer].join(' ').toLocaleLowerCase('ko').includes(q))).sort((a,b)=>b.day.localeCompare(a.day)||b.created.localeCompare(a.created));
+ return s.posts.filter(p=>(s.filter==='전체'||p.kind===s.filter)&&(!q||[p.title,p.body,p.room,p.location,p.writer].join(' ').toLocaleLowerCase('ko').includes(q))).sort((a,b)=>b.day.localeCompare(a.day)||b.created.localeCompare(a.created));
 }
 function drawFacilityBoard(s){
  if(!facilityActive(s))return;
- const host=$('#facility-board'),head=make('div','work-head');
- head.append(make('h2','','시설 관리 보고'),workButton('+ 글 작성',()=>{if(s.loaded&&!s.busy){s.editor={};s.detail=null;drawFacilityBoard(s);}}));
+ const host=$('#facility-board');$('#dashboard').classList.toggle('report-composing',Boolean(s.editor));
+ if(s.editor){host.replaceChildren();drawFacilityEditor(s,host);return;}
+ const head=make('div','work-head');
+ head.append(make('h2','','시설 관리 보고'),workButton('+ 글 작성',()=>{if(s.loaded&&!s.busy){s.editor={};s.detail=null;drawFacilityBoard(s);host.scrollIntoView({block:'start'});}}));
  const tools=make('div','work-tools'),filter=make('select'),search=make('input');
  filter.setAttribute('aria-label','업무 종류');for(const name of ['전체',...facilityKinds]){const opt=make('option','',name);opt.value=name;filter.append(opt);}filter.value=s.filter;
  search.type='search';search.placeholder='제목·내용·호실 검색';search.value=s.search;search.setAttribute('aria-label','보고서 검색');
@@ -514,8 +525,8 @@ function drawFacilityBoard(s){
  const list=make('div','facility-list');
  for(const post of rows.slice((s.page-1)*10,s.page*10)){
   const item=make('button','facility-post');item.type='button';
-  const meta=make('div','facility-meta');meta.append(make('span','',post.day+' · '+post.kind+(post.room?' · '+post.room+'호':'')),make('span','facility-state',post.status));
-  item.append(meta,make('strong','',post.title),make('small','muted',post.writer||'작성자 미기록'));
+  const meta=make('div','facility-meta');meta.append(make('span','',post.day+' · '+post.kind+(facilityPlace(post)?' · '+facilityPlace(post):'')),make('span','facility-state',post.status));
+  item.append(meta,make('strong','',facilityDisplayTitle(post)),make('small','muted',post.writer||'작성자 미기록'));
   item.disabled=s.busy;item.addEventListener('click',()=>{s.detail=post;s.editor=null;drawFacilityBoard(s);});
   list.append(item);
  }
@@ -524,32 +535,66 @@ function drawFacilityBoard(s){
  if(pages>1){const nav=make('div','work-tools');nav.append(workButton('이전',()=>{s.page=Math.max(1,s.page-1);drawFacilityBoard(s);}),make('span','',s.page+' / '+pages),workButton('다음',()=>{s.page=Math.min(pages,s.page+1);drawFacilityBoard(s);}));host.append(nav);}
  if(s.detail){
   const p=s.detail,box=make('article','work-editor');
-  box.append(make('h3','',p.day+' '+p.title+(p.title.endsWith('보고')?'':' 보고')),make('p','muted',p.kind+' · '+p.status+(p.room?' · '+p.room+'호':'')),make('p','work-memo',p.body));
+  box.append(make('h3','',facilityDisplayTitle(p)),make('p','muted',p.kind+' · '+p.status+(facilityPlace(p)?' · '+facilityPlace(p):'')),make('p','work-memo',p.body));
   if(p.video){const a=make('a','','YouTube 영상 보기');a.href=p.video;a.target='_blank';a.rel='noopener noreferrer';box.append(a);}
   box.append(workButton('닫기',()=>{s.detail=null;drawFacilityBoard(s);}));host.append(box);
  }
  if(s.editor)drawFacilityEditor(s,host);
 }
 function drawFacilityEditor(s,host){
- const box=make('div','work-editor'),form=make('form','work-form');
- box.append(make('h3','','작업 보고 작성'));host.append(box);box.append(form);
- const field=(label,tag,type,initial,opts)=>{const wrap=make('label','work-field',label),el=make(tag);if(type)el.type=type;if(opts)for(const v of opts){const opt=make('option','',v);opt.value=v;el.append(opt);}el.value=initial;el.disabled=s.busy||!s.loaded;wrap.append(el);form.append(wrap);return el;};
- const draft=s.editor;
- const day=field('작업 날짜','input','date',draft.day||todayKey());day.required=true;
- const kind=field('업무 종류','select',null,draft.kind||facilityKinds[0],facilityKinds);
- const room=field('호실 (선택)','input','text',draft.room||'');room.maxLength=40;
- const state=field('상태','select',null,draft.status||'예정',workStates);
- const title=field('제목','input','text',draft.title||'');title.required=true;title.maxLength=160;
- const video=field('YouTube URL (선택)','input','url',draft.video||'');video.maxLength=500;
- const body=field('보고 내용','textarea',null,draft.body||'');body.rows=6;body.maxLength=10000;body.required=true;
- const actions=make('div','work-actions'),save=make('button','','등록');save.type='submit';save.disabled=s.busy||!s.loaded;
- actions.append(workButton('취소',()=>{if(!s.busy){s.editor=null;drawFacilityBoard(s);}}),save);form.append(actions);
+ const draft=s.editor,box=make('div','facility-compose'),form=make('form','facility-compose-form');
+ const close=()=>{if(s.busy)return;if((draft.title||draft.body||draft.video)&&!confirm('작성 중인 내용을 취소할까요?'))return;s.editor=null;drawFacilityBoard(s);};
+ const head=make('div','work-head');head.append(make('h2','','시설 관리 보고 작성'),workButton('목록으로',close));box.append(head,make('p','muted',current.building_name));host.append(box);box.append(form);
+ const notice=make('p','facility-status muted',s.message);notice.setAttribute('role','status');form.append(notice);
+ if(!s.loaded&&!s.busy)form.append(workButton('다시 불러오기',()=>loadFacilityBoard(s)));
+ const field=(parent,label,tag,type,initial,opts,cls='')=>{
+  const wrap=make('label','compose-field '+cls,label),el=make(tag);if(type)el.type=type;
+  if(opts)for(const value of opts){const opt=make('option','',value.label??value);opt.value=value.value??value;el.append(opt);}
+  el.value=initial;el.disabled=s.busy||!s.loaded;wrap.append(el);parent.append(wrap);return [el,wrap];
+ };
+ const meta=make('div','compose-meta');form.append(meta);
+ const [day]=field(meta,'날짜','input','date',draft.day||todayKey(),null,'compose-date');day.required=true;
+ const [kind]=field(meta,'종류','select',null,draft.kind||facilityKinds[0],facilityKinds.map(k=>({label:facilityKindLabel(k),value:k})),'compose-kind');
+ const [state]=field(meta,'상태','select',null,draft.status||'완료',workStates,'compose-state');
+ const loc=make('div','compose-meta');form.append(loc);
+ const [place]=field(loc,'위치','select',null,draft.place||'계단',facilityPlaces,'compose-place');
+ const rooms=(current.units||[]).map(u=>String(u.number)).filter(Boolean);
+ const [room,rwrap]=field(loc,'호실','select',null,draft.room||'',[{label:'호실 선택',value:''},...rooms.map(v=>({label:v.endsWith('호')?v:v+'호',value:v}))],'compose-place');
+ const [other,owrap]=field(loc,'기타 위치','input','text',draft.other||'',null,'compose-other');other.maxLength=80;
+ const [title]=field(form,'제목','input','text',draft.title||'');title.maxLength=160;title.placeholder='비워두면 자동 생성';
+ const editor=make('div','compose-body'),bar=make('div','compose-toolbar');editor.append(bar);form.append(editor);
+ const mediaButton=(label,paths,action,disabled=false)=>{
+  const btn=workButton('',action,'compose-media-button');btn.disabled=disabled||s.busy||!s.loaded;btn.setAttribute('aria-label',label);
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:'22',height:'22',fill:'none',stroke:'currentColor','stroke-width':'1.7','aria-hidden':'true'}))svg.setAttribute(k,v);
+  for(const d of paths){const path=document.createElementNS(ns,'path');path.setAttribute('d',d);svg.append(path);}
+  btn.append(svg,make('span','',label));bar.append(btn);return btn;
+ };
+ const resolved=()=>place.value==='호실'?(room.value?(room.value.endsWith('호')?room.value:room.value+'호'):'호실'):place.value==='기타'?(other.value.trim()||'기타'):place.value;
+ function fillTitle(force=false){
+  if(workDayValid(day.value)&&(force||!title.value.trim()||draft.autoTitle)){title.value=facilityTitle(day.value,'',current.building_name,resolved(),kind.value,state.value);draft.autoTitle=true;draft.title=title.value;}
+ }
+ function capture(){Object.assign(draft,{day:day.value,kind:kind.value,status:state.value,place:place.value,room:room.value,other:other.value,title:title.value,video:video.value,body:body.value});}
+ function changeMeta(){rwrap.hidden=place.value!=='호실';owrap.hidden=place.value!=='기타';room.required=place.value==='호실';if(draft.autoTitle)fillTitle();capture();}
+ mediaButton('카메라',['M3 6h4l2-2h6l2 2h4v14H3z','M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0'],()=>{},true);
+ mediaButton('갤러리',['M3 4h18v16H3z','M3 17l6-6 4 4 3-3 5 5','M15 8h.01'],()=>{},true);
+ mediaButton('YouTube',['M3 5h18v14H3z','M10 9l5 3-5 3z'],()=>{fillTitle();vwrap.hidden=false;draft.videoOpen=true;video.focus();});
+ bar.append(make('small','muted','사진 첨부는 저장 기능 연결 후 사용 가능'));
+ const [video,vwrap]=field(editor,'YouTube URL','input','url',draft.video||'');video.maxLength=500;vwrap.hidden=!draft.video&&!draft.videoOpen;
+ const [body]=field(editor,'보고 내용','textarea',null,draft.body||'');body.rows=12;body.maxLength=10000;body.required=true;body.placeholder='보고 내용을 작성하세요.';
+ for(const el of [day,kind,state,place,room,other])el.addEventListener('change',changeMeta);
+ title.addEventListener('input',()=>{draft.autoTitle=false;capture();});
+ body.addEventListener('focus',()=>fillTitle());body.addEventListener('input',capture);video.addEventListener('input',capture);
+ changeMeta();
+ const actions=make('div','work-actions'),save=make('button','primary','등록');save.type='submit';save.disabled=s.busy||!s.loaded;
+ actions.append(workButton('취소',close),save);form.append(actions);
  form.addEventListener('submit',e=>{
   e.preventDefault();if(!facilityActive(s)||s.busy||!s.loaded)return;
-  const post=facilityPost({id:crypto.randomUUID(),day:day.value,kind:kind.value,room:room.value,status:state.value,title:title.value,video:video.value,body:body.value,writer:String(account.username||''),created:new Date().toISOString()});
-  if(!post){host.querySelector('.facility-status').textContent='날짜·제목·본문·YouTube URL을 확인해 주세요.';return;}
-  const posts=[...s.posts,post];if(new TextEncoder().encode(JSON.stringify({posts})).length>350000){host.querySelector('.facility-status').textContent='현재 저장 용량을 초과했습니다. 추가 저장 구조가 필요합니다.';return;}
-  s.editor=post;void saveFacilityBoard(s,posts);
+  fillTitle();capture();
+  const post=facilityPost({id:draft.id||(draft.id=crypto.randomUUID()),day:day.value,kind:kind.value,room:place.value==='호실'?room.value:'',location:resolved(),status:state.value,title:facilityTitle(day.value,title.value,current.building_name,resolved(),kind.value,state.value),video:video.value,body:body.value,writer:String(account.username||''),created:new Date().toISOString()});
+  if(!post){notice.textContent='날짜·제목·본문·YouTube URL을 확인해 주세요.';return;}
+  if(s.posts.some(p=>p.id===post.id)){s.editor=null;s.message='이미 등록된 보고서입니다.';drawFacilityBoard(s);return;}
+  const posts=[...s.posts,post];if(new TextEncoder().encode(JSON.stringify({posts})).length>350000){notice.textContent='현재 저장 용량을 초과했습니다. 추가 저장 구조가 필요합니다.';return;}
+  void saveFacilityBoard(s,posts);
  });
 }
 async function saveFacilityBoard(s,posts){
