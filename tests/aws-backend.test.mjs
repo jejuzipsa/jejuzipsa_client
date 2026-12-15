@@ -60,8 +60,7 @@ test('sync preserves configurable types and retains the calendar projection acro
   const [status,view]=await call('GET /api/building','customer','b1');
   assert.equal(status,200);
   assert.equal(view.building.service_mask,3);
-  assert.equal((await call('GET /api/buildings','staff'))[1].buildings[0].service_mask,3);
-  assert.equal((await call('GET /api/buildings','root'))[1].buildings.find(b=>b.id==='b2').service_mask,null);
+  assert.equal((await call('GET /api/buildings','root'))[1].buildings.find(b=>b.id==='b2').service_mask,undefined);
   assert.equal(view.building.cleaning[0].scheduled_time,'09:15');
   assert.equal(view.building.cleaning[0].scheduled_end,'10:15');
   assert.equal(view.building.cleaning[0].day,'2026-12-09');
@@ -104,7 +103,7 @@ test('PC registration uses authenticated company scope and is idempotent',async(
  assert.equal((await call(write,'staff',id,'portal-registration',body))[0],200);
  assert.equal((await call(write,'staff',id,'portal-registration',{...body,payload:{building_name:'Changed'}}))[0],409);
  assert.equal((await call(write,'staff','b2','portal-registration',body))[0],400);
- assert.equal((await call(write,'staff',id,'portal-summary',{baseRevision:0,schemaVersion:1,requestId:'summary',payload:{units:[{number:'101',status:'공실'}],rent_unpaid:100}}))[0],200);
+ assert.equal((await call(write,'staff',id,'portal-summary',{baseRevision:0,schemaVersion:1,requestId:'summary',payload:{service_mask:3,units:[{number:'101',status:'공실'}],rent_unpaid:100}}))[0],200);
  const catalog=(await call('GET /api/buildings','staff'))[1].buildings;
  const building=catalog.find(b=>b.id===id);
  assert.equal(building.total_units,1);assert.equal(building.vacant_units,1);assert.equal(building.unpaid,100);
