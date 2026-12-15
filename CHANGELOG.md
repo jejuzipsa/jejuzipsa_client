@@ -358,3 +358,7 @@ C0004 구현: 사용자가 지정한 1번 머리/보타이, 2번 테두리 있�
 
 ## C0117 — PC 설치 안내 버전 갱신 및 미동기화 재조사
 2026-12-16 01:44 KST | 사용자: 기존 건물 웹 관리 유형 미동기화 지속. 웹 C0116 배포/CI 성공. public/app.js는 service_mask 유효 정수 미수신 시 미동기화 표시, backend/portal.cjs는 portal-summary 누락 또는 유형 누락 시 미확인 유지. 실제 사용자 건물 레코드 및 PC 연결/리비전 미확인. PC P0171 alpha.114 CI 49589925599 성공, P0172 alpha.115 빌드 진행 중. 발견: public/version.json은 alpha.73으로 남아 있고 PC update_check가 이 파일을 사용, AWS 배포는 저장소 파일 그대로 게시 및 비교. 따라서 웹 설치 안내 및 자동 업데이트가 구버전으로 남는 문제 확인. GitHub 실제 alpha.114 설치형 릴리스 자산의 크기/sha256/배포 시각/URL을 검증하여 manifest만 갱신. 관리 유형을 임의로 추정하거나 AWS 실제 원장 변경하지 않음. 사용자 PC에서 설치 버전 및 AWS 동기화 창 해당 건물의 리비전/오류 확인 필요. 새 웹 CI/배포 검증 전, 이전 이력 보존.
+
+
+## C0118 — 시설관리 보고 편집기 하단 버튼 정렬
+2026-12-16 02:03 KST | 기준 315f698a7b59ec4061d614234ada190943967ef3. 사용자 화면에서 취소/등록 높이 및 수직 정렬 불일치 확인. 원인 public/style.css 공통 .primary의 margin-top:10px, padding:15px 18px와 일반 button의 padding:12px 18px 차이. 시설관리 보고 편집기의 .facility-compose-form > .work-actions > button만 공통 margin:0, width:80px, min-height:44px, padding:10px 14px, flex 중앙 정렬, font-size:14px, line-height:1.4, border-radius:9px으로 통일. 기존 색상, 등록/취소 기능, 다른 화면 버튼 유지. CSS 캐시 버전 갱신. PC 코드/DB/AWS 데이터 변경 없음. 웹 CI 및 실제 브라우저 검증 전. 이전 이력 보존.

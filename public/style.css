@@ -163,3 +163,7 @@ button.calendar-nav-arrow:disabled{opacity:.4;cursor:default}
 @media(max-width:560px){.compose-meta{gap:8px}.compose-date{width:160px}.compose-kind{width:128px}.compose-state{width:100px}.compose-place{width:138px}.compose-toolbar small{flex-basis:100%}.compose-body textarea{min-height:250px}}
 
 .compose-media-button[aria-pressed=true]{background:#e1edf7;border-color:#a9c3db;color:#285780}
+
+/* Facility report footer: equal action buttons, without login primary spacing. */
+.facility-compose-form>.work-actions{align-items:stretch;gap:8px}
+.facility-compose-form>.work-actions>button{box-sizing:border-box;width:80px;min-height:44px;margin:0;padding:10px 14px;display:inline-flex;align-items:center;justify-content:center;text-align:center;font-size:14px;line-height:1.4;border-radius:9px;flex:0 0 auto}
