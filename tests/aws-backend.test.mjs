@@ -60,6 +60,7 @@ test('sync preserves configurable types and retains the calendar projection acro
   const [status,view]=await call('GET /api/building','customer','b1');
   assert.equal(status,200);
   assert.equal(view.building.service_mask,3);
+  assert.equal((await call('GET /api/buildings','staff'))[1].buildings[0].service_mask,3);
   assert.equal((await call('GET /api/buildings','root'))[1].buildings.find(b=>b.id==='b2').service_mask,undefined);
   assert.equal(view.building.cleaning[0].scheduled_time,'09:15');
   assert.equal(view.building.cleaning[0].scheduled_end,'10:15');
@@ -174,4 +175,16 @@ test('manual work calendar record stays separate from summary and within existin
  assert.equal((await call(read,'staff','b2','work-calendar'))[0],404);
  assert.equal((await call(read,'staff','b1','portal-summary'))[0],404);
  const view=(await call('GET /api/building','customer','b1'))[1].building;assert.equal(view.events,undefined);
+});
+
+test('cleaning-only legacy registration does not project stale rental metrics',async()=>{
+ const call=fixture();
+ const payload={service_mask:1,units:[{number:'101',status:'공실',rent_unpaid:100}],rent_unpaid:100,rent_received:200,fee_received:50,monthly:[200],cleaning:[]};
+ assert.equal((await call(write,'staff','b1','portal-summary',{requestId:'clean-only',baseRevision:0,schemaVersion:1,payload}))[0],200);
+ const list=(await call('GET /api/buildings','customer'))[1].buildings[0];
+ assert.equal(list.service_mask,1);assert.equal(list.total_units,0);assert.equal(list.unpaid,0);
+ const detail=(await call('GET /api/building','customer','b1'))[1].building;
+ assert.equal(detail.service_mask,1);assert.deepEqual(detail.units,[]);assert.deepEqual(detail.monthly,[]);
+ for(const k of ['rent_received','fee_received','rent_unpaid','fee_unpaid'])assert.equal(detail[k],0);
+ assert.deepEqual((await call(read,'staff','b1','portal-summary'))[1].payload,payload);
 });

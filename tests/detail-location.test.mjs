@@ -40,3 +40,13 @@ test('detail viewers use available content width for responsive side-by-side or 
  assert.equal(evalJSON('selectedPin({source:"aws",id:"x",building_name:"test"},[{id:"x",service_mask:3,location:{source:"juso",e:910000,n:1490000}}])').kind,'(청소,임대)');
  assert.match(a,/kind:pinServiceType\(b.service_mask\)/);
  });
+
+test('rental widgets require a confirmed rental or full management type on AWS',()=>{
+ const show=(mask,source='aws')=>evalJSON('buildingShowsRent('+JSON.stringify({source,service_mask:mask})+')');
+ assert.deepEqual([1,2,3,4,5,6,7,null,0,'3'].map(x=>show(x)),[false,true,true,true,true,true,true,false,false,false]);
+ assert.equal(show(undefined,'demo'),true);assert.equal(show(undefined,'pc-test'),false);
+ assert.match(a,/else if\(buildingShowsRent\(b\)\)card.append/);
+ assert.match(a,/grid.hidden=!rent/);
+ assert.match(a,/\['units','reports'\].includes\(el.dataset.tab\)/);
+ assert.ok(h.includes('id="rent-chart-panel"'));
+});

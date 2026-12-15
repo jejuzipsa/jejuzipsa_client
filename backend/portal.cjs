@@ -123,12 +123,12 @@ function mapLocation(record){
 }
 function serviceMask(value){return Number.isInteger(value)&&value>=1&&value<=7?(value&4?7:value):null;}
 function summaryOf(building, record) {
-  const p = record?.payload || {};
+  const p = record?.payload || {}, mask=serviceMask(p.service_mask), rent=mask===null||Boolean(mask&2);
   const finite = value => Number.isFinite(value) ? value : 0;
   return {
-    id:building.id, building_name:building.building_name, source:'aws', service_mask:serviceMask(p.service_mask),
+    id:building.id, building_name:building.building_name, source:'aws', service_mask:mask,
     updated_at:record?.updated_at || building.updated_at,
-    units:Array.isArray(p.units) ? p.units.map(u => ({
+    units:rent&&Array.isArray(p.units) ? p.units.map(u => ({
       number:String(u?.number ?? ''), status:String(u?.status ?? ''),
       rent_unpaid:finite(u?.rent_unpaid), fee_unpaid:finite(u?.fee_unpaid)
     })) : [],
@@ -137,9 +137,9 @@ function summaryOf(building, record) {
       status:String(c?.status ?? ''), room:String(c?.room ?? ''), memo:String(c?.memo ?? ''),
       scheduled_time:c?.scheduled_time ?? null, scheduled_end:c?.scheduled_end ?? null, completed_at:c?.completed_at ?? null
     })) : [],
-    rent_received:finite(p.rent_received), fee_received:finite(p.fee_received),
-    rent_unpaid:finite(p.rent_unpaid), fee_unpaid:finite(p.fee_unpaid),
-    monthly:Array.isArray(p.monthly) ? p.monthly.map(finite) : []
+    rent_received:rent?finite(p.rent_received):0, fee_received:rent?finite(p.fee_received):0,
+    rent_unpaid:rent?finite(p.rent_unpaid):0, fee_unpaid:rent?finite(p.fee_unpaid):0,
+    monthly:rent&&Array.isArray(p.monthly) ? p.monthly.map(finite) : []
   };
 }
 
@@ -514,8 +514,7 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
         const page = await store.buildings(last);
         const visible=page.items.filter(b=>canAccess(profile,b));
         const buildings=[];
-        // Only read summaries of authorized PC-registered buildings; keep
-        // existing manual catalog entries compatible and cap concurrency.
+        // Read summaries of all authorized buildings, including legacy registrations.
         for(let i=0;i<visible.length;i+=8){
           buildings.push(...await Promise.all(visible.slice(i,i+8).map(async b=>{
             const base={id:b.id,building_name:b.building_name,source:'aws',updated_at:b.updated_at,total_units:b.total_units??0,vacant_units:b.vacant_units??0,unpaid:b.unpaid??0};
@@ -523,9 +522,8 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
             const location=mapLocation(addressRecord);
             if(location)base.location=location;
             if(addressRecord?.payload?.address){base.address=addressRecord.payload.address.road||addressRecord.payload.address.jibun;base.locationStatus=addressRecord.payload.status;}
-            if(!b.pc_registered)return base;
             const record=await store.get(recordKey(b.id,'portal-summary'));
-            if(!record)return base;
+            if(!record||!b.pc_registered&&!serviceMask(record.payload?.service_mask))return base;
             const summary=summaryOf(b,record);
             return {...base,service_mask:summary.service_mask,updated_at:summary.updated_at,total_units:summary.units.length,vacant_units:summary.units.filter(u=>u.status==='공실').length,unpaid:summary.rent_unpaid+summary.fee_unpaid};
           })));
