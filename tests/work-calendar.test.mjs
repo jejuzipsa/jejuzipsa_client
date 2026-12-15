@@ -93,3 +93,13 @@ test('YouTube button toggles empty attachment and confirms removal of a nonempty
  assert.match(code,/draft.videoOpen=next.open;video.value=next.value/);
  assert.match(code,/youtube.setAttribute\('aria-pressed',String\(next.open\)\)/);
 });
+
+test('facility work weekday and original creation date are independent in KST',()=>{
+ assert.equal(run("facilityWorkDate('2026-12-15')"),'2026-12-15(화)');
+ assert.equal(run("facilityWorkDate('2026-12-16')"),'2026-12-16(수)');
+ assert.equal(run("facilityWorkDate('2027-01-01')"),'2027-01-01(금)');
+ assert.equal(run("facilityWriterDate({writer:'synthetic',day:'2026-12-15',created:'2026-12-15T15:00:00Z'})"),'synthetic (2026-12-16)');
+ assert.equal(run("facilityWriterDate({writer:'synthetic',created:'2026-12-15T14:59:59Z'})"),'synthetic (2026-12-15)');
+ assert.equal(run("facilityWriterDate({writer:'synthetic',created:'invalid'})"),'synthetic');
+ assert.match(code,/facilityWorkDate\(post.day\)/);assert.match(code,/facilityWriterDate\(post\)/);
+});

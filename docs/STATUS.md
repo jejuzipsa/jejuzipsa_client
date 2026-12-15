@@ -489,3 +489,7 @@ C0096 AWS IAM 권한 수정 및 48742756067 attempt 2 성공, Codex 기록과 Gi
 
 ## C0118 — 시설관리 보고 편집기 하단 버튼 정렬
 2026-12-16 02:03 KST | 기준 315f698a7b59ec4061d614234ada190943967ef3. 사용자 화면에서 취소/등록 높이 및 수직 정렬 불일치 확인. 원인 public/style.css 공통 .primary의 margin-top:10px, padding:15px 18px와 일반 button의 padding:12px 18px 차이. 시설관리 보고 편집기의 .facility-compose-form > .work-actions > button만 공통 margin:0, width:80px, min-height:44px, padding:10px 14px, flex 중앙 정렬, font-size:14px, line-height:1.4, border-radius:9px으로 통일. 기존 색상, 등록/취소 기능, 다른 화면 버튼 유지. CSS 캐시 버전 갱신. PC 코드/DB/AWS 데이터 변경 없음. 웹 CI 및 실제 브라우저 검증 전. 이전 이력 보존.
+
+
+## C0119 — 시설관리 작업 요일 및 실제 작성일 표시
+2026-12-16 02:04 KST | 기준 3f8aa208c45b0b8a859165df129b02048d2f2ced. 사용자 요청: 웹 시설관리 게시글 카드의 선택 작업일 뒤 한국어 요일(화 등), 작성자 뒤 실제 작성일 표시. public/app.js facilityWorkDate는 YYYY-MM-DD 작업일을 UTC 달력 날짜로 해석해 현지 브라우저 시간대와 무관한 요일 표시, facilityWriterDate는 기존 created 타임스탬프를 Asia/Seoul 날짜로 변환. 목록 및 상세에 적용, 기존 자동 제목·정렬·작성 원본·저장 API 불변. 예시 2026-12-15(화), 작성자 (2026-12-16). 기존 작성일 수정/재작성 없음. 자정 KST 경계 및 요일 회귀 테스트 추가, JS 캐시 키 갱신. PC는 이번 웹 화면 요청 범위에서 미변경. 실제 AWS 데이터 변경 없음. 웹 CI 및 배포/실화면 확인 전, 이전 이력 보존.

@@ -462,6 +462,18 @@ function facilityVideo(value){
 const facilityPlaces=['계단','복도','옥상','주차장','외부','공용부','호실','기타'];
 const facilityKindLabel=k=>({'시설·수리':'수리','시설 점검':'점검','시설 기타':'기타'}[k]||k);
 const facilityShortDate=day=>day.slice(2).replace(/-/g,'.');
+function facilityWorkDate(day){
+ if(!workDayValid(day))return day||'';
+ const weekday=['일','월','화','수','목','금','토'][new Date(day+'T00:00:00Z').getUTCDay()];
+ return day+'('+weekday+')';
+}
+function facilityWriterDate(post){
+ const writer=post.writer||'작성자 미기록',stamp=new Date(post.created);
+ if(!post.created||!Number.isFinite(stamp.getTime()))return writer;
+ const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(stamp);
+ const get=k=>parts.find(p=>p.type===k)?.value;
+ return writer+' ('+get('year')+'-'+get('month')+'-'+get('day')+')';
+}
 function facilityTitle(day,title,building,place,kind,status){
  const subject=String(title||'').trim().replace(/^\d{2}\.\d{2}\.\d{2}(?:\s+|$)/,'').trim();
  return facilityShortDate(day)+' '+(subject||[building,place,facilityKindLabel(kind),status].filter(Boolean).join(' '));
@@ -529,8 +541,8 @@ function drawFacilityBoard(s){
  const list=make('div','facility-list');
  for(const post of rows.slice((s.page-1)*10,s.page*10)){
   const item=make('button','facility-post');item.type='button';
-  const meta=make('div','facility-meta');meta.append(make('span','',post.day+' · '+post.kind+(facilityPlace(post)?' · '+facilityPlace(post):'')),make('span','facility-state',post.status));
-  item.append(meta,make('strong','',facilityDisplayTitle(post)),make('small','muted',post.writer||'작성자 미기록'));
+  const meta=make('div','facility-meta');meta.append(make('span','',facilityWorkDate(post.day)+' · '+post.kind+(facilityPlace(post)?' · '+facilityPlace(post):'')),make('span','facility-state',post.status));
+  item.append(meta,make('strong','',facilityDisplayTitle(post)),make('small','muted',facilityWriterDate(post)));
   item.disabled=s.busy;item.addEventListener('click',()=>{s.detail=post;s.editor=null;drawFacilityBoard(s);});
   list.append(item);
  }
@@ -539,7 +551,7 @@ function drawFacilityBoard(s){
  if(pages>1){const nav=make('div','work-tools');nav.append(workButton('이전',()=>{s.page=Math.max(1,s.page-1);drawFacilityBoard(s);}),make('span','',s.page+' / '+pages),workButton('다음',()=>{s.page=Math.min(pages,s.page+1);drawFacilityBoard(s);}));host.append(nav);}
  if(s.detail){
   const p=s.detail,box=make('article','work-editor');
-  box.append(make('h3','',facilityDisplayTitle(p)),make('p','muted',p.kind+' · '+p.status+(facilityPlace(p)?' · '+facilityPlace(p):'')),make('p','work-memo',p.body));
+  box.append(make('h3','',facilityDisplayTitle(p)),make('p','muted',facilityWorkDate(p.day)+' · '+p.kind+' · '+p.status+(facilityPlace(p)?' · '+facilityPlace(p):'')),make('p','muted',facilityWriterDate(p)),make('p','work-memo',p.body));
   if(p.video){const a=make('a','','YouTube 영상 보기');a.href=p.video;a.target='_blank';a.rel='noopener noreferrer';box.append(a);}
   box.append(workButton('닫기',()=>{s.detail=null;drawFacilityBoard(s);}));host.append(box);
  }
