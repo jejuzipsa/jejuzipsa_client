@@ -312,7 +312,7 @@ function workShift(day,mode,delta){
 function workRow(row){
  if(!row||typeof row.id!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(row.id)||!workDayValid(row.day)||
  typeof row.title!=='string'||!row.title.trim()||row.title.length>100||!workKinds.includes(row.kind)||!workStates.includes(row.status)||
- typeof row.memo!=='string'||row.memo.length>500||typeof row.time!=='string'||(row.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(row.time)))return null;
+ typeof row.memo!=='string'||row.memo.length>1000||typeof row.time!=='string'||(row.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(row.time)))return null;
  return {id:row.id,day:row.day,title:row.title.trim(),kind:row.kind,status:row.status,time:row.time,memo:row.memo};
 }
 function workRecord(record){
@@ -325,7 +325,41 @@ function facilityTaskKind(category){return category==='호실 수선'||category=
 function workCleaning(data){
  return (Array.isArray(data.cleaning)?data.cleaning:[]).filter(t=>workDayValid(t.day)).map(t=>({day:t.day,title:cleanTitle(t),kind:facilityTaskKind(t.category),status:t.status,time:taskTime(t),end:taskEnd(t),memo:String(t.memo||''),source:'cleaning'}));
 }
-function workPath(id){return '/api/v1/buildings/'+encodeURIComponent(id)+'/records/work-calendar';}
+function workPath(id){return '/api/v1/buildings/'+encodeURIComponent(id)+'/records/schedule-window';}
+const scheduleCaches=new WeakMap();
+function workCache(s){
+ let c=scheduleCaches.get(s.account);
+ if(!c){c=new Map();scheduleCaches.set(s.account,c);}
+ if(!c.has(s.id))c.set(s.id,new Map());
+ while(c.size>8)c.delete(c.keys().next().value);
+ return c.get(s.id);
+}
+function workMonths(day,mode){return [...new Set(workDays(day,mode).map(d=>d.slice(0,7)))];}
+function workPatternDates(start,mode,end,months,weekdays){
+ if(!workDayValid(start))return [];
+ if(mode==='single')return [start];
+ const first=dateFromKey(start);let until;
+ if(mode==='range'){if(!workDayValid(end))return [];until=dateFromKey(shiftDay(end,1));}
+ else{
+  if(!Number.isInteger(months)||months<1||months>12||!weekdays.length)return [];
+  until=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+months,1));
+  until.setUTCDate(Math.min(first.getUTCDate(),new Date(Date.UTC(until.getUTCFullYear(),until.getUTCMonth()+1,0)).getUTCDate()));
+ }
+ const n=(until-first)/86400000;if(n<1||n>366)return [];
+ return dayRange(start,n).filter(d=>mode!=='repeat'||weekdays.includes(dateFromKey(d).getUTCDay()));
+}
+function workWindowRecord(data,cache,months){
+ if(!Array.isArray(data?.buckets)||data.buckets.length!==months.length||new Set(data.buckets.map(b=>b.month)).size!==months.length)throw Error('schedule format');
+ const fresh=[];
+ for(const b of data.buckets){
+  if(!months.includes(b.month)||!Number.isSafeInteger(b.revision)||b.revision<0)throw Error('schedule format');
+  if(b.unchanged){const old=cache.get(b.month);if(!old||old.revision!==b.revision)throw Error('schedule cache');continue;}
+  if(!Array.isArray(b.events)||b.events.some(p=>!workRow(p)||p.day.slice(0,7)!==b.month||!Number.isSafeInteger(p.version)||p.version<0))throw Error('schedule format');
+  fresh.push(b);
+ }
+ for(const b of fresh)cache.set(b.month,{revision:b.revision,events:b.events});
+ return months.flatMap(m=>cache.get(m).events);
+}
 function workAllowed(data){return Boolean(awsPortalConfig&&account?.role==='company_admin'&&data?.source==='aws'&&buildingRows.some(b=>b.id===data.id));}
 function workActive(s){return workCalendar===s&&account===s.account&&current?.id===s.id&&!$('#dashboard').hidden&&!$(s.scope==='facility'?'#cleaning':'#overview').hidden;}
 function unmountWorkCalendar(){
@@ -349,18 +383,25 @@ function mountWorkCalendar(data,scope='all'){
  if(!workAllowed(data)){unmountWorkCalendar();return;}
  if(workCalendar?.id===data.id&&workCalendar.scope===scope)return;
  unmountWorkCalendar();
- const s={id:data.id,account,scope,day:todayKey(),mode:'week',rows:[],cleaning:workCleaning(data),revision:0,loaded:false,busy:false,message:'일정을 불러오는 중…',editor:null};
+ const s={id:data.id,account,scope,day:todayKey(),mode:'week',rows:[],cleaning:workCleaning(data),loaded:false,busy:false,message:'일정을 불러오는 중…',editor:null};
  workCalendar=s;$(scope==='facility'?'#facility-calendar':'#work-calendar').hidden=false;drawWorkCalendar(s);void loadWorkCalendar(s);
 }
-async function loadWorkCalendar(s){
+async function loadWorkCalendar(s,force=false){
  if(!workActive(s)||s.busy)return;
- s.busy=true;s.loaded=false;s.message='일정을 불러오는 중…';drawWorkCalendar(s);
+ const months=workMonths(s.day,s.mode),cache=workCache(s);
+ if(months.every(m=>cache.has(m))){
+  s.rows=months.flatMap(m=>cache.get(m).events);s.loaded=true;
+  if(!force&&months.every(m=>Date.now()-cache.get(m).at<30000)){s.message='';drawWorkCalendar(s);return;}
+ }else{s.rows=months.flatMap(m=>cache.get(m)?.events||[]);s.loaded=false;}
+ s.busy=true;s.message='일정을 불러오는 중…';drawWorkCalendar(s);
  try{
-  let record;
-  try{record=workRecord(await request(workPath(s.id)));}catch(e){if(e.status===404&&e.code==='RECORD_NOT_FOUND')record={revision:0,rows:[]};else throw e;}
+  const known=months.filter(m=>cache.has(m)).map(m=>m+':'+cache.get(m).revision).join(',');
+  const data=await request(workPath(s.id)+'?months='+encodeURIComponent(months.join(','))+'&known='+encodeURIComponent(known));
   if(!workActive(s))return;
-  s.rows=record.rows;s.revision=record.revision;s.loaded=true;s.message='';
- }catch(e){if(!workActive(s))return;s.message='일정 조회 실패 · 다시 불러오기를 눌러 주세요.';}
+  s.rows=workWindowRecord(data,cache,months);for(const m of months)cache.get(m).at=Date.now();
+  while(cache.size>18)cache.delete(cache.keys().next().value);
+  s.loaded=true;s.message='';
+ }catch(e){if(!workActive(s))return;s.loaded=false;s.message='일정 조회 실패 · 이전 자료일 수 있습니다. 다시 불러오기를 눌러 주세요.';if(e.status===401||e.status===403||e.status===404){cache.clear();s.rows=[];}}
  finally{if(workActive(s)){s.busy=false;drawWorkCalendar(s);}}
 }
 function openWorkEditor(s,day,row=null){
@@ -372,10 +413,10 @@ function drawWorkCalendar(s){
  const host=$(s.scope==='facility'?'#facility-calendar':'#work-calendar'),head=make('div','work-head'),heading=make('h2','',s.scope==='facility'?'시설 관리 일정':'통합 일정'),tools=make('div','work-tools');
  const d=dateFromKey(s.day),days=workDays(s.day,s.mode);
  const caption=s.mode==='month'?s.day.slice(0,7):days[0].slice(5).replace('-','.')+' – '+days.at(-1).slice(5).replace('-','.');
- const nav=delta=>{if(s.busy||s.editor)return;s.day=workShift(s.day,s.mode,delta);drawWorkCalendar(s);};
- const mode=workButton(s.mode==='week'?'전체 보기 ▾':'주간 보기 ▴',()=>{if(s.busy||s.editor)return;s.mode=s.mode==='week'?'month':'week';drawWorkCalendar(s);});
+ const nav=delta=>{if(s.busy||s.editor)return;s.day=workShift(s.day,s.mode,delta);void loadWorkCalendar(s);};
+ const mode=workButton(s.mode==='week'?'전체 보기 ▾':'주간 보기 ▴',()=>{if(s.busy||s.editor)return;s.mode=s.mode==='week'?'month':'week';void loadWorkCalendar(s);});
  mode.setAttribute('aria-expanded',String(s.mode==='month'));
- tools.append(workButton('오늘',()=>{if(!s.busy&&!s.editor){s.day=todayKey();drawWorkCalendar(s);}}),workNavButton(-1,()=>nav(-1),s.mode),make('strong','work-period',caption),workNavButton(1,()=>nav(1),s.mode),mode,workButton('+ 일정',()=>openWorkEditor(s,s.day)));
+ tools.append(workButton('오늘',()=>{if(!s.busy&&!s.editor){s.day=todayKey();void loadWorkCalendar(s);}}),workNavButton(-1,()=>nav(-1),s.mode),make('strong','work-period',caption),workNavButton(1,()=>nav(1),s.mode),mode,workButton('+ 일정',()=>openWorkEditor(s,s.day)));
  head.append(heading,tools);
  const grid=make('div','work-grid'),all=workVisible([...s.cleaning,...s.rows.map(r=>({...r,source:'manual'}))],s.scope);
  for(const [i,name] of ['일','월','화','수','목','금','토'].entries())grid.append(make('div','work-weekday '+(i===0?'sun':i===6?'sat':''),name));
@@ -396,7 +437,7 @@ function drawWorkCalendar(s){
  const status=make('p','muted work-status',s.message||'시설 일정은 기존 자료와 연동됩니다. 직접 등록 일정은 AWS에 저장됩니다.');
  status.setAttribute('role','status');
  host.replaceChildren(head,grid,status);
- if(!s.loaded&&!s.busy)host.append(workButton('다시 불러오기',()=>loadWorkCalendar(s)));
+ if(!s.busy)host.append(workButton('새로고침',()=>{if(!s.editor)void loadWorkCalendar(s,true);}));
  if(s.editor)drawWorkEditor(s,host);
 }
 function drawWorkEditor(s,host){
@@ -417,34 +458,62 @@ function drawWorkEditor(s,host){
  const kinds=s.scope==='facility'?facilityKinds:workKinds;
  const kind=field('업무 종류','select',null,row?.kind||kinds[0],kinds);
  const time=field('시간 (공란 = 종일)','input','time',row?.time);
+ const endTime=field('종료 시간','input','time',row?.end);
  const state=field('상태','select',null,row?.status||'예정',workStates);
- const memo=field('메모','textarea',null,row?.memo);memo.maxLength=500;memo.rows=2;
+ const memo=field('메모','textarea',null,row?.memo);memo.maxLength=1000;memo.rows=2;
+ const category=field('세부 업무','select',null,row?.category||'',['','계단','호실 예약','주차장','옥상','기타','호실 수선','공용 수선','기타 업무']);
+ const roomOptions=['',...(current.units||[]).map(u=>String(u.number))];if(row?.room&&!roomOptions.includes(row.room))roomOptions.push(row.room);
+ const room=field('호실','select',null,row?.room||'',roomOptions);
+ let pattern=null,until=null,months=null,weekdays=[];
+ if(!row){
+  pattern=field('등록 방식','select',null,'단일',['단일','연속 날짜','정기 반복']);
+  until=field('종료일','input','date',day);
+  months=field('반복 기간(개월)','select',null,'1',Array.from({length:12},(_,i)=>String(i+1)));
+  const wrap=make('div','work-repeat-days');form.append(wrap);
+  for(const [i,name] of ['일','월','화','수','목','금','토'].entries()){
+   const label=make('label','',name),check=make('input');check.type='checkbox';check.checked=i===dateFromKey(day).getUTCDay();label.prepend(check);wrap.append(label);weekdays.push(check);
+  }
+  const preview=make('p','muted');form.append(preview);
+  const update=()=>{
+   until.parentElement.hidden=pattern.value!=='연속 날짜';months.parentElement.hidden=wrap.hidden=pattern.value!=='정기 반복';
+   const mode=pattern.value==='연속 날짜'?'range':pattern.value==='정기 반복'?'repeat':'single';
+   preview.textContent='생성 예정 '+workPatternDates(date.value,mode,until.value,Number(months.value),weekdays.flatMap((c,i)=>c.checked?[i]:[])).length+'건';
+  };
+  for(const el of [pattern,until,months,date,...weekdays])el.addEventListener('change',update);update();
+ }
  const actions=make('div','work-actions'),save=make('button','','저장');save.type='submit';save.disabled=s.busy||!s.loaded;
  actions.append(workButton('취소',()=>{if(!s.busy){s.editor=null;drawWorkCalendar(s);}}),save);form.append(actions);box.append(form);
- for(const el of [title,date,kind,time,state,memo])el.disabled=s.busy||!s.loaded;
+ for(const el of [title,date,kind,time,endTime,state,memo,category,room,pattern,until,months,...weekdays].filter(Boolean))el.disabled=s.busy||!s.loaded;
  form.addEventListener('submit',e=>{
   e.preventDefault();if(!workActive(s)||s.busy||!s.loaded)return;
-  const value=workRow({id:row?.id||crypto.randomUUID(),day:date.value,title:title.value,kind:kind.value,time:time.value,status:state.value,memo:memo.value});
-  if(!value||(s.scope==='facility'&&!facilityKinds.includes(value.kind))){s.message='제목, 날짜, 시간 등 입력 내용을 확인해 주세요.';const p=host.querySelector('.work-status');p.textContent=s.message;return;}
-  const rows=row?s.rows.map(r=>r.id===row.id?value:r):[...s.rows,value];
-  if(rows.length>300){s.message='일정 300개 한도에 도달했습니다.';host.querySelector('.work-status').textContent=s.message;return;}
-  s.editor={day:value.day,row:value};void saveWorkCalendar(s,rows,value.day);
+  const value={day:date.value,title:title.value,kind:kind.value,time:time.value,end:endTime.value,status:state.value,memo:memo.value,category:category.value,room:room.value};
+  if(!workDayValid(value.day)||!value.title.trim()||value.end&&(!value.time||value.end<=value.time)){host.querySelector('.work-status').textContent='제목, 날짜 및 시간을 확인해 주세요.';return;}
+  const mode=pattern?.value==='연속 날짜'?'range':pattern?.value==='정기 반복'?'repeat':'single';
+  const rule={mode,end:until?.value||'',months:Number(months?.value||1),weekdays:weekdays.flatMap((c,i)=>c.checked?[i]:[])};
+  const count=workPatternDates(value.day,mode,rule.end,rule.months,rule.weekdays).length;
+  if(!row&&!count){host.querySelector('.work-status').textContent='생성할 일정을 확인해 주세요.';return;}
+  if(!row&&count>1&&!confirm(count+'개 일정을 등록할까요?'))return;
+  const payload=row?{op:'edit',id:row.id,fromDay:row.day,expected:row.version,event:value}:{op:'create',event:value,pattern:rule};
+  void saveWorkCalendar(s,payload,value.day);
  });
+ if(row){const del=workButton('삭제',()=>{if(confirm('이 일정을 삭제할까요?'))void saveWorkCalendar(s,{op:'delete',id:row.id,fromDay:row.day,expected:row.version},row.day);});del.disabled=s.busy||!s.loaded;actions.prepend(del);}
 }
-async function saveWorkCalendar(s,rows,day){
+async function saveWorkCalendar(s,payload,day){
  if(!workActive(s)||s.busy||!s.loaded)return;
- s.busy=true;s.message='AWS에 저장 중…';drawWorkCalendar(s);
+ s.busy=true;const host=$(s.scope==='facility'?'#facility-calendar':'#work-calendar'),status=host.querySelector('.work-status');
+ status.textContent='AWS에 저장 중…';const controls=[...host.querySelectorAll('button,input,select,textarea')],disabled=controls.map(el=>el.disabled);controls.forEach(el=>el.disabled=true);
+ const key=JSON.stringify(payload);if(s.pendingKey!==key){s.pendingKey=key;s.pendingId=crypto.randomUUID();}
  try{
-  const result=await request(workPath(s.id),{requestId:crypto.randomUUID(),baseRevision:s.revision,schemaVersion:1,payload:{events:rows}},'PUT');
+  const result=await request(workPath(s.id),{requestId:s.pendingId,baseRevision:0,schemaVersion:1,payload},'PUT');
   if(!workActive(s))return;
-  if(result.revision!==s.revision+1)throw Error('revision');
-  s.revision=result.revision;s.rows=rows;s.day=day;s.editor=null;s.message='저장 완료';
+  if(!Array.isArray(result.months))throw Error('schedule result');
+  const cache=workCache(s);for(const m of result.months)if(cache.has(m))cache.get(m).at=0;
+  s.pendingKey=null;s.pendingId=null;s.day=day;s.editor=null;s.busy=false;await loadWorkCalendar(s,true);
  }catch(e){
   if(!workActive(s))return;
-  // Do not automatically overwrite a concurrent update or assume a timed-out write failed.
-  s.loaded=false;s.message=e.status===409?'다른 곳에서 일정이 변경되었습니다. 다시 불러온 뒤 저장해 주세요.':'저장 결과를 확인할 수 없습니다. 다시 불러와 확인해 주세요.';
-  s.editor=null;
- }finally{if(workActive(s)){s.busy=false;drawWorkCalendar(s);}}
+  status.textContent=e.status===409?'일정이 변경되었습니다. 입력을 확인한 뒤 닫고 새로고침하세요.':'저장 결과 미확인 · 동일 입력으로 재시도할 수 있습니다.';
+  if(e.status===409){for(const m of workMonths(s.day,s.mode))if(workCache(s).has(m))workCache(s).get(m).at=0;}
+ }finally{if(workActive(s)){s.busy=false;controls.forEach((el,i)=>el.disabled=disabled[i]);}}
 }
 
 
@@ -687,7 +756,7 @@ function resetLogin(message='',preserveMarker=false){
  $('#operations').hidden=true;$('#operations-open').hidden=true;clearOps();
  if(awsPortalConfig){forgetSession(preserveMarker);awsAccessToken='';directRefreshToken='';authMode='';clearDirectChallenge();}
  clearCleaningDetail();
- epoch++;unmountDetailLocation();if(account)facilityCaches.delete(account);account=null;current=null;buildingRows=[];buildingPage=1;unmountBuildingMap();$('#building-pagination')?.replaceChildren();$('#building-grid').replaceChildren();$('#metrics').replaceChildren();$('#unit-grid').replaceChildren();$('#chart').replaceChildren();$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#clean-summary').textContent='';$('#clean-date').textContent='';$('#clean-month').textContent='';cleanView=null;
+ epoch++;unmountDetailLocation();if(account){facilityCaches.delete(account);scheduleCaches.delete(account);}account=null;current=null;buildingRows=[];buildingPage=1;unmountBuildingMap();$('#building-pagination')?.replaceChildren();$('#building-grid').replaceChildren();$('#metrics').replaceChildren();$('#unit-grid').replaceChildren();$('#chart').replaceChildren();$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#clean-summary').textContent='';$('#clean-date').textContent='';$('#clean-month').textContent='';cleanView=null;
  $('#building-list').hidden=true;$('#dashboard').hidden=true;$('#login').hidden=false;$('#admin-login').hidden=!awsPortalConfig;$('#header-role').textContent='';$('#header-role').hidden=true;$('#profile-open').hidden=true;$('#members-open').hidden=true;$('#profile').hidden=true;$('#password-form').reset();$('#profile-user').textContent='';$('#profile-role').textContent='';$('#profile-error').textContent='';$('#login-form').reset();restoreSignedOutHome();$('#error').textContent=message;
 }
 

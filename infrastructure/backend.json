@@ -198,7 +198,8 @@
                   "Action": [
                     "dynamodb:GetItem",
                     "dynamodb:Query",
-                    "dynamodb:PutItem"
+                    "dynamodb:PutItem",
+                    "dynamodb:ConditionCheckItem"
                   ],
                   "Resource": {
                     "Fn::GetAtt": [

@@ -374,3 +374,7 @@ C0004 구현: 사용자가 지정한 1번 머리/보타이, 2번 테두리 있�
 
 ## C0121 — 공용 일정 API 및 반복 일괄 저장
 2026-12-16 KST | 기준 390727709db04b5439cbaabd88d3e5f21364dcbc. 사용자 비용 우선 승인. 신규 schedule-window 건물별 월 bucket 120KB 한도, 최대 3개월 GET 한 번, known revision 동일시 본문 생략(legacy revision 0 제외), 반복 규칙 1회 PUT 최대 366일, 개별 변경분만 전송 및 이벤트 version 검증, 월간 이동/일괄 생성 원자적 transaction. 기존 web work-calendar 읽기 fallback, 첫 새 쓰기 후 구형 PUT 차단, transaction guard로 경쟁 방지, 기존 원본 보존. DynamoDB 월 bucket 재쓰기 비용은 데이터 크기에 비례하므로 고밀도에서 분할 검토. 메인관리자만. 최초 문자열 치환에서 transaction 중복 매칭으로 도구 오류 발생, 커밋 없음; 기존 write를 먼저 변경 후 별도 writeSchedule 삽입으로 재시도. UI/PC 후속 연결 예정. AWS 실데이터 직접 변경 없음, CI/배포/실제 성능 미검증. 공식 참고 https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/read-write-operations.html ; https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html . 이전 이력 보존.
+
+
+## C0122 — 웹 공용 일정 입력 및 기간 캐시
+2026-12-16 KST | 기준 c0289a680e7a99ff91699556336bfbe77d7bb59a. C0121 API 연결: 주/월 화면 범위(달력 경계 포함 최대 3개월)만 GET, 30초 세션 메모리 캐시, 리비전 동일 본문 생략, 수동 새로고침, 변경 월 cache 무효화, 로그아웃 제거. 단일/연속/정기 반복 미리보기, 규칙 1회 PUT, 개별 수정/삭제 및 시작·종료/세부업무/호실. 기존 PC 투영은 읽기전용 유지. 기존 web legacy는 API fallback. AWS ConditionCheckItem 권한 기존 테이블에만 추가(공식 https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis-iam.html), 비동기 예외 처리 수정. CI/배포/실제 데이터 미검증, 실제 비용 측정 전. 기존 이력 보존.

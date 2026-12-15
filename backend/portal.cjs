@@ -682,7 +682,7 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
       if(kind==='official-address-location'||kind==='schedule-mode'||kind.startsWith('schedule-month-'))return error(403,'FORBIDDEN');
       if(kind==='schedule-window'){
         if(profile.role!=='company_admin')return error(403,'FORBIDDEN');
-        return scheduleWindow(store,id,event,claims,now);
+        return await scheduleWindow(store,id,event,claims,now);
       }
       if(kind==='facility-reports'){if(event.routeKey.startsWith('PUT')&&!reportCanWrite(profile))return error(403,'FORBIDDEN');}
       else if (['owner','sub_admin'].includes(profile.role)) return error(403,'FORBIDDEN');

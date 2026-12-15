@@ -111,3 +111,11 @@ test('facility board cache is session object scoped and editing requires server 
  assert.match(code,/draft.edit\?draft.created:new Date/);
  assert.match(code,/JSON.stringify\(original\)!==draft.original/);
 });
+
+test('web recurrence matches PC finite month-end and consecutive days',()=>{
+ assert.equal(run("workPatternDates('2027-01-31','repeat','',1,[0,1,2,3,4,5,6]).length"),28);
+ assert.equal(run("workPatternDates('2026-12-30','range','2027-01-02',1,[]).length"),4);
+ assert.equal(run("workPatternDates('2026-12-15','repeat','',1,[1,3,5]).length"),13);
+ assert.equal(run("workMonths('2026-12-31','week').join(',')"),'2026-12,2027-01');
+ assert.match(code,/baseRevision:0,schemaVersion:1,payload/);
+});
