@@ -1,0 +1,5 @@
+# 2026-12-16 01:59 KST — 시설관리 게시판 본인 작성 글 수정 권한
+
+사용자 제안: 시설관리 게시판에 본인이 작성한 글은 수정 가능해야 함. 현재 PC backend/facility_reports.py new_post/append 및 frontend/facility_board.py compose/detail은 작성·조회만, 웹 public/app.js facilityPost/drawFacilityEditor/saveFacilityBoard도 추가·조회만 지원. AWS backend/portal.cjs generic record PUT은 건물 접근/리비전만 검증하며 게시글 작성자 단위 변경 검증 없음; owner/sub_admin은 현재 generic record API에서 차단됨. 제안: 메인관리자 및 담당 건물의 부관리자가 본인 글 상세에서 수정 선택, 기존 작성 UI 재사용(날짜/분류/상태/위치/호실/제목/본문/영상, 추후 사진), 기존 게시글 ID·최초 작성일·작성자 유지, 수정 시각 별도 표시. 타인의 게시글 변경 금지, 건물주 읽기 전용, 관리자 강제 수정은 별도 요구 전 미도입. 서버에서 인증된 불변 사용자 식별자(예 Cognito sub)로 작성자 귀속/검증, 클라이언트 writer 문자열 신뢰 금지. 시설관리 전용 읽기/작성/수정 권한을 기존 건물별 권한에 맞춰 서버에서 검증하고 다른 generic record 권한 확대 금지; 기존 묶음 PUT의 우회 차단 및 기존 클라이언트 호환 검토. 기존 글은 writer(username)만 있는 레거시 자료이므로 계정 귀속을 확실히 검증할 수 있는 경우만 이전, 불명확하면 무단 소유권 부여 금지. 리비전 비교/재조회, 동시 수정 충돌 시 입력 보존, 새 글 중복 방지, 수정 이력 보존, 타인 글 수정 및 작성자 위조 차단 테스트. 삭제 권한은 이번 제안 범위 아님. 이번은 설계 기록만, 실제 게시글/DB/AWS/실행 코드 변경 없음. 기존 이력 보존.
+
+기준 커밋: 8d6b46c0e52516a7345e8fba4c22e3a4b2f77182
