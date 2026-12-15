@@ -141,3 +141,5 @@ button.calendar-nav-arrow:hover:not(:disabled),button.calendar-nav-arrow:active:
 }
 button.calendar-nav-arrow:disabled{opacity:.4;cursor:default}
 @media (prefers-reduced-motion:reduce){button.calendar-nav-arrow{transition:none}}
+
+.building-card .building-service,#building-service{color:#526578;font-weight:700;font-size:13px;margin:0}.building-card .building-service{margin-top:-4px}

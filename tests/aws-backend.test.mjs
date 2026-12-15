@@ -60,6 +60,8 @@ test('sync preserves configurable types and retains the calendar projection acro
   const [status,view]=await call('GET /api/building','customer','b1');
   assert.equal(status,200);
   assert.equal(view.building.service_mask,3);
+  assert.equal((await call('GET /api/buildings','staff'))[1].buildings[0].service_mask,3);
+  assert.equal((await call('GET /api/buildings','root'))[1].buildings.find(b=>b.id==='b2').service_mask,null);
   assert.equal(view.building.cleaning[0].scheduled_time,'09:15');
   assert.equal(view.building.cleaning[0].scheduled_end,'10:15');
   assert.equal(view.building.cleaning[0].day,'2026-12-09');
