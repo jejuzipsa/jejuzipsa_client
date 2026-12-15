@@ -188,3 +188,5 @@ test('cleaning-only legacy registration does not project stale rental metrics',a
  for(const k of ['rent_received','fee_received','rent_unpaid','fee_unpaid'])assert.equal(detail[k],0);
  assert.deepEqual((await call(read,'staff','b1','portal-summary'))[1].payload,payload);
 });
+
+test('optional managed unit nickname is projected without changing the stable number',async()=>{const call=fixture();const payload={service_mask:7,units:[{number:'302',label:'본채',status:'공실'}]};assert.equal((await call(write,'staff','b1','portal-summary',{requestId:'label',baseRevision:0,schemaVersion:1,payload}))[0],200);const u=(await call('GET /api/building','customer','b1'))[1].building.units[0];assert.equal(u.number,'302');assert.equal(u.label,'본채');});

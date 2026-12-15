@@ -81,11 +81,13 @@ function groupAddressPins(rows){
    const btn=document.createElement('button');btn.type='button';btn.className='pin';btn.style.left=x+'px';btn.style.top=y+'px';
    const marker=document.createElement('span');marker.className='pin-marker';
    const label=document.createElement('span');label.className='pin-label';
-   const name=document.createElement('strong');name.textContent=p.name+(p.members.length>1?' +'+(p.members.length-1):'');
+   const name=document.createElement('strong');name.textContent=p.name;
+   const count=document.createElement('span');count.className='pin-count';count.textContent=p.members.length>1?'+'+(p.members.length-1):'';
+   const nameRow=document.createElement('span');nameRow.className='pin-name-row';nameRow.append(name);if(count.textContent)nameRow.append(count);
    const kind=document.createElement('span');kind.textContent=p.kind;
    const owner=document.createElement('span');owner.className='pin-owner';owner.textContent='건물주 '+(p.owner||'미등록');
-   label.append(name,kind);if(nonce&&p.members.length===1)label.append(owner);btn.append(marker,label);
-   btn.setAttribute('aria-label',name.textContent+' '+p.kind);
+   label.append(nameRow,kind);if(nonce&&p.members.length===1)label.append(owner);btn.append(marker,label);
+   btn.setAttribute('aria-label',p.name+' '+count.textContent+' '+p.kind);
    btn.addEventListener('pointerdown',ev=>ev.stopPropagation());
    btn.addEventListener('pointerup',ev=>ev.stopPropagation());
    btn.addEventListener('click',()=>{if(!assign)choosePin(p);});

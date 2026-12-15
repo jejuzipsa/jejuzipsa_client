@@ -129,7 +129,7 @@ function summaryOf(building, record) {
     id:building.id, building_name:building.building_name, source:'aws', service_mask:mask,
     updated_at:record?.updated_at || building.updated_at,
     units:rent&&Array.isArray(p.units) ? p.units.map(u => ({
-      number:String(u?.number ?? ''), status:String(u?.status ?? ''),
+      number:String(u?.number ?? ''), ...(typeof u?.label==='string'?{label:u.label.slice(0,60)}:{}), status:String(u?.status ?? ''),
       rent_unpaid:finite(u?.rent_unpaid), fee_unpaid:finite(u?.fee_unpaid)
     })) : [],
     cleaning:Array.isArray(p.cleaning) ? p.cleaning.map(c => ({
