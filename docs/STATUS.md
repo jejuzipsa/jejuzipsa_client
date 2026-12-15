@@ -431,3 +431,5 @@ C0096 AWS IAM 권한 수정 및 48742756067 attempt 2 성공, Codex 기록과 Gi
 
 
 2026-12-15 16:41 KST C0111 테스트 정정: 서버 수동 등록 fixture는 목록에서 summary를 조회하지 않는 기존 정책 확인, PC 등록 후 service_mask 목록 검증으로 이동하고 레거시 누락은 undefined 검증. 운영 코드 변경 없음. 첫 C0111 CI 진행 중이며 이 정정의 CI 결과 별도 확인 필요. 이력 보존.
+
+2026-12-15 16:42 KST — C0111 최초 CI는 신규 fixture assertion 하나만 실패(undefined !== 3), 기존 3건은 해소 확인. 후속 93658cd 수정 후 웹 배포 경로 재실행을 위한 cache query 갱신. 백엔드/웹 CI 최종 결과 미확인.
