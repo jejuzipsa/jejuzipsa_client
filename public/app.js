@@ -541,6 +541,11 @@ function drawFacilityBoard(s){
  }
  if(s.editor)drawFacilityEditor(s,host);
 }
+function toggleFacilityVideo(isOpen,value,confirmRemove){
+ if(!isOpen)return {open:true,value};
+ if(value.trim()&&!confirmRemove())return {open:true,value};
+ return {open:false,value:''};
+}
 function drawFacilityEditor(s,host){
  const draft=s.editor,box=make('div','facility-compose'),form=make('form','facility-compose-form');
  const close=()=>{if(s.busy)return;if((draft.title||draft.body||draft.video)&&!confirm('작성 중인 내용을 취소할까요?'))return;s.editor=null;drawFacilityBoard(s);};
@@ -577,9 +582,15 @@ function drawFacilityEditor(s,host){
  function changeMeta(){rwrap.hidden=place.value!=='호실';owrap.hidden=place.value!=='기타';room.required=place.value==='호실';if(draft.autoTitle)fillTitle();capture();}
  mediaButton('카메라',['M3 6h4l2-2h6l2 2h4v14H3z','M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0'],()=>{},true);
  mediaButton('갤러리',['M3 4h18v16H3z','M3 17l6-6 4 4 3-3 5 5','M15 8h.01'],()=>{},true);
- mediaButton('YouTube',['M3 5h18v14H3z','M10 9l5 3-5 3z'],()=>{fillTitle();vwrap.hidden=false;draft.videoOpen=true;video.focus();});
+ const youtube=mediaButton('YouTube',['M3 5h18v14H3z','M10 9l5 3-5 3z'],()=>{
+  const next=toggleFacilityVideo(!vwrap.hidden,video.value,()=>confirm('첨부한 YouTube 주소를 삭제할까요?'));
+  vwrap.hidden=!next.open;draft.videoOpen=next.open;video.value=next.value;
+  youtube.setAttribute('aria-pressed',String(next.open));
+  if(next.open){fillTitle();video.focus();}else youtube.focus();
+  capture();
+ });
  bar.append(make('small','muted','사진 첨부는 저장 기능 연결 후 사용 가능'));
- const [video,vwrap]=field(editor,'YouTube URL','input','url',draft.video||'');video.maxLength=500;vwrap.hidden=!draft.video&&!draft.videoOpen;
+ const [video,vwrap]=field(editor,'YouTube URL','input','url',draft.video||'');video.maxLength=500;vwrap.hidden=!draft.video&&!draft.videoOpen;youtube.setAttribute('aria-pressed',String(!vwrap.hidden));
  const [body]=field(editor,'보고 내용','textarea',null,draft.body||'');body.rows=12;body.maxLength=10000;body.required=true;body.placeholder='보고 내용을 작성하세요.';
  for(const el of [day,kind,state,place,room,other])el.addEventListener('change',changeMeta);
  title.addEventListener('input',()=>{draft.autoTitle=false;capture();});

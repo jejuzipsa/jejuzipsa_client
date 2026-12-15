@@ -161,3 +161,5 @@ button.calendar-nav-arrow:disabled{opacity:.4;cursor:default}
 .compose-body>.compose-field{padding:12px}
 .compose-body textarea{min-height:300px;resize:vertical;border:0;padding:4px;line-height:1.6}
 @media(max-width:560px){.compose-meta{gap:8px}.compose-date{width:160px}.compose-kind{width:128px}.compose-state{width:100px}.compose-place{width:138px}.compose-toolbar small{flex-basis:100%}.compose-body textarea{min-height:250px}}
+
+.compose-media-button[aria-pressed=true]{background:#e1edf7;border-color:#a9c3db;color:#285780}

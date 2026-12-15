@@ -81,3 +81,15 @@ test('report title follows chosen date and does not duplicate its prefix; option
  assert.match(code,/body.addEventListener\('focus',\(\)=>fillTitle\(\)\)/);
  assert.match(css,/\.compose-date\{width:175px\}/);
 });
+
+test('YouTube button toggles empty attachment and confirms removal of a nonempty URL',()=>{
+ const toggle=(open,value,confirm)=>JSON.parse(run('JSON.stringify(toggleFacilityVideo('+JSON.stringify(open)+','+JSON.stringify(value)+',()=>'+confirm+'))'));
+ const url='https://youtu.be/abcdefghijk';
+ assert.deepEqual(toggle(false,'',false),{open:true,value:''});
+ assert.deepEqual(toggle(true,'',false),{open:false,value:''});
+ assert.deepEqual(toggle(true,'   ',false),{open:false,value:''});
+ assert.deepEqual(toggle(true,url,false),{open:true,value:url});
+ assert.deepEqual(toggle(true,url,true),{open:false,value:''});
+ assert.match(code,/draft.videoOpen=next.open;video.value=next.value/);
+ assert.match(code,/youtube.setAttribute\('aria-pressed',String\(next.open\)\)/);
+});
