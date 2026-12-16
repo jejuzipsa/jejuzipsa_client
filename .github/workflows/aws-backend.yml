@@ -75,7 +75,10 @@ jobs:
             --parameter-overrides "file://$RUNNER_TEMP/backend-parameters.json" --capabilities CAPABILITY_IAM \
             --no-fail-on-empty-changeset >"$RUNNER_TEMP/deploy.log" 2>&1 || {
               echo "CloudFormation deployment failed."
-              echo "Inspect CloudFormation stack events using the authorized AWS console. Deployment output is suppressed to protect address API credentials." >&2
+              # Do not print the raw deploy log, events, parameter values, or ARNs.
+              aws cloudformation describe-stack-events --stack-name jejuzipsa-backend --max-items 30 --output json >"$RUNNER_TEMP/backend-events.json" 2>/dev/null || true
+              node scripts/backend-deploy-diagnostics.mjs "$RUNNER_TEMP/deploy.log" "$RUNNER_TEMP/backend-events.json"
+              echo "Inspect CloudFormation stack events using the authorized AWS console if the reason remains unknown." >&2
               exit 1
             }
           endpoint=$(aws cloudformation describe-stacks --stack-name jejuzipsa-backend \
