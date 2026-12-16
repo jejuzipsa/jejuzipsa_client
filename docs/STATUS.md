@@ -517,3 +517,7 @@ C0096 AWS IAM 권한 수정 및 48742756067 attempt 2 성공, Codex 기록과 Gi
 
 ## 2026-12-16 10:31 KST — 시설관리 보고서 사진 추가·개별 삭제
 사용자 요청: 사진 추가 기능에는 삭제 기능도 함께 제공. 현재 PC frontend/facility_board.py 사진 첨부 버튼 disabled, 웹 public/app.js 사진 저장 미연결 안내, 양쪽 backend에 사진 원본 저장/첨부 API 미구현 확인. 구현 요구: PC·웹 신규/수정 편집기에서 여러 사진 추가, 썸네일별 X로 개별 제거, 첨부 목록/순서 유지, 기존 본인 게시글에서 사진 추가/삭제 가능. 수정 전 기존 사진 제거는 저장 성공 전까지 보류하며 취소 시 원래 첨부 유지; 새 사진 미저장 제거는 전송 생략, 저장 중 실패/충돌 시 기존 첨부 보존. 서버에서 인증 계정/게시글 작성자/건물 접근 권한 및 파일 소유 관계 검증, 임의 S3 경로 삭제 금지. 비용 우선: 원본 별도 보관 필요성 검토, WebP 리사이즈 및 썸네일, 리스트에서 원본 전송하지 않음, 필요할 때만 상세 로드/캐시, 사진 자체를 DynamoDB JSON/base64로 저장하지 않음. S3 private object 저장/서명 URL 검토, 첨부 참조가 없는 객체만 안전한 후속 정리(유예/정리 정책은 구현 전 검토), 새로 추가한 사진만 업로드, 사진 삭제 후 불필요한 재다운로드 방지. 타인 작성 글 변경 금지, 기존 작성일 보존. 이번은 요구 설계 기록만, 실행 코드/실제 AWS 데이터 변경 없음. 이전 이력 보존.
+
+
+## C0123 — 시설 보고서 비공개 S3 사진 API
+2026-12-16 10:31 KST 이후 | 기준 b028418c45c2d1bd11e690dbf9f2655d2a972d70. 카메라/갤러리, 사진 개별 삭제, 건물별 정리와 비용 우선 요청. 하나의 private Retain S3 bucket, buildings/<건물ID>/reports/<보고서ID>/<사진ID>/{full,thumb}.webp; staging/actor/ 임시 자료 2일 만료, SSE-S3, 공개차단, 정확 host CORS. 5분 서명 POST, 768000/61440 bytes 및 2048/480px 상한. 서버 header range 및 ETag 검증 후 CopyObject, DB는 사진 ID만. 작성자/건물권한, 기존 PC 사진 필드 생략 보존, 개별 제거는 게시글 참조 제거(확정 객체 삭제/고아 정리는 별도 안전 후속). 기존 데이터 직접 변경 없음. 첫 통합 커밋 시도 중 HEAD 변경 감지로 중단, 새 삭제 결정 기록 보존 후 backend/UI 분리 재시도. AWS 역할 신규 S3 리소스 권한/CI/운영 미검증. AWS 공식 https://docs.aws.amazon.com/AmazonS3/latest/developerguide/sigv4-HTTPPOSTConstructPolicy.html ; https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html . 이전 이력 보존.

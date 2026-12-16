@@ -1,0 +1,3 @@
+# C0123 — 시설 보고서 비공개 S3 사진 API
+
+2026-12-16 10:31 KST 이후 | 기준 b028418c45c2d1bd11e690dbf9f2655d2a972d70. 카메라/갤러리, 사진 개별 삭제, 건물별 정리와 비용 우선 요청. 하나의 private Retain S3 bucket, buildings/<건물ID>/reports/<보고서ID>/<사진ID>/{full,thumb}.webp; staging/actor/ 임시 자료 2일 만료, SSE-S3, 공개차단, 정확 host CORS. 5분 서명 POST, 768000/61440 bytes 및 2048/480px 상한. 서버 header range 및 ETag 검증 후 CopyObject, DB는 사진 ID만. 작성자/건물권한, 기존 PC 사진 필드 생략 보존, 개별 제거는 게시글 참조 제거(확정 객체 삭제/고아 정리는 별도 안전 후속). 기존 데이터 직접 변경 없음. 첫 통합 커밋 시도 중 HEAD 변경 감지로 중단, 새 삭제 결정 기록 보존 후 backend/UI 분리 재시도. AWS 역할 신규 S3 리소스 권한/CI/운영 미검증. AWS 공식 https://docs.aws.amazon.com/AmazonS3/latest/developerguide/sigv4-HTTPPOSTConstructPolicy.html ; https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html . 이전 이력 보존.

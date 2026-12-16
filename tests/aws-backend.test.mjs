@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import portal from '../backend/portal.cjs';
 const {createHandler}=portal;
 
-function fixture(resolveAddress) {
+function fixture(resolveAddress,media) {
   const items = new Map();
   const name = ({pk,sk}) => pk+'/'+sk;
   const seed = (pk,sk,value) => items.set(name({pk,sk}),value);
@@ -23,7 +23,7 @@ function fixture(resolveAddress) {
       if((items.get(name(item))?.revision||0)!==expected||items.has(name(receipt)))return false;
       items.set(name(item),item);items.set(name(receipt),receipt);return true;
     }
-  },()=> '2026-12-09T00:00:00Z',null,null,null,resolveAddress);
+  },()=> '2026-12-09T00:00:00Z',null,null,null,resolveAddress,undefined,media);
   return async (routeKey,sub,buildingId,kind,body,token_use='access',queryStringParameters)=>{
     const result=await handler({routeKey,pathParameters:{buildingId,kind},queryStringParameters,body:JSON.stringify(body),
       requestContext:sub?{authorizer:{jwt:{claims:{sub,token_use}}}}:{}});
@@ -231,4 +231,27 @@ test('schedule window finite recurrence, legacy and delta protection',async()=>{
  assert.equal((await call(write,'staff','b1','work-calendar',{baseRevision:1,schemaVersion:1,requestId:'old-client',payload:{events:[]}}))[0],409);
  assert.equal((await call(read,'customer','b1',kind,undefined,'access',{months:'2026-12'}))[0],403);
  assert.equal((await call(read,'staff','b1','schedule-month-2026-12'))[0],403);
+});
+
+test('private report photo authorization and legacy metadata preservation',async()=>{
+ const calls=[],id='a'.repeat(32),post={id:'post1',day:'2026-12-15',kind:'청소',status:'완료',title:'Test',body:'Test',room:'',video:'',writer:'staff',created:'2026-12-09T00:00:00Z',photos:[id]};
+ const media={prepare:(...a)=>{calls.push(['prepare',...a]);return [];},links:(...a)=>{calls.push(['links',...a]);return [];},finalize:async(...a)=>calls.push(['finalize',...a])};
+ const call=fixture(undefined,media),writePost=(p,rev,req)=>call(write,'staff','b1','facility-reports',{requestId:req,baseRevision:rev,schemaVersion:1,payload:{posts:[p]}});
+ assert.equal((await call(write,'customer','b1','facility-media',{postId:'post1',ids:[id]}))[0],403);
+ assert.equal((await call(write,'staff','b1','facility-media',{postId:'post1',ids:[id]}))[0],200);
+ assert.equal((await writePost(post,0,'new'))[0],200);
+ assert.ok(calls.some(x=>x[0]==='finalize'&&x[1]==='staff'&&x[2]==='b1'));
+ assert.equal((await call(read,'customer','b1','facility-media',undefined,'access',{postId:'post1'}))[0],200);
+ assert.equal((await call(read,'deputy','b1','facility-media',undefined,'access',{postId:'post1'}))[0],404);
+ const {photos,...legacy}=post;
+ assert.equal((await writePost({...legacy,body:'legacy edit'},1,'edit'))[0],200);
+ assert.deepEqual((await call(read,'staff','b1','facility-reports'))[1].payload.posts[0].photos,[id]);
+ assert.equal((await call(write,'staff','b1','facility-media',{postId:'post1',ids:[id]}))[0],403);
+});
+test('media signing scopes keys and expires in five minutes',()=>{
+ const signed=portal.mediaSign('test-bucket','ap-southeast-2',{access:'FAKE',secret:'synthetic',token:'token'},'2026-12-16T01:30:00Z');
+ const key=portal.photoKey('b1','p1','a'.repeat(32),'full'),post=signed.post('staging/a/'+key,768000),policy=JSON.parse(Buffer.from(post.fields.policy,'base64'));
+ assert.equal(policy.expiration,'2026-12-16T01:35:00.000Z');assert.ok(policy.conditions.some(c=>Array.isArray(c)&&c[0]==='content-length-range'&&c[2]===768000));
+ assert.equal(new URL(signed.get(key)).searchParams.get('X-Amz-Expires'),'300');
+ assert.match(key,/^buildings\/b1\/reports\/p1\//);
 });

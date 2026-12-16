@@ -1,4 +1,4 @@
-const {createHash,randomBytes} = require('node:crypto');
+const {createHash,createHmac,randomBytes} = require('node:crypto');
 
 const roles = {site_admin:'사이트 관리자', company_admin:'메인관리자', sub_admin:'부관리자', owner:'건물주'};
 const idPattern = /^[A-Za-z0-9_-]{1,120}$/;
@@ -13,6 +13,69 @@ const reply = (statusCode, body) => ({
   body:JSON.stringify(body)
 });
 const error = (status, code) => reply(status, {error:code});
+
+const photoId=v=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v);
+const photoList=v=>Array.isArray(v)&&v.length<=20&&v.every(photoId)&&new Set(v).size===v.length;
+const photoKey=(building,post,id,variant)=>['buildings',building,'reports',post,id,variant+'.webp'].join('/');
+const stageKey=(actor,building,post,id,variant)=>'staging/'+actor+'/'+photoKey(building,post,id,variant);
+const photoLimits={full:{bytes:768000,edge:2048},thumb:{bytes:61440,edge:480}};
+const awsEncode=v=>encodeURIComponent(v).replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase());
+function mediaSign(bucket,region,credentials,at){
+ const stamp=new Date(at).toISOString().replace(/[:-]|\.\d{3}/g,''),day=stamp.slice(0,8),scope=day+'/'+region+'/s3/aws4_request';
+ const hmac=(k,v)=>createHmac('sha256',k).update(v).digest();
+ const signing=hmac(hmac(hmac(hmac('AWS4'+credentials.secret,day),region),'s3'),'aws4_request');
+ const sign=v=>createHmac('sha256',signing).update(v).digest('hex');
+ const host=bucket+'.s3.'+region+'.amazonaws.com',url='https://'+host;
+ return {
+  post(key,limit){
+   const fields={key,'Content-Type':'image/webp','x-amz-algorithm':'AWS4-HMAC-SHA256','x-amz-credential':credentials.access+'/'+scope,'x-amz-date':stamp};
+   if(credentials.token)fields['x-amz-security-token']=credentials.token;
+   const policy=Buffer.from(JSON.stringify({expiration:new Date(Date.parse(at)+300000).toISOString(),conditions:[{bucket},...Object.entries(fields).map(([k,v])=>({[k]:v})),['content-length-range',1,limit]]})).toString('base64');
+   return {url,fields:{...fields,policy,'x-amz-signature':sign(policy)}};
+  },
+  get(key){
+   const uri='/'+key.split('/').map(awsEncode).join('/');
+   const params={'X-Amz-Algorithm':'AWS4-HMAC-SHA256','X-Amz-Credential':credentials.access+'/'+scope,'X-Amz-Date':stamp,'X-Amz-Expires':'300','X-Amz-SignedHeaders':'host'};
+   if(credentials.token)params['X-Amz-Security-Token']=credentials.token;
+   const query=Object.keys(params).sort().map(k=>awsEncode(k)+'='+awsEncode(params[k])).join('&');
+   const canonical=['GET',uri,query,'host:'+host+'\n','host','UNSIGNED-PAYLOAD'].join('\n');
+   const signature=sign(['AWS4-HMAC-SHA256',stamp,scope,createHash('sha256').update(canonical).digest('hex')].join('\n'));
+   return url+uri+'?'+query+'&X-Amz-Signature='+signature;
+  }
+ };
+}
+function webpSize(buf){
+ if(buf.length<30||buf.toString('ascii',0,4)!=='RIFF'||buf.toString('ascii',8,12)!=='WEBP')return null;
+ const tag=buf.toString('ascii',12,16);
+ if(tag==='VP8X')return [1+buf.readUIntLE(24,3),1+buf.readUIntLE(27,3)];
+ if(tag==='VP8L'&&buf[20]===47){const n=buf.readUInt32LE(21);return [1+(n&16383),1+((n>>>14)&16383)];}
+ if(tag==='VP8 '&&buf[23]===157&&buf[24]===1&&buf[25]===42)return [buf.readUInt16LE(26)&16383,buf.readUInt16LE(28)&16383];
+ return null;
+}
+function createMedia(bucket,region,credentials,client,commands){
+ if(!bucket)return null;
+ return {
+  prepare(actor,building,post,ids,at){
+   const signer=mediaSign(bucket,region,credentials(),at);
+   return ids.map(id=>({id,...Object.fromEntries(Object.entries(photoLimits).map(([v,l])=>[v,signer.post(stageKey(actor,building,post,id,v),l.bytes)]))}));
+  },
+  links(building,post,ids,at){
+   const signer=mediaSign(bucket,region,credentials(),at);
+   return ids.map(id=>({id,thumb:signer.get(photoKey(building,post,id,'thumb')),full:signer.get(photoKey(building,post,id,'full'))}));
+  },
+  async finalize(actor,building,post,ids){
+   const jobs=ids.flatMap(id=>Object.entries(photoLimits).map(([v,l])=>({id,v,l})));
+   for(let i=0;i<jobs.length;i+=6)await Promise.all(jobs.slice(i,i+6).map(async ({id,v,l})=>{
+    const source=stageKey(actor,building,post,id,v),dest=photoKey(building,post,id,v);
+    const obj=await client.send(new commands.GetObjectCommand({Bucket:bucket,Key:source,Range:'bytes=0-29'}));
+    const buf=Buffer.from(await obj.Body.transformToByteArray()),size=webpSize(buf),total=Number(obj.ContentRange?.split('/').at(-1));
+    if(!size||!size.every(n=>n>0&&n<=l.edge)||!Number.isSafeInteger(total)||total<30||total>l.bytes||obj.ContentType!=='image/webp'||!obj.ETag||buf.readUInt32LE(4)+8!==total)throw Error('Invalid photo');
+    await client.send(new commands.CopyObjectCommand({Bucket:bucket,Key:dest,CopySource:bucket+'/'+source.split('/').map(awsEncode).join('/'),CopySourceIfMatch:obj.ETag,MetadataDirective:'REPLACE',ContentType:'image/webp',CacheControl:'private, max-age=300'}));
+   }));
+  }
+ };
+}
+
 const reportFields=['day','kind','status','title','body','room','video','location'];
 const reportCanWrite=p=>['company_admin','sub_admin'].includes(p.role);
 function reportOwn(post,profile,claims){
@@ -32,7 +95,7 @@ function reportValid(p){
   if(k==='location'&&p[k]===undefined)continue;
   if(typeof p[k]!=='string'||p[k].length>max||(required&&!p[k].trim()))return false;
  }
- return !p.video||/^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/.test(p.video);
+ return (p.photos===undefined||photoList(p.photos))&&(!p.video||/^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/.test(p.video));
 }
 function reportUpdate(previous,incoming,profile,claims,at){
  if(!reportCanWrite(profile)||!Array.isArray(incoming?.posts)||Object.keys(incoming).length!==1)return null;
@@ -43,12 +106,13 @@ function reportUpdate(previous,incoming,profile,claims,at){
   const content=Object.fromEntries(reportFields.filter(k=>p[k]!==undefined).map(k=>[k,p[k]]));
   if(prior){
    if(p.writer!==prior.writer||p.created!==prior.created)return null;
-   const changed=reportFields.some(k=>(p[k]??'')!==(prior[k]??''));
+   const photos=p.photos===undefined?(prior.photos||[]):p.photos;
+   const changed=reportFields.some(k=>(p[k]??'')!==(prior[k]??''))||JSON.stringify(photos)!==JSON.stringify(prior.photos||[]);
    if(!changed){posts.push(prior);continue;}
    if(!reportOwn(prior,profile,claims))return null;
-   posts.push({...prior,...content,location:content.location??'',author_id:claims.sub,edited_at:at});
+   posts.push({...prior,...content,...(p.photos!==undefined||prior.photos!==undefined?{photos}:{}),location:content.location??'',author_id:claims.sub,edited_at:at});
   }else{
-   posts.push({id:p.id,...content,writer:claims.username||claims.sub,author_id:claims.sub,created:at});
+   posts.push({id:p.id,...content,...(p.photos?.length?{photos:p.photos}:{}),writer:claims.username||claims.sub,author_id:claims.sub,created:at});
   }
  }
  if(old.some(p=>!seen.has(p.id)))return null;
@@ -587,7 +651,7 @@ function memberDirectory(){
  };
 }
 
-function createHandler(store, now = () => new Date().toISOString(), operations = null, sessions = null, members = null, resolveAddress = createAddressResolver(), searchAddress = createAddressSearch()) {
+function createHandler(store, now = () => new Date().toISOString(), operations = null, sessions = null, members = null, resolveAddress = createAddressResolver(), searchAddress = createAddressSearch(), media = null) {
   return async event => {
     try {
       if(event.routeKey==='POST /api/session/restore')return sessions?await sessions.restore(event):error(503,'AUTH_STORAGE_UNAVAILABLE');
@@ -684,6 +748,21 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
         if(profile.role!=='company_admin')return error(403,'FORBIDDEN');
         return await scheduleWindow(store,id,event,claims,now);
       }
+      if(kind==='facility-media'){
+        if(!media)return error(503,'MEDIA_NOT_CONFIGURED');
+        const existing=await store.get(recordKey(id,'facility-reports')),posts=existing?.payload?.posts||[];
+        if(event.routeKey.startsWith('GET')){
+          const post=posts.find(p=>p.id===event.queryStringParameters?.postId);
+          if(!post)return error(404,'RECORD_NOT_FOUND');
+          return reply(200,{photos:media.links(id,post.id,post.photos||[],now())});
+        }
+        if(!event.routeKey.startsWith('PUT')||!reportCanWrite(profile))return error(403,'FORBIDDEN');
+        const input=decodeBody(event);
+        if(!idIsValid(input?.postId)||!photoList(input?.ids)||!input.ids.length)return error(400,'INVALID_PHOTO');
+        const post=posts.find(p=>p.id===input.postId);
+        if(post&&(!reportOwn(post,profile,claims)||input.ids.some(pid=>post.photos?.includes(pid))))return error(403,'FORBIDDEN');
+        return reply(200,{uploads:media.prepare(claims.sub,id,input.postId,input.ids,now())});
+      }
       if(kind==='facility-reports'){if(event.routeKey.startsWith('PUT')&&!reportCanWrite(profile))return error(403,'FORBIDDEN');}
       else if (['owner','sub_admin'].includes(profile.role)) return error(403,'FORBIDDEN');
       const record = recordKey(id,kind==='portal-address'?'official-address-location':kind);
@@ -719,6 +798,15 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
         payload=reportUpdate(previous?.payload,payload,profile,claims,updated_at);
         if(!payload)return error(403,'FORBIDDEN');
         if(Buffer.byteLength(JSON.stringify(payload))>350000)return error(413,'PAYLOAD_TOO_LARGE');
+        const oldPosts=new Map((previous?.payload?.posts||[]).map(p=>[p.id,p]));
+        for(const p of payload.posts){
+          const added=(p.photos||[]).filter(pid=>!oldPosts.get(p.id)?.photos?.includes(pid));
+          if(added.length){
+            if(!media)return error(503,'MEDIA_NOT_CONFIGURED');
+            if(!reportOwn(p,profile,claims))return error(403,'FORBIDDEN');
+            try{await media.finalize(claims.sub,id,p.id,added);}catch{return error(400,'INVALID_PHOTO');}
+          }
+        }
       }
       if(kind==='portal-address'){
         const previous=await store.get(record);
@@ -738,7 +826,7 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
   };
 }
 
-module.exports = {createHandler, canAccess, createSessionService, createMembers, createAddressResolver, createAddressSearch, addressInput};
+module.exports = {createHandler, mediaSign, webpSize, photoKey, canAccess, createSessionService, createMembers, createAddressResolver, createAddressSearch, addressInput};
 
 let handler;
 module.exports.handler = async event => {
@@ -815,7 +903,9 @@ module.exports.handler = async event => {
       }
     };
     const now=()=>new Date().toISOString();
-    handler=createHandler(store,now,createOperations(store,now),createSessionService(store,now,refresh=>refreshEndpoint(refresh),refresh=>refreshEndpoint(refresh,'revoke')),createMembers(store,now,memberDirectory()),createAddressResolver({searchKey:process.env.JUSO_SEARCH_KEY,coordinateKey:process.env.JUSO_COORD_KEY}),createAddressSearch({searchKey:process.env.JUSO_SEARCH_KEY}));
+    const s3Commands=require('@aws-sdk/client-s3');
+    const media=createMedia(process.env.PORTAL_MEDIA_BUCKET,process.env.AWS_REGION,()=>({access:process.env.AWS_ACCESS_KEY_ID,secret:process.env.AWS_SECRET_ACCESS_KEY,token:process.env.AWS_SESSION_TOKEN}),new s3Commands.S3Client({}),s3Commands);
+    handler=createHandler(store,now,createOperations(store,now),createSessionService(store,now,refresh=>refreshEndpoint(refresh),refresh=>refreshEndpoint(refresh,'revoke')),createMembers(store,now,memberDirectory()),createAddressResolver({searchKey:process.env.JUSO_SEARCH_KEY,coordinateKey:process.env.JUSO_COORD_KEY}),createAddressSearch({searchKey:process.env.JUSO_SEARCH_KEY}),media);
   }
   return handler(event);
 };

@@ -244,6 +244,21 @@
                       "Arn"
                     ]
                   }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:GetObject",
+                    "s3:PutObject"
+                  ],
+                  "Resource": [
+                    {
+                      "Fn::Sub": "${MediaBucket.Arn}/staging/*"
+                    },
+                    {
+                      "Fn::Sub": "${MediaBucket.Arn}/buildings/*"
+                    }
+                  ]
                 }
               ]
             }
@@ -295,6 +310,9 @@
             },
             "JUSO_COORD_KEY": {
               "Ref": "JusoCoordKey"
+            },
+            "PORTAL_MEDIA_BUCKET": {
+              "Ref": "MediaBucket"
             }
           }
         },
@@ -674,6 +692,74 @@
       "Metadata": {
         "com.aws.cloudformation.Context": {
           "why": "Authenticated company administrator address lookup; provider credentials remain server-side."
+        }
+      }
+    },
+    "MediaBucket": {
+      "Type": "AWS::S3::Bucket",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "BucketName": {
+          "Fn::Sub": "jejuzipsa-media-${AWS::AccountId}-${AWS::Region}"
+        },
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "AES256"
+              }
+            }
+          ]
+        },
+        "OwnershipControls": {
+          "Rules": [
+            {
+              "ObjectOwnership": "BucketOwnerEnforced"
+            }
+          ]
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "IgnorePublicAcls": true,
+          "BlockPublicPolicy": true,
+          "RestrictPublicBuckets": true
+        },
+        "CorsConfiguration": {
+          "CorsRules": [
+            {
+              "AllowedOrigins": [
+                "https://jejuzipsa.kr",
+                "https://www.jejuzipsa.kr"
+              ],
+              "AllowedMethods": [
+                "GET",
+                "POST",
+                "HEAD"
+              ],
+              "AllowedHeaders": [
+                "*"
+              ],
+              "MaxAge": 300
+            }
+          ]
+        },
+        "LifecycleConfiguration": {
+          "Rules": [
+            {
+              "Id": "ExpiredDraftUploads",
+              "Status": "Enabled",
+              "Prefix": "staging/",
+              "ExpirationInDays": 2
+            },
+            {
+              "Id": "AbortIncompleteMultipart",
+              "Status": "Enabled",
+              "AbortIncompleteMultipartUpload": {
+                "DaysAfterInitiation": 2
+              }
+            }
+          ]
         }
       }
     }

@@ -378,3 +378,7 @@ C0004 구현: 사용자가 지정한 1번 머리/보타이, 2번 테두리 있�
 
 ## C0122 — 웹 공용 일정 입력 및 기간 캐시
 2026-12-16 KST | 기준 c0289a680e7a99ff91699556336bfbe77d7bb59a. C0121 API 연결: 주/월 화면 범위(달력 경계 포함 최대 3개월)만 GET, 30초 세션 메모리 캐시, 리비전 동일 본문 생략, 수동 새로고침, 변경 월 cache 무효화, 로그아웃 제거. 단일/연속/정기 반복 미리보기, 규칙 1회 PUT, 개별 수정/삭제 및 시작·종료/세부업무/호실. 기존 PC 투영은 읽기전용 유지. 기존 web legacy는 API fallback. AWS ConditionCheckItem 권한 기존 테이블에만 추가(공식 https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis-iam.html), 비동기 예외 처리 수정. CI/배포/실제 데이터 미검증, 실제 비용 측정 전. 기존 이력 보존.
+
+
+## C0123 — 시설 보고서 비공개 S3 사진 API
+2026-12-16 10:31 KST 이후 | 기준 b028418c45c2d1bd11e690dbf9f2655d2a972d70. 카메라/갤러리, 사진 개별 삭제, 건물별 정리와 비용 우선 요청. 하나의 private Retain S3 bucket, buildings/<건물ID>/reports/<보고서ID>/<사진ID>/{full,thumb}.webp; staging/actor/ 임시 자료 2일 만료, SSE-S3, 공개차단, 정확 host CORS. 5분 서명 POST, 768000/61440 bytes 및 2048/480px 상한. 서버 header range 및 ETag 검증 후 CopyObject, DB는 사진 ID만. 작성자/건물권한, 기존 PC 사진 필드 생략 보존, 개별 제거는 게시글 참조 제거(확정 객체 삭제/고아 정리는 별도 안전 후속). 기존 데이터 직접 변경 없음. 첫 통합 커밋 시도 중 HEAD 변경 감지로 중단, 새 삭제 결정 기록 보존 후 backend/UI 분리 재시도. AWS 역할 신규 S3 리소스 권한/CI/운영 미검증. AWS 공식 https://docs.aws.amazon.com/AmazonS3/latest/developerguide/sigv4-HTTPPOSTConstructPolicy.html ; https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html . 이전 이력 보존.
