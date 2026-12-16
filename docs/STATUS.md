@@ -533,3 +533,7 @@ C0096 AWS IAM 권한 수정 및 48742756067 attempt 2 성공, Codex 기록과 Gi
 
 ## 2026-12-16 10:41 KST — C0125 배포 실패 원인 확정
 AWS backend deployment 49694722379, deploy job 153077130328의 10:41:25 KST 진단: `Stack event: MediaBucket CREATE_FAILED permission-denied [s3:CreateBucket]` 2건. C0125 CI 49694722281 및 backend test job 153076985773 성공. C0124 웹 static deploy 49694355939 성공. 신규 S3 버킷 생성 권한 부족 확인, 기존 CloudFormation service role(AWS_BACKEND_SERVICE_ROLE_ARN)에서 정확한 버킷 ARN(jejuzipsa-media-<account>-ap-southeast-2)의 생성/설정 최소 권한을 관리자 승인으로 검토하고 재배포 필요. 추가 구성 권한/조직 SCP 여부는 미확인. 기존 배포 역할/런타임 역할 분리 유지, s3:* 및 공개 허용 금지. 웹 CloudFront CSP 갱신은 별도 website infrastructure workflow_dispatch 필요. AWS 콘솔/CLI 권한 없음으로 실제 변경 및 업로드 검증 미실행. 공식 참고 https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-with-s3-policy-actions.html . 이전 이력 보존.
+
+
+## C0126 ? 2026-12-16 ??? ?? ?? ?? ?? ??
+C0125? CreateBucket ?? ??. ?? ?? ??? ??? ?? ?? ??, ??? ? CloudFront Headers ?? ??. ??? S3 ?? ?? 2? ?????? ??? ?? ??, ?? ?? ?? ??. ??? ?? ? ???? ??? ?? ? ??? ???. [?? ??? ?? ??](history/patches/C0126_2026-12-16_report_media_deployment.md).

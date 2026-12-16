@@ -390,3 +390,7 @@ C0004 구현: 사용자가 지정한 1번 머리/보타이, 2번 테두리 있�
 
 ## C0125 — S3 신규 리소스 배포 실패 진단
 2026-12-16 10:38 KST 이후 | C0123 backend CI/test 성공(49694210281 및 backend job 153075256443), inline 34146/51200 bytes. 실제 AWS deploy job 153075357145 실패: "CloudFormation deployment failed.", exit 1, 원문 로그는 주소 API 비밀 보호상 미출력. 기존 C0046에서 배포 IAM이 기존 리소스 제자리 업데이트로 제한됨을 확인했으므로 신규 S3 리소스 권한 부족 가능성 높으나 실제 원인 미확정. C0124 웹 CI 49694356041 성공 및 website static deploy 49694355939 성공, CloudFront website infrastructure 별도 workflow_dispatch 필요; 도구에 workflow dispatch/AWS API 없음. 이번에는 실패 로그에서 제한된 상태/논리 리소스/분류/권한 action 이름만 표시하는 진단 추가, raw CloudFormation reason 및 ARN/parameters는 미출력. 기존 권한 자동 확대 없음, 새 실행 결과 확인 필요. 실패 시 AWS 관리자 계정에서 stack events 확인 후 특정 bucket 리소스에 필요한 권한만 승인. 기존 데이터 삭제/변경 없음. 이전 이력 보존.
+
+
+## C0126 ? 2026-12-16 ??? ?? ?? ?? ?? ??
+C0125? CreateBucket ?? ??. ?? ?? ??? ??? ?? ?? ??, ??? ? CloudFront Headers ?? ??. ??? S3 ?? ?? 2? ?????? ??? ?? ??, ?? ?? ?? ??. ??? ?? ? ???? ??? ?? ? ??? ???. [?? ??? ?? ??](docs/history/patches/C0126_2026-12-16_report_media_deployment.md).
