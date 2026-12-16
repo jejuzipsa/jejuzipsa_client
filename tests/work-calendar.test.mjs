@@ -119,3 +119,11 @@ test('web recurrence matches PC finite month-end and consecutive days',()=>{
  assert.equal(run("workMonths('2026-12-31','week').join(',')"),'2026-12,2027-01');
  assert.match(code,/baseRevision:0,schemaVersion:1,payload/);
 });
+
+test('report photo IDs and local compression are wired without embedding images',()=>{
+ assert.equal(run("facilityPhotoList(['"+"a".repeat(32)+"'])"),true);
+ assert.equal(run("facilityPhotoList(['https://example.com/file'])"),false);
+ assert.match(code,/camera.setAttribute\('capture','environment'\)/);
+ assert.match(code,/make\(2048,420000,768000/);assert.match(code,/make\(480,45000,61440/);
+ assert.match(code,/uploadReportPhotos\(s,s.editor\)/);
+});
