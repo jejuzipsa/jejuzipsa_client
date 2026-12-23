@@ -188,6 +188,23 @@ async function completeAwsLogin() {
 }
 const $=s=>document.querySelector(s), won=n=>Number(n).toLocaleString('ko-KR')+'원';
 let current=null,account=null,epoch=0,cleanView=null;
+let navSession='',navBuilding='',navRestore=0;
+function portalHistory(view,extra={},replace=false){
+ if(!account)return;
+ if(!navSession){navSession=Date.now().toString(36)+Math.random().toString(36).slice(2);replace=true;}
+ const state={jz:navSession,view,...extra};
+ if(JSON.stringify(history.state)===JSON.stringify(state))return;
+ history[replace?'replaceState':'pushState'](state,'',location.pathname+location.search);
+}
+window.addEventListener('popstate',async event=>{
+ const state=event.state,token=++navRestore;
+ if(!account||!navSession||state?.jz!==navSession){if(account)await showBuildings(true);return;}
+ if(state.view==='list'){await showBuildings(true);return;}
+ if(state.view==='building'){
+  if(navBuilding!==state.id||$('#dashboard').hidden){await openBuilding(state.id,true);if(token!==navRestore||navBuilding!==state.id||$('#dashboard').hidden)return;}
+  tab(state.tab||'overview',true);
+ }
+});
 function make(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
 // Selected-property location, using the authorized list projection only.
 function buildingShowsRent(data){
@@ -269,10 +286,10 @@ function mountDetailLocation(data){
  mt=setTimeout(()=>{mapStatus.textContent='지도 연결 실패';},12000);
  rt=setTimeout(roadFailure,22000);
 }
-function tab(name){if((name==='units'||name==='reports')&&!buildingShowsRent(current))name='overview';if(name!=='cleaning')clearCleaningDetail();for(const el of document.querySelectorAll('[data-tab]'))el.setAttribute('aria-pressed',String(el.dataset.tab===name));for(const id of ['overview','units','cleaning','reports'])$('#'+id).hidden=id!==name;if(name==='overview'&&!$('#dashboard').hidden){mountDetailLocation(current);mountWorkCalendar(current);}else{unmountDetailLocation();if(name==='cleaning'){if(workAllowed(current))mountWorkCalendar(current,'facility');if(facilityAllowed(current))mountFacilityBoard(current);}}}
+function tab(name,restore=false){if((name==='units'||name==='reports')&&!buildingShowsRent(current))name='overview';if(!restore&&navBuilding&&!$('#dashboard').hidden)portalHistory('building',{id:navBuilding,tab:name});if(name!=='cleaning')clearCleaningDetail();for(const el of document.querySelectorAll('[data-tab]'))el.setAttribute('aria-pressed',String(el.dataset.tab===name));for(const id of ['overview','units','cleaning','reports'])$('#'+id).hidden=id!==name;if(name==='overview'&&!$('#dashboard').hidden){mountDetailLocation(current);mountWorkCalendar(current);}else{unmountDetailLocation();if(name==='cleaning'){if(workAllowed(current))mountWorkCalendar(current,'facility');if(facilityAllowed(current))mountFacilityBoard(current);}}}
 function unitCaption(u){return typeof u.label==='string'?u.label:(String(u.number||'').match(/^\d+$/)?u.number+'호':String(u.number||''));}
 function drawUnits(){const grid=$('#unit-grid');grid.replaceChildren();if(!current)return;const filter=$('#unit-filter').value;for(const u of current.units){if(filter!=='all'&&u.status!==filter)continue;const el=make('div','unit '+(u.status==='미납'?'bad':u.status==='공실'?'empty':''));el.append(make('strong','',unitCaption(u)),make('p','',u.status));if(u.status==='미납')el.append(make('p','','차임 '+won(u.rent_unpaid)),make('p','','관리비 '+won(u.fee_unpaid)));grid.append(el);}}
-function renderBuilding(data){unmountBuildingMap();unmountDetailLocation();current=data;const facility=workAllowed(data);document.querySelector('[data-tab="cleaning"]').textContent=facility?'시설 관리':'청소 관리';$('#legacy-cleaning').hidden=facility;$('#building-list').hidden=true;$('#profile').hidden=true;$('#login').hidden=true;$('#dashboard').hidden=false;$('#building-title').textContent=data.building_name;$('#building-service').textContent=data.source==='aws'?buildingServiceLabel(data.service_mask):'';$('#building-service').hidden=data.source!=='aws';$('#stamp').textContent=(data.source==='aws'?'AWS 마지막 갱신 ':data.source==='pc-test'?'PC 마지막 수신 ':'예시 기준일 ')+new Date(data.updated_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});const rent=buildingShowsRent(data),grid=$('#metrics');grid.hidden=!rent;$('#rent-chart-panel').hidden=!rent;grid.replaceChildren();if(rent)for(const [label,v,cls] of [['전체 호실',data.units.length+'호실'],['공실',data.units.filter(u=>u.status==='공실').length+'호실'],['차임 수납',won(data.rent_received)],['관리비 수납',won(data.fee_received)],['차임 미납',won(data.rent_unpaid),'alert'],['관리비 미납',won(data.fee_unpaid),'alert']]){const x=make('div','metric '+(cls||''));x.append(make('span','',label),make('strong','',v));grid.append(x);}const chart=$('#chart');chart.replaceChildren();const max=Math.max(1,...data.monthly);if(rent)data.monthly.forEach((n,i)=>{const g=make('div','bar-group'),b=make('i');b.style.height=(n/max*130)+'px';b.title=(i+1)+'월 '+n+'만원';g.append(b,make('span','',i+1+'월'));chart.append(g);});$('#unit-filter').value='all';drawUnits();initCleaning(data);const pc=data.source==='pc-test';for(const el of document.querySelectorAll('[data-tab]'))el.hidden=pc?el.dataset.tab!=='cleaning':!rent&&['units','reports'].includes(el.dataset.tab);$('#clean-source').textContent=data.source==='aws'?'AWS에 저장된 일정입니다.':pc?'PC에서 수신한 테스트 일정 · 실제 고객 자료 아님':'가상 일정입니다. 실제 PC 일정 동기화 및 관리자 완료 처리는 아직 연결되지 않았습니다.';$('#dashboard-note').textContent=data.source==='aws'?'AWS에서 조회한 관리 현황입니다.':pc?'PC 연동 테스트 전용 · 수신 자료는 7일 후 만료됩니다.':'이 화면은 가상 데이터로 구성된 개발용 샘플입니다.';tab(pc?'cleaning':'overview');}
+function renderBuilding(data){unmountBuildingMap();unmountDetailLocation();current=data;const facility=workAllowed(data);document.querySelector('[data-tab="cleaning"]').textContent=facility?'시설 관리':'청소 관리';$('#legacy-cleaning').hidden=facility;$('#building-list').hidden=true;$('#profile').hidden=true;$('#login').hidden=true;$('#dashboard').hidden=false;$('#building-title').textContent=data.building_name;$('#building-service').textContent=data.source==='aws'?buildingServiceLabel(data.service_mask):'';$('#building-service').hidden=data.source!=='aws';$('#stamp').textContent=(data.source==='aws'?'AWS 마지막 갱신 ':data.source==='pc-test'?'PC 마지막 수신 ':'예시 기준일 ')+new Date(data.updated_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});const rent=buildingShowsRent(data),grid=$('#metrics');grid.hidden=!rent;$('#rent-chart-panel').hidden=!rent;grid.replaceChildren();if(rent)for(const [label,v,cls] of [['전체 호실',data.units.length+'호실'],['공실',data.units.filter(u=>u.status==='공실').length+'호실'],['차임 수납',won(data.rent_received)],['관리비 수납',won(data.fee_received)],['차임 미납',won(data.rent_unpaid),'alert'],['관리비 미납',won(data.fee_unpaid),'alert']]){const x=make('div','metric '+(cls||''));x.append(make('span','',label),make('strong','',v));grid.append(x);}const chart=$('#chart');chart.replaceChildren();const max=Math.max(1,...data.monthly);if(rent)data.monthly.forEach((n,i)=>{const g=make('div','bar-group'),b=make('i');b.style.height=(n/max*130)+'px';b.title=(i+1)+'월 '+n+'만원';g.append(b,make('span','',i+1+'월'));chart.append(g);});$('#unit-filter').value='all';drawUnits();initCleaning(data);const pc=data.source==='pc-test';for(const el of document.querySelectorAll('[data-tab]'))el.hidden=pc?el.dataset.tab!=='cleaning':!rent&&['units','reports'].includes(el.dataset.tab);$('#clean-source').textContent=data.source==='aws'?'AWS에 저장된 일정입니다.':pc?'PC에서 수신한 테스트 일정 · 실제 고객 자료 아님':'가상 일정입니다. 실제 PC 일정 동기화 및 관리자 완료 처리는 아직 연결되지 않았습니다.';$('#dashboard-note').textContent=data.source==='aws'?'AWS에서 조회한 관리 현황입니다.':pc?'PC 연동 테스트 전용 · 수신 자료는 7일 후 만료됩니다.':'이 화면은 가상 데이터로 구성된 개발용 샘플입니다.';tab(pc?'cleaning':'overview',true);}
 $('#unit-filter').addEventListener('change',drawUnits);document.querySelectorAll('[data-tab]').forEach(el=>el.addEventListener('click',()=>tab(el.dataset.tab)));
 
 const messages={SESSION_REVOKED:'로그인 세션이 종료되었습니다. 다시 로그인해 주세요.',AUTH_STORAGE_NOT_CONFIGURED:'관리자 인증 설정이 아직 완료되지 않았습니다.',AUTH_STORAGE_UNAVAILABLE:'인증 서버에 연결할 수 없습니다.',INVALID_CREDENTIALS:'아이디 또는 비밀번호를 확인해 주세요.',TOO_MANY_ATTEMPTS:'로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.',LOGIN_REQUIRED:'로그인 시간이 만료되었습니다. 다시 로그인해 주세요.',ORIGIN_DENIED:'정식 접속 주소에서 로그인해 주세요.',INVALID_CURRENT_PASSWORD:'현재 비밀번호가 일치하지 않습니다.',PASSWORD_LENGTH:'새 비밀번호는 8~256자로 설정해 주세요.',PASSWORD_UNCHANGED:'기존 비밀번호와 다른 비밀번호를 입력하세요.',PASSWORD_CHANGE_CONFLICT:'계정 상태가 변경되었습니다. 다시 로그인해 주세요.'};
@@ -845,6 +862,7 @@ function restoreSignedOutHome(){
 }
 
 function resetLogin(message='',preserveMarker=false){
+ navSession='';navBuilding='';navRestore++;history.replaceState(null,'',location.pathname+location.search);
  clearMembers();
  $('#myinfo-form').reset();$('#myinfo-panel').hidden=true;$('#myinfo-message').textContent='';
  $('#auth-loading').hidden=true;
@@ -1077,7 +1095,8 @@ function mountBuildingMap(){
  frame.src='/map.html';host.append(frame);timer=setTimeout(unavailable,12000);
 }
 
-async function showBuildings(){
+async function showBuildings(restore=false){
+ restore=restore===true;
  unmountDetailLocation();clearMembers();$('#operations').hidden=true;
  clearCleaningDetail();
  const ticket=++epoch;$('#list-error').textContent='';
@@ -1087,14 +1106,14 @@ async function showBuildings(){
    const page=await request('/api/buildings?after='+encodeURIComponent(next));if(ticket!==epoch)return;
    data.buildings.push(...page.buildings);next=page.next;
   }
-  account=data.account;$('#members-open').hidden=!(awsPortalConfig&&account.role==='company_admin'&&sessionFeatures?.members);$('#operations-open').hidden=!(awsPortalConfig&&account.role==='site_admin');current=null;cleanView=null;$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#header-role').textContent=account.roleLabel;$('#header-role').hidden=false;$('#profile-open').hidden=false;$('#profile').hidden=true;$('#password-form').reset();$('#list-role').textContent=account.roleLabel;
+  account=account&&account.username===data.account.username&&account.role===data.account.role?account:data.account;$('#members-open').hidden=!(awsPortalConfig&&account.role==='company_admin'&&sessionFeatures?.members);$('#operations-open').hidden=!(awsPortalConfig&&account.role==='site_admin');current=null;cleanView=null;$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#header-role').textContent=account.roleLabel;$('#header-role').hidden=false;$('#profile-open').hidden=false;$('#profile').hidden=true;$('#password-form').reset();$('#list-role').textContent=account.roleLabel;
   $('#auth-loading').hidden=true;$('#login').hidden=true;$('#dashboard').hidden=true;$('#building-list').hidden=false;updateFooterAccount();
-  buildingRows=data.buildings.slice();renderBuildingPage(1);mountBuildingMap();
+  buildingRows=data.buildings.slice();renderBuildingPage(1);mountBuildingMap();navBuilding='';if(!restore)portalHistory('list');
  }catch(e){if(ticket!==epoch)return;resetLogin(e.message);}
 }
-async function openBuilding(id){
+async function openBuilding(id,restore=false){
  const ticket=++epoch;$('#list-error').textContent='';
- try{const data=await request('/api/building?id='+encodeURIComponent(id));if(ticket!==epoch)return;$('#mode').textContent=account.roleLabel+(data.building.source==='aws'?'':data.building.source==='pc-test'?' / PC 수신 테스트':' / 가상 데이터');$('#back-buildings').hidden=false;$('#logout').textContent='로그아웃';renderBuilding(data.building);}
+ try{const data=await request('/api/building?id='+encodeURIComponent(id));if(ticket!==epoch)return;$('#mode').textContent=account.roleLabel+(data.building.source==='aws'?'':data.building.source==='pc-test'?' / PC 수신 테스트':' / 가상 데이터');$('#back-buildings').hidden=false;$('#logout').textContent='로그아웃';navBuilding=id;renderBuilding(data.building);if(!restore)portalHistory('building',{id,tab:data.building.source==='pc-test'?'cleaning':'overview'});}
  catch(e){if(ticket!==epoch)return;if(e.status===401)resetLogin(e.message);else $('#list-error').textContent=e.message;}
 }
 $('#login-form').addEventListener('submit',async e=>{

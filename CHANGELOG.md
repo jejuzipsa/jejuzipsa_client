@@ -406,3 +406,7 @@ C0125? CreateBucket ?? ??. ?? ?? ??? ??? ?? ?? ??, ??? ? CloudFront Headers ?? ?
 
 ## 2026-12-23 KST — iOS 외부 앱 확인창 오판 제거
 사용자 스크린샷 13:01 표시: Safari 네이버지도 열기 확인창 대기 중 기존 1800ms 타이머가 실행 실패 문구 표시. 네이버/티맵 시간 기반 실패 판정 제거, 중립적인 선택형 설치 페이지 링크 제공, Android intent store fallback 및 iOS 직접 호출 유지. Apple 기기별 표시 유지. AWS 변경 없음. CI 및 실기기 재검증 전.
+
+
+## 2026-12-23 KST — 브라우저 내부 이력 1차 구현
+전체 건물→건물→탭 History API pushState/popstate, 로그인 최초 목록 replaceState, 로그아웃 세션 이력 무효화, URL에 건물 정보 미기록. 동일 계정 객체 유지로 기존 캐시 보존, 목록/건물 재진입 시 권한 확인 API 유지. 보고서 상세/편집/프로필/관리자 화면 이력은 후속 범위. 실제 Safari 및 CI 검증 전.
