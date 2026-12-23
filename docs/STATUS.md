@@ -557,3 +557,7 @@ C0125? CreateBucket ?? ??. ?? ?? ??? ??? ?? ?? ??, ??? ? CloudFront Headers ?? ?
 
 ## 2026-12-23 KST — 외부 지도 앱 실행 보완
 사용자: 카카오 정상, 네이버 설치 상태에서도 실행 실패, 미설치 안내 요청. 기존 iframe 내부 scheme 호출 대신 사용자 클릭에서 top-level 호출, Android intent 및 store fallback, iOS 직접 호출 및 설치/재시도 안내. 웹에서 설치 여부 확정 불가, 자동 iOS 스토어 강제 이동 방지. 공식 https://guide.ncloud-docs.com/docs/ko/application-maps-url-scheme-vpc 참고. AWS 변경 없음. 실제 기기 검증 전.
+
+
+## 2026-12-23 KST — Apple 지도 기기별 표시
+사용자 실기기 네이버/Google/Apple 실행 성공 보고 후 iOS/iPadOS에서만 Apple 지도 표시 요청 및 승인. iPhone/iPad/iPod 및 데스크톱 UA iPadOS(MacIntel+멀티터치) 판별, Android/일반 PC/Mac 숨김. 기존 나머지 네 앱 링크 및 실행 유지. 지도 캐시 버전 0.1.49, 기기 판별 회귀 테스트 추가. AWS API/데이터 변경 없음. CI 및 실기기 재검증 전.

@@ -398,3 +398,7 @@ C0125? CreateBucket ?? ??. ?? ?? ??? ??? ?? ?? ??, ??? ? CloudFront Headers ?? ?
 
 ## 2026-12-23 KST — 웹 지도 길찾기 구현
 기존 지도 조작 마지막 길찾기 추가. 상세 지도 단일 건물 자동 목적지, 전체 지도 건물 선택 목록, 카카오/네이버/티맵/Google/Apple 링크. EPSG:5179 역산, 외부 링크 클릭 시만 좌표 전달, AWS API 추가 없음. 카카오 공식 web guide 및 네이버 URL scheme 참고. 앱 미설치 시 웹 대체 안내, 실제 기기 및 CI 검증 전. PC 네이버/티맵 앱 링크 미지원 가능. 기존 로컬 지도 조작 숨김 유지.
+
+
+## 2026-12-23 KST — Apple 지도 기기별 표시
+사용자 실기기 네이버/Google/Apple 실행 성공 보고 후 iOS/iPadOS에서만 Apple 지도 표시 요청 및 승인. iPhone/iPad/iPod 및 데스크톱 UA iPadOS(MacIntel+멀티터치) 판별, Android/일반 PC/Mac 숨김. 기존 나머지 네 앱 링크 및 실행 유지. 지도 캐시 버전 0.1.49, 기기 판별 회귀 테스트 추가. AWS API/데이터 변경 없음. CI 및 실기기 재검증 전.

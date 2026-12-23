@@ -44,6 +44,9 @@ function navigationCoordinates(e,n){
   lat+=(n-p[1])/111000;lon+=(e-p[0])/(111000*Math.cos(lat*Math.PI/180));
  }return null;
 }
+function isAppleMobileDevice(device){
+ return !/Android/i.test(device.userAgent||'')&&(/iPhone|iPad|iPod/i.test(device.userAgent||'')||(device.platform==='MacIntel'&&device.maxTouchPoints>1));
+}
 function navigationLinks(p){
  const coords=navigationCoordinates(p.e,p.n);if(!coords)return [];
  const [lat,lon]=coords,name=encodeURIComponent(p.name||'목적지'),dest=lat+','+lon;
@@ -202,8 +205,9 @@ function navigationLinks(p){
   function show(p){
    chooser.replaceChildren(head);heading.textContent=p.name+' · 길찾기';
    for(const [label,url] of navigationLinks(p)){
+    if(label==='Apple 지도'&&!isAppleMobileDevice(navigator))continue;
     const link=document.createElement('a');link.className='pin-choice navigation-link';link.textContent=label;link.href=url;link.rel='noopener noreferrer';if(url.startsWith('https:'))link.target='_blank';else {
-     const android=/Android/i.test(navigator.userAgent),ios=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+     const android=/Android/i.test(navigator.userAgent),ios=isAppleMobileDevice(navigator);
      const naver=url.startsWith('nmap:'),pkg=naver?'com.nhn.android.nmap':'com.skt.tmap.ku';
      const store=android?'https://play.google.com/store/apps/details?id='+pkg:naver?'https://apps.apple.com/kr/app/id311867728':'https://apps.apple.com/kr/app/id431589174';
      const install=document.createElement('a');install.textContent=label+' 설치';install.href=store;install.target='_blank';install.rel='noopener noreferrer';install.hidden=true;
