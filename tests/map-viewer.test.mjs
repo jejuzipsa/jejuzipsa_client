@@ -82,3 +82,5 @@ test('desktop pins arriving before real bounds are fitted on the first real rend
  window.jzMap.setPins(rows,false);finish();assert.equal(zoom(),userZoom);
  window.jzMap.setPins([...rows,{id:3,e:920000,n:1493000,name:'C'}],true);finish();assert.equal(el('pins').children.length,3);
 });
+
+test('navigation uses inverse projection and five destination links',async()=>{const js=await read('public/map.js'),ctx=vm.createContext({});vm.runInContext(js.slice(0,js.indexOf('(() => {')),ctx);const result=JSON.parse(vm.runInContext("JSON.stringify(navigationLinks({name:'Test & building',e:projectLocation(33.4996,126.5312)[0],n:projectLocation(33.4996,126.5312)[1]}))",ctx));assert.equal(result.length,5);assert.match(result[0][1],/33\.4996000,126\.5312000/);assert.match(result[1][1],/^nmap:/);assert.match(result[2][1],/^tmap:/);assert.match(result[3][1],/google\.com\/maps\/dir/);assert.match(result[4][1],/maps\.apple\.com/);assert.match(await read('public/map.html'),/id="locate"[^]*id="navigate"/);});

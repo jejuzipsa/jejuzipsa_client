@@ -35,6 +35,26 @@ function groupAddressPins(rows){
  }
  return groups;
 }
+function navigationCoordinates(e,n){
+ if(!Number.isFinite(e)||!Number.isFinite(n))return null;
+ let lat=38+(n-2000000)/111000,lon=127.5+(e-1000000)/88000;
+ for(let i=0;i<12;i++){
+  const p=projectLocation(lat,lon);if(!p)return null;
+  if(Math.hypot(e-p[0],n-p[1])<.01)return [lat.toFixed(7),lon.toFixed(7)];
+  lat+=(n-p[1])/111000;lon+=(e-p[0])/(111000*Math.cos(lat*Math.PI/180));
+ }return null;
+}
+function navigationLinks(p){
+ const coords=navigationCoordinates(p.e,p.n);if(!coords)return [];
+ const [lat,lon]=coords,name=encodeURIComponent(p.name||'목적지'),dest=lat+','+lon;
+ return [
+ ['카카오맵','https://map.kakao.com/link/to/'+name+','+dest],
+ ['네이버지도','nmap://route/car?dlat='+lat+'&dlng='+lon+'&dname='+name+'&appname=https%3A%2F%2Fjejuzipsa.kr'],
+ ['티맵','tmap://route?goalname='+name+'&goalx='+lon+'&goaly='+lat],
+ ['Google 지도','https://www.google.com/maps/dir/?api=1&destination='+dest+'&travelmode=driving'],
+ ['Apple 지도','https://maps.apple.com/?daddr='+dest+'&dirflg=d']
+ ];
+}
 (() => {
  const map=document.getElementById('map'),tiles=document.getElementById('tiles'),pins=document.getElementById('pins'),notice=document.getElementById('notice'),status=document.getElementById('status');
  const key=window.jejuNgiiKey;
@@ -174,6 +194,24 @@ function groupAddressPins(rows){
   if(event.origin!==location.origin||event.source!==window.parent||event.data?.type!=='JZ_MAP_PINS')return;
   closeChooser();rows=safeRows(event.data.pins,true);webPinsReceived=true;fit();
  });
+ function navigation(){
+  closeChooser();
+  const heading=document.createElement('strong');heading.textContent='길찾기 · 목적지 선택';
+  const close=document.createElement('button');close.type='button';close.textContent='닫기';close.onclick=closeChooser;
+  const head=document.createElement('div');head.className='pin-chooser-head';head.append(heading,close);chooser.append(head);
+  function show(p){
+   chooser.replaceChildren(head);heading.textContent=p.name+' · 길찾기';
+   for(const [label,url] of navigationLinks(p)){
+    const link=document.createElement('a');link.className='pin-choice navigation-link';link.textContent=label;link.href=url;link.rel='noopener noreferrer';if(url.startsWith('https:'))link.target='_blank';chooser.append(link);
+   }
+   const note=document.createElement('small');note.textContent='앱이 열리지 않으면 설치 후 다시 시도하거나 카카오맵·Google 지도 웹 링크를 이용하세요.';chooser.append(note);
+   if(rows.length>1){const back=document.createElement('button');back.type='button';back.textContent='다른 건물 선택';back.onclick=navigation;chooser.append(back);}
+  }
+  if(rows.length===1)show(rows[0]);else if(rows.length){for(const p of rows){const b=document.createElement('button');b.type='button';b.className='pin-choice';b.textContent=p.name+(p.address?' · '+p.address:'');b.onclick=()=>show(p);chooser.append(b);}}
+  else {const note=document.createElement('p');note.textContent='길찾기 가능한 건물 위치가 없습니다.';chooser.append(note);}
+  chooser.hidden=false;close.focus();
+ }
+ document.getElementById('navigate').onclick=navigation;
  signal('ready');
  document.getElementById('plus').onclick=()=>change(1);
  document.getElementById('minus').onclick=()=>change(-1);

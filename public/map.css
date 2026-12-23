@@ -8,3 +8,5 @@
 .pin-chooser{position:absolute;z-index:12;top:12px;left:12px;width:min(320px,calc(100% - 90px));max-height:calc(100% - 24px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;background:white;padding:12px;border:1px solid #c5cdd5;border-radius:12px;box-shadow:0 4px 18px #29313d30;cursor:default}.pin-chooser[hidden]{display:none}.pin-chooser-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.pin-choice{display:block;width:100%;text-align:left;margin:5px 0;padding:10px;overflow-wrap:anywhere}.pin-choice:hover{background:#e4e8ee}
 
 .pin-name-row{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%}.pin-name-row strong{min-width:0}.pin-count{flex:none;background:#4e5764;color:white;border-radius:4px;padding:1px 4px;font-size:11px}
+
+.map-controls #navigate{font-size:11px}.navigation-link{display:block;text-decoration:none;color:#29313d;border:1px solid #bcc5ce;border-radius:9px}.navigation-link:focus-visible{outline:2px solid #3478c6}
