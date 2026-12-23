@@ -553,3 +553,7 @@ C0125? CreateBucket ?? ??. ?? ?? ??? ??? ?? ?? ??, ??? ? CloudFront Headers ?? ?
 
 ## 2026-12-23 KST — 웹 지도 길찾기 구현
 기존 지도 조작 마지막 길찾기 추가. 상세 지도 단일 건물 자동 목적지, 전체 지도 건물 선택 목록, 카카오/네이버/티맵/Google/Apple 링크. EPSG:5179 역산, 외부 링크 클릭 시만 좌표 전달, AWS API 추가 없음. 카카오 공식 web guide 및 네이버 URL scheme 참고. 앱 미설치 시 웹 대체 안내, 실제 기기 및 CI 검증 전. PC 네이버/티맵 앱 링크 미지원 가능. 기존 로컬 지도 조작 숨김 유지.
+
+
+## 2026-12-23 KST — 외부 지도 앱 실행 보완
+사용자: 카카오 정상, 네이버 설치 상태에서도 실행 실패, 미설치 안내 요청. 기존 iframe 내부 scheme 호출 대신 사용자 클릭에서 top-level 호출, Android intent 및 store fallback, iOS 직접 호출 및 설치/재시도 안내. 웹에서 설치 여부 확정 불가, 자동 iOS 스토어 강제 이동 방지. 공식 https://guide.ncloud-docs.com/docs/ko/application-maps-url-scheme-vpc 참고. AWS 변경 없음. 실제 기기 검증 전.

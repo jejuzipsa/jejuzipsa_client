@@ -202,7 +202,20 @@ function navigationLinks(p){
   function show(p){
    chooser.replaceChildren(head);heading.textContent=p.name+' · 길찾기';
    for(const [label,url] of navigationLinks(p)){
-    const link=document.createElement('a');link.className='pin-choice navigation-link';link.textContent=label;link.href=url;link.rel='noopener noreferrer';if(url.startsWith('https:'))link.target='_blank';chooser.append(link);
+    const link=document.createElement('a');link.className='pin-choice navigation-link';link.textContent=label;link.href=url;link.rel='noopener noreferrer';if(url.startsWith('https:'))link.target='_blank';else {
+     const android=/Android/i.test(navigator.userAgent),ios=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+     const naver=url.startsWith('nmap:'),pkg=naver?'com.nhn.android.nmap':'com.skt.tmap.ku';
+     const store=android?'https://play.google.com/store/apps/details?id='+pkg:naver?'https://apps.apple.com/kr/app/id311867728':'https://apps.apple.com/kr/app/id431589174';
+     const install=document.createElement('a');install.textContent=label+' 설치';install.href=store;install.target='_blank';install.rel='noopener noreferrer';install.hidden=true;
+     link.onclick=ev=>{ev.preventDefault();install.hidden=false;
+      if(!android&&!ios){install.textContent='모바일 앱 설치 · '+label;return;}
+      let timer;const stop=()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',hidden);window.removeEventListener('pagehide',stop);};
+      const hidden=()=>{if(document.hidden)stop();};document.addEventListener('visibilitychange',hidden);window.addEventListener('pagehide',stop,{once:true});
+      timer=setTimeout(()=>{stop();if(!document.hidden)install.textContent=label+' 실행 안 됨 · 설치 또는 다시 시도';},1800);
+      const target=android?'intent://'+url.split('://')[1]+'#Intent;scheme='+url.split(':')[0]+';action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;package='+pkg+';S.browser_fallback_url='+encodeURIComponent(store)+';end':url;
+      try{window.top.location.href=target;}catch{window.location.href=target;}
+     };chooser.append(link,install);continue;
+    }chooser.append(link);
    }
    const note=document.createElement('small');note.textContent='앱이 열리지 않으면 설치 후 다시 시도하거나 카카오맵·Google 지도 웹 링크를 이용하세요.';chooser.append(note);
    if(rows.length>1){const back=document.createElement('button');back.type='button';back.textContent='다른 건물 선택';back.onclick=navigation;chooser.append(back);}
