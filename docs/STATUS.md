@@ -573,3 +573,7 @@ C0125? CreateBucket ?? ??. ?? ?? ??? ??? ?? ?? ??, ??? ? CloudFront Headers ?? ?
 
 ## 2026-12-23 KST — 브라우저 내부 이력 1차 구현
 전체 건물→건물→탭 History API pushState/popstate, 로그인 최초 목록 replaceState, 로그아웃 세션 이력 무효화, URL에 건물 정보 미기록. 동일 계정 객체 유지로 기존 캐시 보존, 목록/건물 재진입 시 권한 확인 API 유지. 보고서 상세/편집/프로필/관리자 화면 이력은 후속 범위. 실제 Safari 및 CI 검증 전.
+
+
+## 2026-12-23 13:15 KST — AI 운영보고 아이디어
+자동 업무 분류 및 일별 보고서 생성 검토. 변경분 이벤트/일별 집계, 규칙 기반 금액·계약·일정 계산, 필요 시 LLM 요약, EventBridge Scheduler/Lambda 예약 실행, 보고서 저장 및 권한별 조회. 민감정보 최소화, 읽기 전용 초안 및 관리자 검토, 비용 상한 및 중복 실행 방지. AWS 공식 참고 https://docs.aws.amazon.com/lambda/latest/dg/with-eventbridge-scheduler.html . 구현·모델·예산 미확정, 아이디어 기록만.
