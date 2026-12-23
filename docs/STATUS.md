@@ -577,3 +577,7 @@ C0125? CreateBucket ?? ??. ?? ?? ??? ??? ?? ?? ??, ??? ? CloudFront Headers ?? ?
 
 ## 2026-12-23 13:15 KST — AI 운영보고 아이디어
 자동 업무 분류 및 일별 보고서 생성 검토. 변경분 이벤트/일별 집계, 규칙 기반 금액·계약·일정 계산, 필요 시 LLM 요약, EventBridge Scheduler/Lambda 예약 실행, 보고서 저장 및 권한별 조회. 민감정보 최소화, 읽기 전용 초안 및 관리자 검토, 비용 상한 및 중복 실행 방지. AWS 공식 참고 https://docs.aws.amazon.com/lambda/latest/dg/with-eventbridge-scheduler.html . 구현·모델·예산 미확정, 아이디어 기록만.
+
+
+### 2026-12-23 KST — 로컬 상시 AI 서버 후보
+사용자 의견: 미니 PC 또는 Mac에서 Ollama 상시 운영. 기존 RTX 4070 PC로 먼저 검증, 전용 저전력 장비는 추후 선정. AWS 변경분만 권한 제한된 outbound 연결로 수신, 결과만 전송, 외부 포트 공개 금지, 예약 실행/재시도/비용 측정. 참고 https://docs.ollama.com/ . 장비 구매 및 구현 미확정.
