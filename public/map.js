@@ -211,11 +211,10 @@ function navigationLinks(p){
      const naver=url.startsWith('nmap:'),pkg=naver?'com.nhn.android.nmap':'com.skt.tmap.ku';
      const store=android?'https://play.google.com/store/apps/details?id='+pkg:naver?'https://apps.apple.com/kr/app/id311867728':'https://apps.apple.com/kr/app/id431589174';
      const install=document.createElement('a');install.textContent=label+' 설치';install.href=store;install.target='_blank';install.rel='noopener noreferrer';install.hidden=true;
-     link.onclick=ev=>{ev.preventDefault();install.hidden=false;
-      if(!android&&!ios){install.textContent='모바일 앱 설치 · '+label;return;}
-      let timer;const stop=()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',hidden);window.removeEventListener('pagehide',stop);};
-      const hidden=()=>{if(document.hidden)stop();};document.addEventListener('visibilitychange',hidden);window.addEventListener('pagehide',stop,{once:true});
-      timer=setTimeout(()=>{stop();if(!document.hidden)install.textContent=label+' 실행 안 됨 · 설치 또는 다시 시도';},1800);
+     install.textContent=label+' 설치 페이지 (앱이 없는 경우)';
+     install.hidden=false;
+     link.onclick=ev=>{ev.preventDefault();
+      if(!android&&!ios)return;
       const target=android?'intent://'+url.split('://')[1]+'#Intent;scheme='+url.split(':')[0]+';action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;package='+pkg+';S.browser_fallback_url='+encodeURIComponent(store)+';end':url;
       try{window.top.location.href=target;}catch{window.location.href=target;}
      };chooser.append(link,install);continue;
