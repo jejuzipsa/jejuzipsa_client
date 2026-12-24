@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';import vm from 'node:vm';
 const read=p=>readFile(new URL('../'+p,import.meta.url),'utf8');
 const [a,h,rv]=await Promise.all(['public/app.js','public/index.html','public/roadview.js'].map(read));
-const code=a.slice(a.indexOf('// Selected-property location'),a.indexOf('function tab(name)'));
+const code=a.slice(a.indexOf('// Selected-property location'),a.indexOf('function tab(name,restore=false)'));
 const ctx=vm.createContext({});vm.runInContext(code,ctx);
 const evalJSON=s=>JSON.parse(vm.runInContext('JSON.stringify('+s+')',ctx));
 test('EPSG:5179 inverse matches independent PROJ fixtures',()=>{
@@ -29,7 +29,7 @@ test('detail viewers use available content width for responsive side-by-side or 
  assert.match(css,/\.detail-location \.building-map-host,\.detail-roadview-host\{height:clamp\(280px,45svh,480px\)\}/);
  assert.doesNotMatch(code,/ResizeObserver|matchMedia/); // CSS reflows without reloading either iframe.
  assert.match(code,/if\(state!=='ready'\)clearTimeout\(mt\)/);
- const list=a.slice(a.indexOf('function mountBuildingMap()'),a.indexOf('async function showBuildings()'));
+ const list=a.slice(a.indexOf('function mountBuildingMap()'),a.indexOf('async function showBuildings(restore=false)'));
  assert.match(list,/if\(state!=='ready'\)clearTimeout\(timer\)/);
  const wf=await read('.github/workflows/aws-website.yml');assert.match(wf,/Roadview same-origin embedding headers verified/);assert.match(wf,/Roadview embedding headers not verified/);
 });

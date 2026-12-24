@@ -2,7 +2,7 @@ name: AWS website deploy
 on:
   push:
     branches: [main]
-    paths: ['public/**', '.github/workflows/aws-website.yml', 'scripts/aws-website-assets.txt', 'scripts/configure-aws-portal.mjs', 'scripts/configure-roadview.mjs', 'scripts/configure-map.mjs', 'scripts/build-test-page.mjs', 'scripts/test-page-shell.html']
+    paths: ['public/**', '.github/workflows/aws-website.yml', 'scripts/aws-website-assets.txt', 'scripts/configure-aws-portal.mjs', 'scripts/configure-roadview.mjs', 'scripts/configure-map.mjs', 'scripts/build-test-page.mjs', 'scripts/test-page-shell.html', 'scripts/verify-test-page-browser.mjs']
   workflow_dispatch:
 
 permissions: {}
@@ -21,6 +21,8 @@ jobs:
         with:
           persist-credentials: false
       - run: node scripts/build-test-page.mjs && npm test
+      - name: Verify test homepage desktop and mobile with isolated auth fixture
+        run: node scripts/verify-test-page-browser.mjs
   deploy:
     needs: verify
     runs-on: ubuntu-latest

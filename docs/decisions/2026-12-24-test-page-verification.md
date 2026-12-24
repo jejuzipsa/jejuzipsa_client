@@ -1,0 +1,2 @@
+# 2026-12-24 12:07 KST — 최초 테스트 홈페이지 배포 검증 보완
+첫 커밋 a3824a4, AWS website deploy 51497225853 및 Client portal CI 51497225813: 기존 detail-location.test.mjs의 함수 경계가 12/23 History API 변경 전 함수 시그니처에 고정되어 VM이 실제 DOM 코드를 평가하면서 ReferenceError ($ 미정의). AWS deploy는 검증 실패로 skip, 운영 변경 없음. 실제 운영 코드는 유지하고 기존 지도 테스트의 함수 경계 2개만 최신 시그니처에 맞춰 수정(기존 검증 내용 그대로, 로컬 6/6 통과). GitHub Actions 검증 단계에 runner Chrome 기반 1440×900 및 390×844 렌더링/브로셔/로그인 실패→OTP→권한 목록 모의 API 검증 추가. 실계정 사용 없음. 현재 도구 브라우저 운영 주소 접근 403으로 직접 운영 화면 검수 불가, HTTPS 파일 검증은 AWS 워크플로로 진행.
