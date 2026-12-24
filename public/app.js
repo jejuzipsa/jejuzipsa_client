@@ -197,6 +197,7 @@ function portalHistory(view,extra={},replace=false){
  history[replace?'replaceState':'pushState'](state,'',location.pathname+location.search);
 }
 window.addEventListener('popstate',async event=>{
+ if(document.body.classList.contains('jz-preview-mode'))return;
  const state=event.state,token=++navRestore;
  if(!account||!navSession||state?.jz!==navSession){if(account)await showBuildings(true);return;}
  if(state.view==='list'){await showBuildings(true);return;}
@@ -862,7 +863,7 @@ function restoreSignedOutHome(){
 }
 
 function resetLogin(message='',preserveMarker=false){
- navSession='';navBuilding='';navRestore++;history.replaceState(null,'',location.pathname+location.search);
+ navSession='';navBuilding='';navRestore++;history.replaceState(null,'',location.pathname+location.search+(document.body.classList.contains('jz-preview-mode')?location.hash:''));
  clearMembers();
  $('#myinfo-form').reset();$('#myinfo-panel').hidden=true;$('#myinfo-message').textContent='';
  $('#auth-loading').hidden=true;
@@ -1183,10 +1184,17 @@ $('#logout').addEventListener('click',logout);$('#list-logout').addEventListener
     $('#auth-loading-message').textContent='인증 및 계정 권한을 확인하고 있습니다.';
     if(!await completeAwsLogin()){resetLogin();return;}
    }
-  }else{
+  }else if(!document.body.classList.contains('jz-preview-mode')){
    $('#auth-loading').hidden=true;$('#login').hidden=false;
   }
-  const data=await request('/api/session');if(ticket!==epoch)return;account=data.account;if(awsPortalConfig&&siteAdminEntry&&account.role!=='site_admin'){resetLogin('다른 계정으로 로그인되어 있습니다. 사이트 관리자 계정으로 로그인하면 브라우저 계정이 전환됩니다.',true);return;}if(awsPortalConfig){sessionFeatures=data.sessionFeatures||null;if(!rememberedSession)await rememberCurrentSession();}if(awsPortalConfig&&account.role==='site_admin')await showOperations();else await showBuildings();
+  const data=await request('/api/session');if(ticket!==epoch)return;account=data.account;if(awsPortalConfig&&siteAdminEntry&&account.role!=='site_admin'){resetLogin('다른 계정으로 로그인되어 있습니다. 사이트 관리자 계정으로 로그인하면 브라우저 계정이 전환됩니다.',true);return;}if(awsPortalConfig){sessionFeatures=data.sessionFeatures||null;if(!rememberedSession)await rememberCurrentSession();}
+  // The marketing preview checks the same server-verified session without fetching
+  // building/operations data or navigating until the visitor chooses the portal.
+  if(document.body.classList.contains('jz-preview-mode')){
+   $('#auth-loading').hidden=true;$('#login').hidden=true;
+   document.dispatchEvent(new Event('jz-session-ready'));return;
+  }
+  if(awsPortalConfig&&account.role==='site_admin')await showOperations();else await showBuildings();
  }catch(error){if(ticket===epoch)resetLogin(awsPortalConfig?error.message:'',Boolean(awsPortalConfig&&error.status!==401&&error.status!==403));}
 })();
 

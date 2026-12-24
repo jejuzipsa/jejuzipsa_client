@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
-test('test homepage preserves portal markup and loads existing authentication only on demand',()=>{
+test('test homepage preserves portal markup and restores existing authentication at startup without exposing the portal',()=>{
  const html=read('public/test_page'),root=read('public/index.html'),script=read('public/test-page.js');
  for(const id of ['login-form','auth-challenge','auth-otp','building-list','operations','dashboard','auth-loading']){
   assert.equal(html.split('id="'+id+'"').length,2,id);
@@ -15,6 +15,13 @@ test('test homepage preserves portal markup and loads existing authentication on
  assert.match(script,/history\.replaceState\(history\.state,'','\/'\)/);
  assert.doesNotMatch(script,/fetch\(|localStorage|sessionStorage|Authorization|AccessToken/);
  assert.match(script,/authorizedView\(\)&&dialog\.open/);
+ assert.match(script,/route\(\);initializeAuth\(\)/);
+ assert.match(script,/jz-session-ready/);
+ assert.match(script,/관리페이지 ↗/);
+ assert.match(script,/location\.assign\('\/'\)/);
+ assert.match(html,/data-jz-login disabled>확인 중…/);
+ const app=read('public/app.js');
+ assert.match(app,/document\.body\.classList\.contains\('jz-preview-mode'\)[\s\S]*?document\.dispatchEvent\(new Event\('jz-session-ready'\)\)/);
 });
 test('all test page assets are allowlisted and local',()=>{
  const assets=read('scripts/aws-website-assets.txt').split(/\r?\n/);

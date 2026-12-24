@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 const publicDir=new URL('../public/',import.meta.url);
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const account={username:'fixture',role:'owner',roleLabel:'건물주'};
+let sessionValid=false,buildingRequests=0;
 const fixture=http.createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
  const json=(value,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(value));};
@@ -17,11 +18,25 @@ const fixture=http.createServer(async(req,res)=>{
    if(body.AuthParameters.PASSWORD!=='fixture-password')return json({__type:'NotAuthorizedException'},400);
    return json({ChallengeName:'SOFTWARE_TOKEN_MFA',Session:'fixture-session',ChallengeParameters:{USERNAME:'fixture'}});
   }
-  if(req.headers['x-amz-target']?.endsWith('RespondToAuthChallenge')&&body.ChallengeResponses.SOFTWARE_TOKEN_MFA_CODE==='123456')return json({AuthenticationResult:{AccessToken:'fixture.token.signature'}});
+  if(req.headers['x-amz-target']?.endsWith('RespondToAuthChallenge')&&body.ChallengeResponses.SOFTWARE_TOKEN_MFA_CODE==='123456')return json({AuthenticationResult:{AccessToken:'fixture.token.signature',RefreshToken:'fixture-refresh'}});
   return json({__type:'CodeMismatchException'},400);
  }
- if(path==='/api/session')return json({account,sessionFeatures:{persistent:false}});
- if(path==='/api/buildings')return json({account,buildings:[{id:'fixture',building_name:'검수용 건물',source:'aws',service_mask:4,total_units:1,vacant_units:0,unpaid:0}]});
+ if(path==='/api/session/persist'){
+  if(req.headers.authorization!=='Bearer fixture.token.signature')return json({error:'LOGIN_REQUIRED'},401);
+  sessionValid=true;res.setHeader('Set-Cookie','fixture_session=1; HttpOnly; SameSite=Lax; Path=/');return json({remembered:true});
+ }
+ if(path==='/api/session/restore'){
+  if(!sessionValid||!req.headers.cookie?.includes('fixture_session=1'))return json({error:'SESSION_REVOKED'},401);
+  return json({accessToken:'fixture.token.signature',hosted:false});
+ }
+ if(path==='/api/session/end'){sessionValid=false;res.setHeader('Set-Cookie','fixture_session=; Max-Age=0; Path=/');return json({ended:true});}
+ if(path==='/api/session'){
+  if(req.headers.authorization!=='Bearer fixture.token.signature')return json({error:'LOGIN_REQUIRED'},401);
+  return json({account,sessionFeatures:{persistent:true}});
+ }
+ if(path==='/api/buildings'){
+  if(req.headers.authorization!=='Bearer fixture.token.signature')return json({error:'LOGIN_REQUIRED'},401);
+  buildingRequests++;return json({account,buildings:[{id:'fixture',building_name:'검수용 건물',source:'aws',service_mask:4,total_units:1,vacant_units:0,unpaid:0}]});}
  if(path==='/map.html'){res.writeHead(200,{'Content-Type':'text/html'});return res.end('Map fixture');}
  try{
   const name=path==='/'?'index.html':path.slice(1);
@@ -56,7 +71,7 @@ try{
   await cdp('Page.navigate',{url:origin+'/test_page'});
   await until('location.pathname==="/test_page" && document.querySelectorAll(".jz-card").length===3');
   assert.ok(await run('document.documentElement.scrollWidth<=innerWidth'));
-  assert.ok(await run('!document.querySelector("script[src*=app]")'));
+  await until('[...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("로그인"))');
   await until('document.querySelector(".jz-brand img").complete && document.querySelector(".jz-brand img").naturalWidth>0');
   await run('document.querySelector(".jz-card").click()');
   await until('!document.getElementById("jz-detail").hidden');
@@ -72,6 +87,26 @@ try{
   await run('document.getElementById("auth-otp").value="123456";document.getElementById("auth-submit").click()');
   await until('location.pathname==="/" && !document.getElementById("building-list").hidden && document.getElementById("building-grid").textContent.includes("검수용 건물")');
   assert.ok(await run('document.getElementById("jz-preview").hidden && !document.getElementById("jz-login-dialog").open'));
-  console.log('PASS: '+width+'x'+height+' — homepage, brochure, login error, OTP, authorized building view');
+  const baseline=buildingRequests;
+  await cdp('Page.navigate',{url:origin+'/test_page#division-1'});
+  await until('location.pathname==="/test_page" && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("관리페이지")) && !document.getElementById("jz-detail").hidden');
+  assert.equal(buildingRequests,baseline,'No hidden property requests on preview');
+  assert.ok(await run('!document.getElementById("jz-login-dialog").open && document.getElementById("building-list").hidden'));
+  await run('window.__beforeReload=true');
+  await cdp('Page.reload');
+  await until('!window.__beforeReload && location.hash==="#division-1" && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("관리페이지"))');
+  await run('location.hash="home"');
+  await until('!document.getElementById("jz-home").hidden');
+  await run('document.querySelector("#jz-home [data-jz-login]").click()');
+  await until('location.pathname==="/" && !document.getElementById("building-list").hidden && document.getElementById("building-grid").textContent.includes("검수용 건물")');
+  await run('document.getElementById("list-logout").click()');
+  await until('!document.getElementById("login").hidden');
+  await cdp('Page.navigate',{url:origin+'/test_page'});
+  await until('location.pathname==="/test_page" && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("로그인"))');
+  // A marker is never authentication: simulate a stale marker and revoked server session.
+  await run('localStorage.setItem("jz-session-present","1")');
+  await cdp('Page.reload');
+  await until('[...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("로그인")) && localStorage.getItem("jz-session-present")===null');
+  console.log('PASS: '+width+'x'+height+' — homepage, brochure, login error, OTP, session restore, reload, management, logout, revoked marker');
  }
 }finally{socket?.close();chrome.kill();fixture.close();await wait(200);await rm(profile,{recursive:true,force:true,maxRetries:3}).catch(()=>{});}

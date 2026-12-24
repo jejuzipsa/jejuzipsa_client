@@ -10,7 +10,17 @@
  const home=by('jz-home'),detail=by('jz-detail'),banner=by('jz-banner'),tabs=by('jz-tabs'),panel=by('jz-panel');
  const preview=by('jz-preview'),dialog=by('jz-login-dialog'),host=by('jz-login-host'),status=by('jz-login-status');
  const loading=by('auth-loading'),login=by('login'),portalMain=login.parentElement,close=by('jz-login-close');
- let started=false,entered=false;
+ let entered=false,sessionState='checking';
+ const buttons=[...document.querySelectorAll('[data-jz-login]')];
+ function setSessionState(state){
+  sessionState=state;
+  for(const button of buttons){
+   button.disabled=state==='checking';
+   button.textContent=state==='ready'?'관리페이지 ↗':state==='checking'?'확인 중…':'로그인 ↗';
+  }
+ }
+ setSessionState('checking');
+ document.addEventListener('jz-session-ready',()=>setSessionState('ready'));
  for(const [i,d] of data.entries()){
   const button=make('button',null,'jz-card jz-bg-'+i);button.type='button';
   button.append(make('b',d[0]),make('small',d[1]),make('span','↗'));
@@ -36,7 +46,7 @@
  }
  function authorizedView(){return !by('building-list').hidden||!by('operations').hidden||!by('dashboard').hidden;}
  function sync(){
-  if(entered||!started)return;
+  if(entered)return;
   if(authorizedView()&&dialog.open){
    entered=true;observer.disconnect();
   if(dialog.open)dialog.close();
@@ -48,15 +58,21 @@
    window.dispatchEvent(new Event('resize'));return;
   }
   if(!loading.hidden||!login.hidden)status.hidden=true;
+  if(!login.hidden&&loading.hidden)setSessionState('signed-out');
  }
  const observer=new MutationObserver(sync);
  for(const elt of [loading,login,by('building-list'),by('operations'),by('dashboard')])observer.observe(elt,{attributes:true,attributeFilter:['hidden']});
  function open(){
-  if(entered)return;if(!dialog.open)dialog.showModal();
-  if(started){sync();return;}
-  started=true;host.append(loading,login);
+  if(entered||sessionState==='checking')return;
+  if(sessionState==='ready'){location.assign('/');return;}
+  if(sessionState==='unavailable'){location.assign('/');return;}
+  if(!dialog.open)dialog.showModal();
+  sync();
+ }
+ function initializeAuth(){
+  host.append(loading,login);
   const script=document.createElement('script');script.src=dialog.dataset.authScript;
-  script.addEventListener('error',()=>{status.hidden=false;status.textContent='로그인 화면을 불러오지 못했습니다. 기존 로그인 페이지를 이용해 주세요.';});
+  script.addEventListener('error',()=>{setSessionState('unavailable');status.hidden=false;status.textContent='로그인 화면을 불러오지 못했습니다. 기존 로그인 페이지를 이용해 주세요.';});
   document.head.append(script);
  }
  function busy(){return Boolean(by('login-form').querySelector('button[type=submit]').disabled||by('auth-submit').disabled);}
@@ -68,6 +84,11 @@
  }
  close.addEventListener('click',dismiss);
  dialog.addEventListener('cancel',event=>{event.preventDefault();dismiss(event);});
- for(const button of document.querySelectorAll('[data-jz-login]'))button.addEventListener('click',open);
- window.addEventListener('hashchange',route);route();
+ for(const button of buttons)button.addEventListener('click',open);
+ // A change in the existing non-secret marker is a reason to recheck, never proof of login.
+ window.addEventListener('storage',event=>{
+  if(!entered&&(event.key==='jz-session-present'||event.key===null))location.reload();
+ });
+ window.addEventListener('pageshow',event=>{if(event.persisted&&!entered)location.reload();});
+ window.addEventListener('hashchange',route);route();initializeAuth();
 })();
