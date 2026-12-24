@@ -24,3 +24,11 @@ update.js
 version.json
 update.html
 index.html
+test-page-ci.svg
+test-page-hero.webp
+test-page-management.webp
+test-page-property.webp
+test-page-cleaning.webp
+test-page.css
+test-page.js
+test_page

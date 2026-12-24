@@ -2,7 +2,7 @@ name: AWS website deploy
 on:
   push:
     branches: [main]
-    paths: ['public/**', '.github/workflows/aws-website.yml', 'scripts/aws-website-assets.txt', 'scripts/configure-aws-portal.mjs', 'scripts/configure-roadview.mjs', 'scripts/configure-map.mjs']
+    paths: ['public/**', '.github/workflows/aws-website.yml', 'scripts/aws-website-assets.txt', 'scripts/configure-aws-portal.mjs', 'scripts/configure-roadview.mjs', 'scripts/configure-map.mjs', 'scripts/build-test-page.mjs', 'scripts/test-page-shell.html']
   workflow_dispatch:
 
 permissions: {}
@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - run: npm test
+      - run: node scripts/build-test-page.mjs && npm test
   deploy:
     needs: verify
     runs-on: ubuntu-latest
@@ -45,6 +45,8 @@ jobs:
         env:
           AWS_BACKEND_CONFIG: ${{ vars.AWS_BACKEND_CONFIG }}
         run: node scripts/configure-aws-portal.mjs
+      - name: Generate test homepage from current portal markup
+        run: node scripts/build-test-page.mjs
       - name: Publish approved website assets and verify HTTPS
         env:
           BUCKET: ${{ vars.AWS_SITE_BUCKET }}
@@ -57,7 +59,8 @@ jobs:
             case "$object" in map.html|map.js|map.css|map-config.js|roadview.html|roadview.js|roadview.css|roadview-config.js) continue;; esac
             test -f "public/$object" && test ! -L "public/$object"
             cache_args=()
-            case "$object" in app.js|style.css|index.html) cache_args=(--cache-control 'no-cache, must-revalidate');; esac
+            case "$object" in app.js|style.css|index.html|test_page|test-page.css|test-page.js) cache_args=(--cache-control 'no-cache, must-revalidate');; esac
+            if [[ "$object" == test_page ]]; then cache_args+=(--content-type 'text/html; charset=utf-8'); fi
             aws s3 cp "public/$object" "s3://$BUCKET/$object" "${cache_args[@]}" --only-show-errors >/dev/null 2>&1 || {
               echo "Website asset upload failed: $object"
               exit 1
@@ -75,7 +78,13 @@ jobs:
             curl --fail --silent --retry 3 --header 'Cache-Control: no-cache' --output "$RUNNER_TEMP/$object" "${SITE_URL%/}/$asset"
             cmp --silent "public/$object" "$RUNNER_TEMP/$object" || { echo "Website asset HTTPS mismatch: $object"; exit 1; }
           done
-          echo "Website uploaded and HTTPS content verified."
+          for object in test_page test-page.css test-page.js test-page-ci.svg test-page-hero.webp test-page-management.webp test-page-property.webp test-page-cleaning.webp; do
+            curl --fail --silent --retry 3 --output "$RUNNER_TEMP/$object" "${SITE_URL%/}/$object"
+            cmp --silent "public/$object" "$RUNNER_TEMP/$object" || { echo "Test page HTTPS mismatch: $object"; exit 1; }
+          done
+          curl --fail --silent --retry 3 --dump-header "$RUNNER_TEMP/test-page-headers.txt" --output /dev/null "${SITE_URL%/}/test_page"
+          grep -Eiq "^content-type:[[:space:]]*text/html" "$RUNNER_TEMP/test-page-headers.txt"
+          echo "Website and test page uploaded and HTTPS content verified."
       - name: Configure and publish optional map viewers
         env:
           BUCKET: ${{ vars.AWS_SITE_BUCKET }}

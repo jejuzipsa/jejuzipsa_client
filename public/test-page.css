@@ -1,0 +1,47 @@
+body.jz-preview-mode{background:#263b35}
+body.jz-preview-mode>header,body.jz-preview-mode>main,body.jz-preview-mode>footer{display:none}
+#jz-preview{font-family:'Jeju Gothic',Arial,sans-serif;color:#fff;background:#263b35;min-height:100svh}
+#jz-preview button,#jz-preview a{font:inherit;cursor:pointer}
+#jz-preview a{color:inherit}
+#jz-preview .jz-header{display:flex;align-items:center;justify-content:space-between;padding:24px 5vw;position:relative;z-index:2}
+#jz-preview .jz-header a{text-decoration:none}
+#jz-preview .jz-header button{border:1px solid #ffffff80;background:#20382d55;color:white;padding:12px 22px;border-radius:40px}
+#jz-home{min-height:100svh;background:linear-gradient(90deg,#172b2b77,#172b2b22),url('/test-page-hero.webp') center/cover;display:flex;flex-direction:column}
+#jz-preview .jz-hero{flex:1;display:grid;grid-template-columns:1fr minmax(260px,340px);gap:5vw;align-items:center;padding:5vh 7vw 8vh}
+#jz-preview .jz-brand img{width:100px;height:110px;object-fit:contain}
+#jz-preview h1{font-size:clamp(48px,8vw,110px);font-weight:700;margin:12px 0;letter-spacing:-.07em;color:white;-webkit-text-stroke:1px #111;paint-order:stroke fill;text-shadow:0 2px 20px #0005}
+#jz-preview .jz-brand p{font-size:clamp(15px,2vw,24px);text-shadow:0 2px 10px #0008}
+#jz-preview .jz-eyebrow{font:12px Arial;letter-spacing:.28em}
+#jz-preview .jz-cards{display:grid;gap:15px}
+#jz-preview .jz-card{position:relative;display:flex;flex-direction:column;justify-content:flex-end;min-height:142px;border:1px solid #fff6;border-radius:18px;padding:22px;color:white;text-align:left;overflow:hidden;background-size:cover;background-position:center;box-shadow:0 10px 30px #0002;transition:transform .2s}
+#jz-preview .jz-card:hover{transform:translateX(-5px)}
+#jz-preview .jz-card b{font-size:25px}
+#jz-preview .jz-card small{margin-top:8px;color:#eee}
+#jz-preview .jz-card span{position:absolute;right:20px;bottom:24px;font-size:24px}
+#jz-preview .jz-foot{padding:15px 5vw;font-size:12px;opacity:.85}
+#jz-detail{background:#f4f1e9;color:#253b33;min-height:100svh}
+#jz-detail .jz-header{background:#263b35;color:white}
+#jz-detail .jz-banner{padding:75px 7vw;background-size:cover;background-position:center;color:white}
+#jz-detail .jz-banner h2{font-size:48px;margin:0 0 16px}
+#jz-detail .jz-content{max-width:1050px;margin:auto;padding:35px 24px}
+#jz-detail .jz-tabs{display:flex;gap:10px;flex-wrap:wrap}
+#jz-detail .jz-tabs button{border:1px solid #aab7ad;border-radius:30px;background:white;padding:12px 20px;color:#263b35}
+#jz-detail .jz-tabs button.active{background:#263b35;color:white}
+#jz-detail .jz-panel{background:white;padding:30px;border-radius:16px;margin-top:20px;line-height:1.8}
+#jz-detail .jz-panel h3{font-size:26px}
+#jz-detail .jz-panel p{color:#52645b}
+.jz-bg-0{background-image:linear-gradient(90deg,#142b25bb,#142b2533),url('/test-page-management.webp')}
+.jz-bg-1{background-image:linear-gradient(90deg,#142b25bb,#142b2533),url('/test-page-property.webp')}
+.jz-bg-2{background-image:linear-gradient(90deg,#142b25bb,#142b2533),url('/test-page-cleaning.webp')}
+#jz-login-dialog{border:0;border-radius:20px;padding:24px;width:min(400px,calc(100vw - 32px));max-width:calc(100vw - 32px);max-height:calc(100dvh - 32px);overflow:auto;color:#263b35;background:white}
+#jz-login-dialog::backdrop{background:#0008}
+#jz-login-dialog #login{display:block;box-shadow:none;border-radius:0;margin:0}
+#jz-login-dialog #login[hidden]{display:none!important}
+#jz-login-dialog .intro{display:none}
+#jz-login-dialog .login-card{padding:0;background:transparent}
+#jz-login-dialog .auth-loading-card{padding:8px;box-shadow:none;min-height:0}
+#jz-login-dialog #auth-loading{padding:0;margin:0;min-height:0}
+#jz-login-dialog .jz-login-actions{display:grid;gap:10px;text-align:center;margin-top:15px}
+#jz-login-dialog .jz-login-actions a{font-size:12px;color:#52645b}
+#jz-login-dialog input[type=password]{font-family:Arial,system-ui,sans-serif}
+@media(max-width:650px){#jz-preview .jz-header{padding:18px 6vw}#jz-preview .jz-hero{grid-template-columns:1fr;gap:24px;padding:3vh 6vw 4vh;align-content:center}#jz-preview .jz-brand img{width:64px;height:65px}#jz-preview h1{font-size:54px}#jz-preview .jz-brand p{font-size:15px}#jz-preview .jz-cards{gap:10px}#jz-preview .jz-card{min-height:100px;padding:16px}#jz-preview .jz-card b{font-size:22px}#jz-preview .jz-card small{font-size:12px}#jz-detail .jz-banner{padding:50px 6vw}#jz-detail .jz-banner h2{font-size:36px}}
