@@ -1191,6 +1191,7 @@ $('#logout').addEventListener('click',logout);$('#list-logout').addEventListener
   // The marketing preview checks the same server-verified session without fetching
   // building/operations data or navigating until the visitor chooses the portal.
   if(document.body.classList.contains('jz-preview-mode')){
+   lastSessionCheck=Date.now(); // Avoid repeating the just-completed GET /api/session on focus.
    $('#auth-loading').hidden=true;$('#login').hidden=true;
    document.dispatchEvent(new Event('jz-session-ready'));return;
   }
@@ -1198,6 +1199,9 @@ $('#logout').addEventListener('click',logout);$('#list-logout').addEventListener
  }catch(error){if(ticket===epoch)resetLogin(awsPortalConfig?error.message:'',Boolean(awsPortalConfig&&error.status!==401&&error.status!==403));}
 })();
 
+document.addEventListener('jz-enter-management',()=>{
+ if(document.body.classList.contains('jz-preview-mode')&&account&&(!awsPortalConfig||awsAccessToken))navigateAccountHome();
+});
 $('#brand-home').addEventListener('click',event=>{
  if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button>0)return;
  if(authBusy){event.preventDefault();return;}

@@ -7,7 +7,7 @@ function boot(search,{fail=false,role='site_admin',restore=false,preview=false}=
  const $=id=>{if(!nodes.has(id))nodes.set(id,{hidden:id!=='#auth-loading',textContent:''});return nodes.get(id);};
  const start=a.indexOf('(async()=>{\n const ticket=epoch;');
  const end=a.indexOf('\n})();',start)+5;
- const ctx=vm.createContext({$,document:{body:{classList:{contains:name=>preview&&name==='jz-preview-mode'}},dispatchEvent:event=>events.push(event.type)},Event,epoch:0,awsPortalConfig:{},location:{search},URLSearchParams,account:null,sessionFeatures:null,rememberedSession:false,siteAdminEntry:new URLSearchParams(search).get('site-admin')==='1',restoreRememberedSession:async()=>restore,rememberCurrentSession:async()=>{},restoreSignedOutHome:()=>{events.push('admin-login');},
+ const ctx=vm.createContext({$,document:{body:{classList:{contains:name=>preview&&name==='jz-preview-mode'}},dispatchEvent:event=>events.push(event.type)},Event,Date,lastSessionCheck:0,epoch:0,awsPortalConfig:{},location:{search},URLSearchParams,account:null,sessionFeatures:null,rememberedSession:false,siteAdminEntry:new URLSearchParams(search).get('site-admin')==='1',restoreRememberedSession:async()=>restore,rememberCurrentSession:async()=>{},restoreSignedOutHome:()=>{events.push('admin-login');},
   completeAwsLogin:async()=>{events.push('callback');await gate;if(fail)throw Error('login failed');return true;},
   request:async()=>({account:{role}}),
   showOperations:async()=>{events.push('operations');$('#auth-loading').hidden=true;},

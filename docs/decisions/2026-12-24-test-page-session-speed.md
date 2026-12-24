@@ -1,0 +1,5 @@
+# 2026-12-24 18:55:35 KST — TEST-PAGE-SESSION-02: 초기 로그인 UI 대기 제거
+기준 10b8114eebd79509c3aa8b4eadfca95211ce6cf6, 사용자 요청: test_page 로그인 여부 확인이 오래 걸림. 기존 초기 경로 POST /api/session/restore(저장 세션·Cognito 갱신·폐기 검사) → GET /api/session(계정·권한 확인), 버튼은 둘 다 끝날 때까지 비활성. 기존 관리페이지 클릭 시 location.assign('/')로 다시 같은 2개 호출. 초기 확인 직후 focus에서도 lastSessionCheck가 0이라 GET 중복 가능. 실제 고객 세션의 운영 RTT는 미측정(인증 정보 없음); 각각의 서버 검증은 유지하고 지연/중복은 브라우저 fixture로 계측한다.
+- 최초 HTML부터 로그인 버튼 표시·활성, 기존 세션은 백그라운드 확인. 세션 성공 후 관리페이지 전환; 확인 중 클릭하면 기존 인증 팝업 즉시 표시, 확인이 성공하면 기존 인증된 app.js 인스턴스로 역할별 관리 뷰 진입, 실패하면 로그인 입력 표시. 버튼 클릭/재진입 때 별도 복원 없이 실제 관리 API 인가. 초기 권한 확인 직후 60초 주기 중복 호출 방지. 비밀번호·OTP·토큰 저장·인증 API·IAM·DNS·디자인 변경 없음. 새 인증 요청으로 우회하지 않음.
+- 로컬 npm test 123/123 통과. PC(1440×900)/모바일(390×844) CI에서 복원 응답 1초 보류, 로그인 버튼 즉시 사용, API 횟수(비로그인 0, 복원 1+1, 관리 진입 추가 0), 확인 중 클릭, 새로고침·로그아웃·폐기 표식·OTP 회귀 검증 예정. 실제 AWS 및 브라우저 로그 계측 후 별도 누적 기록.
+참고 public/app.js, public/test-page.js, backend/portal.cjs(restore, GET session), 2026-12-24-test-page-session-deployed.md. 이전 이력 보존.

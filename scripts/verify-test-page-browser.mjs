@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 const publicDir=new URL('../public/',import.meta.url);
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const account={username:'fixture',role:'owner',roleLabel:'건물주'};
-let sessionValid=false,buildingRequests=0;
+let sessionValid=false,buildingRequests=0,restoreRequests=0,sessionRequests=0,restoreGate=null,release;
 const fixture=http.createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
  const json=(value,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(value));};
@@ -26,11 +26,13 @@ const fixture=http.createServer(async(req,res)=>{
   sessionValid=true;res.setHeader('Set-Cookie','fixture_session=1; HttpOnly; SameSite=Lax; Path=/');return json({remembered:true});
  }
  if(path==='/api/session/restore'){
+  restoreRequests++;if(restoreGate)await restoreGate;
   if(!sessionValid||!req.headers.cookie?.includes('fixture_session=1'))return json({error:'SESSION_REVOKED'},401);
   return json({accessToken:'fixture.token.signature',hosted:false});
  }
  if(path==='/api/session/end'){sessionValid=false;res.setHeader('Set-Cookie','fixture_session=; Max-Age=0; Path=/');return json({ended:true});}
  if(path==='/api/session'){
+  sessionRequests++;
   if(req.headers.authorization!=='Bearer fixture.token.signature')return json({error:'LOGIN_REQUIRED'},401);
   return json({account,sessionFeatures:{persistent:true}});
  }
@@ -69,10 +71,12 @@ try{
  await cdp('Page.enable');
  for(const [width,height] of [[1440,900],[390,844]]){
   await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<650});
+  const guestCounts=[restoreRequests,sessionRequests];
   await cdp('Page.navigate',{url:origin+'/test_page'});
   await until('location.pathname==="/test_page" && document.querySelectorAll(".jz-card").length===3');
   assert.ok(await run('document.documentElement.scrollWidth<=innerWidth'));
   await until('document.querySelectorAll("[data-jz-login]").length===2 && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("로그인"))');
+  assert.deepEqual([restoreRequests,sessionRequests],guestCounts,'Guest startup needs no authentication API');
   await until('document.querySelector(".jz-brand img").complete && document.querySelector(".jz-brand img").naturalWidth>0');
   await run('document.querySelector(".jz-card").click()');
   await until('!document.getElementById("jz-detail").hidden');
@@ -89,17 +93,45 @@ try{
   await until('location.pathname==="/" && !document.getElementById("building-list").hidden && document.getElementById("building-grid").textContent.includes("검수용 건물")');
   assert.ok(await run('document.getElementById("jz-preview").hidden && !document.getElementById("jz-login-dialog").open'));
   const baseline=buildingRequests;
+  const beforeRestore=restoreRequests,beforeSession=sessionRequests;
+  restoreGate=new Promise(r=>release=r);
   await cdp('Page.navigate',{url:origin+'/test_page#division-1'});
-  await until('location.pathname==="/test_page" && document.querySelectorAll("[data-jz-login]").length===2 && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("관리페이지")) && !document.getElementById("jz-detail").hidden');
+  await until('location.pathname==="/test_page" && document.querySelectorAll(".jz-card").length===3 && !document.getElementById("jz-detail").hidden');
+  await until('document.querySelectorAll("[data-jz-login]").length===2 && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("로그인"))');
+  const buttonMs=await run('Math.round(performance.now())');
+  await wait(1000);
+  assert.ok(await run('[...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("로그인"))'));
+  assert.equal(sessionRequests,beforeSession,'Session API cannot run before restore is verified');
+  release();restoreGate=null;
+  await until('[...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("관리페이지"))');
+  const readyMs=await run('Math.round(performance.now())');
+  assert.equal(restoreRequests,beforeRestore+1);assert.equal(sessionRequests,beforeSession+1);
+  await run('window.dispatchEvent(new Event("focus"))');
+  await wait(150);
+  assert.equal(sessionRequests,beforeSession+1,'No duplicate session lookup on immediate focus');
   assert.equal(buildingRequests,baseline,'No hidden property requests on preview');
+  console.log('PERF '+width+'x'+height+': clickable login observed '+buttonMs+'ms; verified label '+readyMs+'ms (includes synthetic 1s restore hold); restore=1, session=1');
   assert.ok(await run('!document.getElementById("jz-login-dialog").open && document.getElementById("building-list").hidden'));
   await run('window.__beforeReload=true');
   await cdp('Page.reload');
   await until('!window.__beforeReload && location.hash==="#division-1" && document.querySelectorAll("[data-jz-login]").length===2 && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("관리페이지"))');
   await run('location.hash="home"');
   await until('!document.getElementById("jz-home").hidden');
+  const countsAfterReload=[restoreRequests,sessionRequests];
   await run('document.querySelector("#jz-home [data-jz-login]").click()');
   await until('location.pathname==="/" && !document.getElementById("building-list").hidden && document.getElementById("building-grid").textContent.includes("검수용 건물")');
+  assert.deepEqual([restoreRequests,sessionRequests],countsAfterReload,'Management entry does not restore or check the session again');
+  // A click during the slow restore opens the dialog immediately and cannot enter until verified.
+  const earlyBefore=[restoreRequests,sessionRequests];
+  restoreGate=new Promise(r=>release=r);
+  await cdp('Page.navigate',{url:origin+'/test_page'});
+  await until('location.pathname==="/test_page" && document.querySelectorAll(".jz-card").length===3');
+  await run('document.querySelector("#jz-home [data-jz-login]").click()');
+  await until('document.getElementById("jz-login-dialog").open && document.getElementById("login").hidden');
+  assert.ok(await run('document.getElementById("building-list").hidden'));
+  release();restoreGate=null;
+  await until('location.pathname==="/" && !document.getElementById("building-list").hidden && document.getElementById("building-grid").textContent.includes("검수용 건물")');
+  assert.deepEqual([restoreRequests,sessionRequests],earlyBefore.map(n=>n+1),'Early click shares the one restore and session lookup');
   await run('document.getElementById("list-logout").click()');
   await until('!document.getElementById("login").hidden');
   await cdp('Page.navigate',{url:origin+'/test_page'});
@@ -110,4 +142,4 @@ try{
   await until('document.querySelectorAll("[data-jz-login]").length===2 && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("로그인")) && localStorage.getItem("jz-session-present")===null');
   console.log('PASS: '+width+'x'+height+' — homepage, brochure, login error, OTP, session restore, reload, management, logout, revoked marker');
  }
-}finally{socket?.close();chrome.kill();fixture.close();await wait(200);await rm(profile,{recursive:true,force:true,maxRetries:3}).catch(()=>{});}
+}finally{release?.();socket?.close();chrome.kill();fixture.close();await wait(200);await rm(profile,{recursive:true,force:true,maxRetries:3}).catch(()=>{});}

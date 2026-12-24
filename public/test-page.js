@@ -10,17 +10,20 @@
  const home=by('jz-home'),detail=by('jz-detail'),banner=by('jz-banner'),tabs=by('jz-tabs'),panel=by('jz-panel');
  const preview=by('jz-preview'),dialog=by('jz-login-dialog'),host=by('jz-login-host'),status=by('jz-login-status');
  const loading=by('auth-loading'),login=by('login'),portalMain=login.parentElement,close=by('jz-login-close');
- let entered=false,sessionState='checking';
+ let entered=false,entering=false,sessionState='checking';
  const buttons=[...document.querySelectorAll('[data-jz-login]')];
  function setSessionState(state){
   sessionState=state;
   for(const button of buttons){
-   button.disabled=state==='checking';
-   button.textContent=state==='ready'?'관리페이지 ↗':state==='checking'?'확인 중…':'로그인 ↗';
+   button.disabled=false;
+   button.textContent=state==='ready'?'관리페이지 ↗':'로그인 ↗';
   }
  }
  setSessionState('checking');
- document.addEventListener('jz-session-ready',()=>setSessionState('ready'));
+ document.addEventListener('jz-session-ready',()=>{
+  setSessionState('ready');
+  if(dialog.open)enterManagement();
+ });
  for(const [i,d] of data.entries()){
   const button=make('button',null,'jz-card jz-bg-'+i);button.type='button';
   button.append(make('b',d[0]),make('small',d[1]),make('span','↗'));
@@ -58,15 +61,25 @@
    window.dispatchEvent(new Event('resize'));return;
   }
   if(!loading.hidden||!login.hidden)status.hidden=true;
-  if(!login.hidden&&loading.hidden)setSessionState('signed-out');
+  if(!login.hidden&&loading.hidden){entering=false;setSessionState('signed-out');}
  }
  const observer=new MutationObserver(sync);
  for(const elt of [loading,login,by('building-list'),by('operations'),by('dashboard')])observer.observe(elt,{attributes:true,attributeFilter:['hidden']});
+ function enterManagement(){
+  if(entered||sessionState!=='ready'||!dialog.open)return;
+  if(authorizedView()){sync();return;}
+  if(entering)return;
+  entering=true;
+  status.textContent='관리페이지 연결 중…';status.hidden=false;
+  // Reuse the verified app instance; the requested management API still authorizes every request.
+  document.dispatchEvent(new Event('jz-enter-management'));
+ }
  function open(){
-  if(entered||sessionState==='checking')return;
-  if(sessionState==='ready'){location.assign('/');return;}
+  if(entered)return;
   if(sessionState==='unavailable'){location.assign('/');return;}
   if(!dialog.open)dialog.showModal();
+  if(sessionState==='ready'){enterManagement();return;}
+  // During restoration the existing loading panel is inside the dialog, not the page header.
   sync();
  }
  function initializeAuth(){

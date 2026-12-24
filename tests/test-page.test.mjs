@@ -19,7 +19,11 @@ test('test homepage preserves portal markup and restores existing authentication
  assert.match(script,/jz-session-ready/);
  assert.match(script,/관리페이지 ↗/);
  assert.match(script,/location\.assign\('\/'\)/);
- assert.match(html,/data-jz-login disabled>확인 중…/);
+ assert.equal((html.match(/data-jz-login>로그인 ↗/g)||[]).length,2);
+ assert.doesNotMatch(html,/data-jz-login disabled/);
+ assert.match(script,/jz-enter-management/);
+ assert.match(script,/button.disabled=false/);
+ assert.doesNotMatch(script,/sessionState==='checking'\)return/);
  const app=read('public/app.js');
  assert.match(app,/document\.body\.classList\.contains\('jz-preview-mode'\)[\s\S]*?document\.dispatchEvent\(new Event\('jz-session-ready'\)\)/);
 });
