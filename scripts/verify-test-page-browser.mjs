@@ -50,13 +50,14 @@ const fixture=http.createServer(async(req,res)=>{
 await new Promise(r=>fixture.listen(0,'127.0.0.1',r));
 const origin='http://127.0.0.1:'+fixture.address().port;
 const profile=await mkdtemp(join(tmpdir(),'jz-chrome-'));
-const chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
-let spawnErr;chrome.on('error',e=>{spawnErr=e});
+const chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--disable-background-networking','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe']});
+let spawnErr,chromeErrors='';chrome.on('error',e=>{spawnErr=e});
+chrome.stderr?.on('data',chunk=>{chromeErrors=(chromeErrors+chunk).slice(-8000);});
 let socket;
 try{
  let port;
- for(let i=0;i<100;i++){if(spawnErr)throw spawnErr;try{port=(await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0];break;}catch{await wait(100);}}
- assert.ok(port,'Chrome debugging port unavailable');
+ for(let i=0;i<400;i++){if(spawnErr)throw spawnErr;if(chrome.exitCode!==null)throw Error('Chrome exited '+chrome.exitCode+': '+chromeErrors);try{port=(await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0];break;}catch{await wait(100);}}
+ assert.ok(port,'Chrome debugging port unavailable: '+chromeErrors);
  const target=await (await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();
  socket=new WebSocket(target.webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true});});
@@ -71,7 +72,7 @@ try{
   await cdp('Page.navigate',{url:origin+'/test_page'});
   await until('location.pathname==="/test_page" && document.querySelectorAll(".jz-card").length===3');
   assert.ok(await run('document.documentElement.scrollWidth<=innerWidth'));
-  await until('[...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("로그인"))');
+  await until('document.querySelectorAll("[data-jz-login]").length===2 && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("로그인"))');
   await until('document.querySelector(".jz-brand img").complete && document.querySelector(".jz-brand img").naturalWidth>0');
   await run('document.querySelector(".jz-card").click()');
   await until('!document.getElementById("jz-detail").hidden');
@@ -89,12 +90,12 @@ try{
   assert.ok(await run('document.getElementById("jz-preview").hidden && !document.getElementById("jz-login-dialog").open'));
   const baseline=buildingRequests;
   await cdp('Page.navigate',{url:origin+'/test_page#division-1'});
-  await until('location.pathname==="/test_page" && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("관리페이지")) && !document.getElementById("jz-detail").hidden');
+  await until('location.pathname==="/test_page" && document.querySelectorAll("[data-jz-login]").length===2 && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("관리페이지")) && !document.getElementById("jz-detail").hidden');
   assert.equal(buildingRequests,baseline,'No hidden property requests on preview');
   assert.ok(await run('!document.getElementById("jz-login-dialog").open && document.getElementById("building-list").hidden'));
   await run('window.__beforeReload=true');
   await cdp('Page.reload');
-  await until('!window.__beforeReload && location.hash==="#division-1" && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("관리페이지"))');
+  await until('!window.__beforeReload && location.hash==="#division-1" && document.querySelectorAll("[data-jz-login]").length===2 && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("관리페이지"))');
   await run('location.hash="home"');
   await until('!document.getElementById("jz-home").hidden');
   await run('document.querySelector("#jz-home [data-jz-login]").click()');
@@ -102,11 +103,11 @@ try{
   await run('document.getElementById("list-logout").click()');
   await until('!document.getElementById("login").hidden');
   await cdp('Page.navigate',{url:origin+'/test_page'});
-  await until('location.pathname==="/test_page" && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("로그인"))');
+  await until('location.pathname==="/test_page" && document.querySelectorAll("[data-jz-login]").length===2 && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("로그인"))');
   // A marker is never authentication: simulate a stale marker and revoked server session.
   await run('localStorage.setItem("jz-session-present","1")');
   await cdp('Page.reload');
-  await until('[...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("로그인")) && localStorage.getItem("jz-session-present")===null');
+  await until('document.querySelectorAll("[data-jz-login]").length===2 && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("로그인")) && localStorage.getItem("jz-session-present")===null');
   console.log('PASS: '+width+'x'+height+' — homepage, brochure, login error, OTP, session restore, reload, management, logout, revoked marker');
  }
 }finally{socket?.close();chrome.kill();fixture.close();await wait(200);await rm(profile,{recursive:true,force:true,maxRetries:3}).catch(()=>{});}
