@@ -597,3 +597,7 @@ C0125? CreateBucket ?? ??. ?? ?? ??? ??? ?? ?? ??, ??? ? CloudFront Headers ?? ?
 
 ### 2026-12-24 09:31 KST — 독립 홈페이지 디자인 데모
 Vercel 별도 프로젝트 jejuzipsa-home-demo-20261224, 기존 도메인/AWS 미변경. 기존 CI 및 제주고딕 적용, 임시 외부 사진, 반응형 메인/사업부 브로셔/건물주 로그인 모의 동선. 실제 계정·가격·영상·AWS 미연결. https://jejuzipsa-home-demo-20261224-dgwp8ucw9-jejuzipsa.vercel.app . 실기기 검증 전.
+
+
+### 2026-12-24 10:02 KST — 홈페이지 데모 메인 이미지 유지 결정
+사용자 검토: 현재 독립 데모 메인 페이지 이미지가 매우 좋음. 현 이미지와 전체 디자인을 기준안으로 유지(KEEP)하고, 이후 필요한 부분만 점진적으로 수정하기로 함. 기준 데모: https://jejuzipsa-home-demo-20261224-dgwp8ucw9-jejuzipsa.vercel.app (직전 기록 0399491). 기존 데모 페이지, 운영 도메인 및 AWS 변경 없이 결정만 누적 기록.
