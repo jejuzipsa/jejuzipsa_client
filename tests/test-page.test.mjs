@@ -54,7 +54,7 @@ test('public cleaning catalog retains four approved categories, no photos or dra
  assert.match(script,/card\.classList\.toggle\('jz-price-expanded',expanded\)/);
  assert.equal((shell.match(/<symbol id="jz-icon-/g)||[]).length,4);
  assert.doesNotMatch(shell.slice(shell.indexOf('id="jz-catalog"'),shell.indexOf('</section>',shell.indexOf('id="jz-catalog"'))),/<img|<image|<script|<foreignObject/i);
- assert.match(read('scripts/build-test-page.mjs'),/test-page\.css\?v=13-cleaning-copy/);
+ assert.match(read('scripts/build-test-page.mjs'),/test-page\.css\?v=14-cleaning-photo-quality/);
 });
 
 test('immersive cleaning introduction, official fonts and CI, exact portal palette and persistent hero background',()=>{
@@ -74,7 +74,7 @@ test('immersive cleaning introduction, official fonts and CI, exact portal palet
  const intro=shell.slice(shell.indexOf('id="jz-cleaning-intro"'),shell.indexOf('id="jz-catalog"'));
  assert.ok(intro.indexOf('id="jz-intro-groups"')<intro.indexOf('id="jz-cleaning-story"'));
  assert.doesNotMatch(intro.slice(intro.indexOf('id="jz-cleaning-story"')),/<a |<button/);
- assert.match(intro,/src="\/test-page-cleaning.webp\?v=2"/);
+ assert.match(intro,/src="\/test-page-cleaning.webp\?v=3"/);
  assert.match(intro,/<div id="jz-cleaning-story" class="jz-landing-story" hidden><\/div>/);
  assert.doesNotMatch(intro,/jz-landing-slide|깨끗한 공간의 일상/);
  assert.match(script,/detail.classList.toggle\('jz-immersive-mode',inIntro\)/);
@@ -117,7 +117,7 @@ test('first paint discovers fonts and photos before stylesheets and cards before
   assert.ok(beforeStyles.includes('as="font" type="font/woff2" href="/assets/fonts/'+font+'.woff2" crossorigin'));
  }
  assert.doesNotMatch(beforeStyles,/JejuMyeongjo/);
- for(const image of ['hero.webp','management.webp?v=2','cleaning.webp?v=2','property.webp?v=2']){
+ for(const image of ['hero.webp','management.webp?v=2','cleaning.webp?v=3','property.webp?v=2']){
   assert.ok(beforeStyles.includes('as="image" href="/test-page-'+image+'"'));
  }
  assert.deepEqual([...shell.matchAll(/data-jz-division="(\d+)"><b>([^<]+)<\/b>/g)].map(m=>[m[1],m[2]]),[['0','위탁관리'],['2','청소관리'],['1','시설물관리']]);
@@ -153,4 +153,15 @@ test('approved cleaning introduction copy replaces only the old detail slogan',(
  assert.match(shell,/<small>깨끗한 공간, 세심한 관리<\/small>/);
  assert.match(css,/jz-cleaning-lead\{[^}]*font-weight:700/);
  assert.match(css,/jz-cleaning-description\{[^}]*font-weight:400/);
+});
+
+test('cleaning image quality upgrade keeps one lightweight WebP and consistent versioned URLs',()=>{
+ const b=readFileSync(new URL('../public/test-page-cleaning.webp',import.meta.url));
+ assert.equal(b.subarray(0,4).toString(),'RIFF');
+ assert.equal(b.subarray(8,12).toString(),'WEBP');
+ assert.ok(b.length<150*1024,'Keep the shared mobile/desktop image under 150 KiB');
+ for(const p of ['public/index.html','public/test_page','public/test-page.css','scripts/build-test-page.mjs','scripts/test-page-shell.html']){
+  assert.match(read(p),/test-page-cleaning\.webp\?v=3/);
+  assert.doesNotMatch(read(p),/test-page-cleaning\.webp\?v=2/);
+ }
 });

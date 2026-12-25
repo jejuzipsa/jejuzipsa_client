@@ -11,12 +11,12 @@ const criticalPreloads=[
  '<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/JejuHallasan-Regular.woff2" crossorigin>',
  '<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/JejuGothic-Regular.woff2" crossorigin>',
  '<link rel="preload" as="image" href="/test-page-management.webp?v=2">',
- '<link rel="preload" as="image" href="/test-page-cleaning.webp?v=2">',
+ '<link rel="preload" as="image" href="/test-page-cleaning.webp?v=3">',
  '<link rel="preload" as="image" href="/test-page-property.webp?v=2">'
 ].join('');
 const output=index.replace('<title>제주집사 | 건물주 전용 관리 서비스</title>','<title>제주집사 | 위탁관리 · 청소관리 · 시설물관리</title>')
  .replace('<link rel="stylesheet"',criticalPreloads+'<link rel="stylesheet"')
- .replace('</head>','<link rel="stylesheet" href="/test-page.css?v=13-cleaning-copy"></head>')
+ .replace('</head>','<link rel="stylesheet" href="/test-page.css?v=14-cleaning-photo-quality"></head>')
  .replace('<body>','<body class="jz-preview-mode">'+preview.replace('AUTH_SCRIPT_URL',authScript))
  .replace(script,'<script src="/test-page.js?v=12-first-paint" defer></script>');
 // The public root and legacy test URL are the same generated application.

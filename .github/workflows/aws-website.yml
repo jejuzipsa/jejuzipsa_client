@@ -60,7 +60,7 @@ jobs:
           # Observe live public asset response headers and timings before/after upload. No auth calls.
           probe_public_assets() {
             local label="$1" asset
-            for asset in '' test-page-hero.webp 'test-page-management.webp?v=2' 'test-page-cleaning.webp?v=2' 'test-page-property.webp?v=2' assets/fonts/JejuHallasan-Regular.woff2 assets/fonts/JejuGothic-Regular.woff2; do
+            for asset in '' test-page-hero.webp 'test-page-management.webp?v=2' 'test-page-cleaning.webp?v=3' 'test-page-property.webp?v=2' assets/fonts/JejuHallasan-Regular.woff2 assets/fonts/JejuGothic-Regular.woff2; do
               curl --fail --silent --max-time 10 --dump-header "$RUNNER_TEMP/jz-probe-headers.txt" --output /dev/null --write-out "$label /$asset http=%{http_code} ttfb=%{time_starttransfer}s total=%{time_total}s bytes=%{size_download}\n" "${SITE_URL%/}/$asset" || continue
               grep -Ei '^cache-control:|^age:|^x-cache:' "$RUNNER_TEMP/jz-probe-headers.txt" || true
             done

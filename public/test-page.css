@@ -39,7 +39,7 @@ body.jz-preview-mode>header,body.jz-preview-mode>main,body.jz-preview-mode>foote
 #jz-detail .jz-panel p{color:var(--muted)}
 .jz-bg-0{background-image:linear-gradient(90deg,#29313dbb,#29313d33),url('/test-page-management.webp?v=2')}
 .jz-bg-1{background-image:linear-gradient(90deg,#29313dbb,#29313d33),url('/test-page-property.webp?v=2')}
-.jz-bg-2{background-image:linear-gradient(90deg,#29313dbb,#29313d33),url('/test-page-cleaning.webp?v=2')}
+.jz-bg-2{background-image:linear-gradient(90deg,#29313dbb,#29313d33),url('/test-page-cleaning.webp?v=3')}
 #jz-login-dialog{border:0;border-radius:20px;padding:24px;width:min(400px,calc(100vw - 32px));max-width:calc(100vw - 32px);max-height:calc(100dvh - 32px);overflow:auto;color:var(--primary);background:white}
 #jz-login-dialog::backdrop{background:#0008}
 #jz-login-dialog #login{display:block;box-shadow:none;border-radius:0;margin:0}
@@ -58,7 +58,7 @@ body.jz-preview-mode>header,body.jz-preview-mode>main,body.jz-preview-mode>foote
 
 /* Mirror only the cleaning photo; reverse its overlay before mirroring so text remains readable. */
 #jz-preview .jz-card.jz-bg-2{isolation:isolate;background-image:none}
-#jz-preview .jz-card.jz-bg-2::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:linear-gradient(270deg,#29313dbb,#29313d33),url('/test-page-cleaning.webp?v=2');background-size:cover;background-position:inherit;transform:scaleX(-1)}
+#jz-preview .jz-card.jz-bg-2::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:linear-gradient(270deg,#29313dbb,#29313d33),url('/test-page-cleaning.webp?v=3');background-size:cover;background-position:inherit;transform:scaleX(-1)}
 
 /* Public service screens reuse the existing portal palette and CI; authenticated selectors stay untouched. */
 #jz-detail{--jz-ink:#29313d;--jz-muted:var(--muted);--jz-paper:#f1f3f6;--jz-border:var(--line);--jz-hover:#e8edf3;--jz-selected:#dfe8f1;--jz-selected-border:#71849c;background:var(--jz-paper);color:var(--jz-ink)}

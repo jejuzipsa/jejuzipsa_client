@@ -120,8 +120,8 @@ try{
   console.log('FULL CI + HALLASAN GLYPHS PASS '+width+'x'+height);
   assert.ok(homeStyle.cardImages[2].includes('test-page-property.webp?v=2'),'Facility card uses updated photo');
   assert.ok(await run('(async()=>{const img=new Image();img.src="/test-page-property.webp?v=2";await img.decode();return img.naturalWidth===1000&&img.naturalHeight===563})()'),'Facility photo decodes at intended dimensions');
-  assert.ok(homeStyle.cardImages[1].includes('test-page-cleaning.webp?v=2'),'Cleaning card uses updated photo');
-  assert.ok(await run('(async()=>{const img=new Image();img.src="/test-page-cleaning.webp?v=2";await img.decode();return img.naturalWidth===1000&&img.naturalHeight===563})()'),'Cleaning photo decodes at intended dimensions');
+  assert.ok(homeStyle.cardImages[1].includes('test-page-cleaning.webp?v=3'),'Cleaning card uses updated photo');
+  assert.ok(await run('(async()=>{const img=new Image();img.src="/test-page-cleaning.webp?v=3";await img.decode();return img.naturalWidth===1672&&img.naturalHeight===941})()'),'Cleaning photo decodes at intended dimensions');
   assert.ok(homeStyle.cardImages[0].includes('test-page-management.webp?v=2'),'Management card uses updated photo');
   assert.ok(await run('(async()=>{const img=new Image();img.src="/test-page-management.webp?v=2";await img.decode();return img.naturalWidth===1000&&img.naturalHeight===563})()'),'Management photo decodes at intended dimensions');
   const cropY=await run('[...document.querySelectorAll(".jz-card")].map(c=>getComputedStyle(c).backgroundPositionY.split(",").map(p=>p.trim()))');
@@ -154,7 +154,7 @@ try{
   console.log('CLEANING INTRO COPY PASS '+width+'x'+height);
 
   assert.deepEqual(await run('[...document.querySelectorAll(".jz-intro-price-link b")].map(a=>a.textContent)'),["건물 정기청소","건물 특별청소","건물 외부청소","주택 청소"]);
-  assert.ok(await run('(async()=>{const photo=document.querySelector(".jz-cleaning-photo");await photo.decode();return photo.naturalWidth===1000&&getComputedStyle(photo).objectFit==="cover"})()'));
+  assert.ok(await run('(async()=>{const photo=document.querySelector(".jz-cleaning-photo");await photo.decode();return photo.naturalWidth===1672&&photo.naturalHeight===941&&getComputedStyle(photo).objectFit==="cover"})()'));
   assert.ok(await run('(()=>{const first=document.querySelector(".jz-cleaning-first").getBoundingClientRect(),links=[...document.querySelectorAll(".jz-intro-price-link")];return first.height>=innerHeight-1&&links.every(a=>a.getBoundingClientRect().bottom<=innerHeight+1&&a.getBoundingClientRect().top>=0)})()'),'Four price links fit initial viewport');
   assert.ok(await run('document.getElementById("jz-cleaning-story").hidden && document.getElementById("jz-cleaning-story").children.length===0 && !document.querySelector(".jz-landing-slide") && !document.getElementById("jz-cleaning-intro").textContent.includes("깨끗한 공간의 일상")'));
   console.log('CLEANING LANDING PLACEHOLDER REMOVED PASS '+width+'x'+height);
