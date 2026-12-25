@@ -91,6 +91,7 @@ try{
   await cdp('Page.navigate',{url:origin+'/'});
   await until('location.pathname==="/" && location.search==="" && document.getElementById("jz-preview").dataset.jzReady==="1" && document.querySelectorAll(".jz-card").length===3 && !document.getElementById("jz-preview").hidden');
   assert.ok(await run('document.documentElement.scrollWidth<=innerWidth'));
+  assert.ok(await run('(()=>{const a=document.getElementById("jz-site-admin-link"),r=a.getBoundingClientRect(),f=a.parentElement.getBoundingClientRect();return a.getAttribute("href")==="/?site-admin=1"&&r.width>0&&r.height>0&&r.left>=f.left&&r.right<=innerWidth&&r.right>=innerWidth*.8&&getComputedStyle(a).visibility==="visible"})()'),'Public footer admin link is visible and right aligned');
   assert.deepEqual(await run('[...document.querySelectorAll(".jz-card b")].map(el=>el.textContent)'),['위탁관리','청소관리','시설물관리']);
   assert.ok(await run('!document.getElementById("jz-home").innerText.includes("내 물건 관리")'),'Internal property management not available without an implemented entitlement');
   await until('document.querySelectorAll("[data-jz-login]").length===2 && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("로그인"))');
@@ -340,8 +341,11 @@ try{
   await cdp('Page.navigate',{url:origin+'/?manage=1'});
   await until(visible('login')+' && document.getElementById("jz-preview").hidden');
   assert.ok(await run('document.getElementById("building-list").hidden&&document.getElementById("operations").hidden'));
-  await cdp('Page.navigate',{url:origin+'/?site-admin=1'});
-  await until(visible('login')+' && document.getElementById("jz-preview").hidden');
+  await cdp('Page.navigate',{url:origin+'/'});
+  await until('document.getElementById("jz-preview").dataset.jzReady==="1" && !document.getElementById("jz-home").hidden');
+  await run('document.getElementById("jz-site-admin-link").click()');
+  await until('location.search==="?site-admin=1" && '+visible('login')+' && document.getElementById("jz-preview").hidden');
+  console.log('PUBLIC ADMIN LINK PASS '+width+'x'+height);
   assert.ok(await run('document.getElementById("login-title").textContent==="사이트 관리자 로그인"'));
   await run('document.getElementById("user").value="fixture";document.getElementById("password").value="fixture-password";document.querySelector("#login-form button").click()');
   await until('!document.getElementById("auth-otp").hidden');

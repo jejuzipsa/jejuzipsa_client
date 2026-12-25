@@ -54,7 +54,7 @@ test('public cleaning catalog retains four approved categories, no photos or dra
  assert.match(script,/card\.classList\.toggle\('jz-price-expanded',expanded\)/);
  assert.equal((shell.match(/<symbol id="jz-icon-/g)||[]).length,4);
  assert.doesNotMatch(shell.slice(shell.indexOf('id="jz-catalog"'),shell.indexOf('</section>',shell.indexOf('id="jz-catalog"'))),/<img|<image|<script|<foreignObject/i);
- assert.match(read('scripts/build-test-page.mjs'),/test-page\.css\?v=15-service-landings/);
+ assert.match(read('scripts/build-test-page.mjs'),/test-page\.css\?v=16-admin-link/);
 });
 
 test('immersive cleaning introduction, official fonts and CI, exact portal palette and persistent hero background',()=>{
@@ -186,4 +186,11 @@ test('management and facility share cleaning hero layout without any content but
 test('management and facility copy describes full property and renovation scope',()=>{
  const s=read('scripts/test-page-shell.html');
  for(const copy of ['부동산의 가치와 수익을 위한 모든 관리.','건물·주택·토지의 유지관리부터 임차인 관리, 임대료 수납까지 소유주를 대신해 체계적으로 관리합니다.','건물의 안과 밖, 필요한 모든 수선과 개선.','누수·방수, 타일·도장부터 철거 및 각종 개보수 공사까지 건물 내외부의 종합적인 시설물 관리 서비스를 제공합니다.','부동산의 가치와 수익을 위한 관리','건물 내외부 수선 및 개보수'])assert.ok(s.includes(copy),copy);
+});
+
+test('public home footer links to existing administrator entry without changing authorization',()=>{
+ const shell=read('scripts/test-page-shell.html'),app=read('public/app.js'),css=read('public/test-page.css');
+ assert.match(shell,/<div class="jz-foot"><span>[^<]*<\/span><a id="jz-site-admin-link" href="\/\?site-admin=1">사이트 관리자 ↗<\/a><\/div>/);
+ assert.match(css,/#jz-preview #jz-site-admin-link\{margin-left:auto/);
+ assert.match(app,/siteAdminEntry&&account.role!=='site_admin'/);
 });

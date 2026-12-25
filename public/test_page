@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>제주집사 | 위탁관리 · 청소관리 · 시설물관리</title><link rel="alternate icon" type="image/x-icon" href="./favicon.ico?v=4"><link rel="icon" type="image/svg+xml" href="./favicon.svg?v=4"><link rel="preload" as="image" href="/test-page-hero.webp" fetchpriority="high"><link rel="preload" as="font" type="font/woff2" href="/assets/fonts/JejuHallasan-Regular.woff2" crossorigin><link rel="preload" as="font" type="font/woff2" href="/assets/fonts/JejuGothic-Regular.woff2" crossorigin><link rel="preload" as="image" href="/test-page-management.webp?v=2"><link rel="preload" as="image" href="/test-page-cleaning.webp?v=3"><link rel="preload" as="image" href="/test-page-property.webp?v=2"><link rel="stylesheet" href="./style.css?v=0.1.46-report-media"><link rel="stylesheet" href="/test-page.css?v=15-service-landings"></head>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>제주집사 | 위탁관리 · 청소관리 · 시설물관리</title><link rel="alternate icon" type="image/x-icon" href="./favicon.ico?v=4"><link rel="icon" type="image/svg+xml" href="./favicon.svg?v=4"><link rel="preload" as="image" href="/test-page-hero.webp" fetchpriority="high"><link rel="preload" as="font" type="font/woff2" href="/assets/fonts/JejuHallasan-Regular.woff2" crossorigin><link rel="preload" as="font" type="font/woff2" href="/assets/fonts/JejuGothic-Regular.woff2" crossorigin><link rel="preload" as="image" href="/test-page-management.webp?v=2"><link rel="preload" as="image" href="/test-page-cleaning.webp?v=3"><link rel="preload" as="image" href="/test-page-property.webp?v=2"><link rel="stylesheet" href="./style.css?v=0.1.46-report-media"><link rel="stylesheet" href="/test-page.css?v=16-admin-link"></head>
 <body class="jz-preview-mode"><section id="jz-preview" aria-label="제주집사 홈페이지">
   <img id="jz-home-photo" src="/test-page-hero.webp" alt="" aria-hidden="true" fetchpriority="high" loading="eager" decoding="async">
   <div id="jz-home">
@@ -11,7 +11,7 @@
         <a href="#division-1" class="jz-card jz-bg-1" data-jz-division="1"><b>시설물관리</b><small>건물 내외부 수선 및 개보수</small><span>↗</span></a>
       </div>
     </section>
-    <div class="jz-foot">JEJU ZIPSA · 서체 제공: 제주특별자치도</div>
+    <div class="jz-foot"><span>JEJU ZIPSA · 서체 제공: 제주특별자치도</span><a id="jz-site-admin-link" href="/?site-admin=1">사이트 관리자 ↗</a></div>
   </div>
   <section id="jz-detail" hidden>
     <div class="jz-header jz-detail-header">
