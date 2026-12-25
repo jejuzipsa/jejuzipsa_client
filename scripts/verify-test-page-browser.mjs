@@ -5,11 +5,21 @@ import {spawn} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
+import portal from '../backend/portal.cjs';
 const publicDir=new URL('../public/',import.meta.url);
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let account={username:'fixture',role:'owner',roleLabel:'건물주'};
 const buildings=Array.from({length:6},(_,i)=>({id:i?'fixture'+i:'fixture',building_name:i?'검수용 건물 '+i:'검수용 건물',source:'aws',service_mask:4,total_units:1,vacant_units:0,unpaid:0,location:{source:'juso',e:910010+i*30,n:1501279}}));
 let sessionValid=false,buildingRequests=0,restoreRequests=0,sessionRequests=0,restoreGate=null,release;
+// Run CMS requests through the real AWS route handler with an isolated memory store.
+const cmsItems=new Map(),cmsId=k=>k.pk+'/'+k.sk;
+const cmsHandler=portal.createHandler({
+ get:k=>k.pk==='ACCOUNT'?{active:true,role:account.role}:structuredClone(cmsItems.get(cmsId(k))),
+ async writeSchedule(entries,receipt,checks){
+  if(cmsItems.has(cmsId(receipt))||entries.some(e=>(cmsItems.get(cmsId(e.item))?.revision??0)!==e.previous)||checks.some(e=>(cmsItems.get(cmsId(e.key))?.revision??0)!==e.revision))return false;
+  for(const {item} of entries)cmsItems.set(cmsId(item),structuredClone(item));cmsItems.set(cmsId(receipt),structuredClone(receipt));return true;
+ }
+});
 const fixture=http.createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
  const json=(value,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(value));};
@@ -33,6 +43,12 @@ const fixture=http.createServer(async(req,res)=>{
   return json({accessToken:'fixture.token.signature',hosted:false});
  }
  if(path==='/api/session/end'){sessionValid=false;res.setHeader('Set-Cookie','fixture_session=; Max-Age=0; Path=/');return json({ended:true});}
+ if(['/api/session/homepage-cms','/api/session/homepage-content'].includes(path)){
+  let body='';for await(const chunk of req)body+=chunk;
+  const authenticated=req.headers.authorization==='Bearer fixture.token.signature';
+  const result=await cmsHandler({routeKey:req.method+' '+path,body,headers:{origin:'https://jejuzipsa.kr'},requestContext:authenticated?{authorizer:{jwt:{claims:{sub:'fixture',token_use:'access'}}}}:{}});
+  res.writeHead(result.statusCode,result.headers);return res.end(result.body);
+ }
  if(path==='/api/session'){
   sessionRequests++;
   if(req.headers.authorization!=='Bearer fixture.token.signature')return json({error:'LOGIN_REQUIRED'},401);
@@ -362,6 +378,34 @@ try{
   await cdp('Page.reload');
   await until('!window.__beforePortalReload && '+visible('operations')+' && document.getElementById("jz-preview").hidden');
   console.log('ROOT PROMOTION + DIRECT MANAGEMENT PASS '+width+'x'+height);
+  const cmsDialog='dialog[aria-label="홈페이지 관리"]';
+  const cmsOpen='[...document.querySelectorAll("#operations button")].find(b=>b.textContent==="홈페이지 관리").click()';
+  const cmsButton=label=>'[...document.querySelectorAll('+JSON.stringify(cmsDialog)+'+" button")].find(b=>b.textContent==='+JSON.stringify(label)+')';
+  await run(cmsOpen);
+  await until(cmsButton('초안 저장')+'?.disabled===false');
+  await run(cmsButton('초안 저장')+'.click()');
+  await until(cmsButton('게시')+'?.disabled===false');
+  await run('window.confirm=()=>true;'+cmsButton('게시')+'.click()');
+  await until('document.querySelector('+JSON.stringify(cmsDialog)+'+" [role=status]").textContent.includes("게시 완료 · v1")');
+  await run('(()=>{const dialog=document.querySelector('+JSON.stringify(cmsDialog)+'),input=dialog.querySelector("label input");input.value="제주집사 CMS 검수";input.dispatchEvent(new Event("input",{bubbles:true}));})()');
+  await run(cmsButton('초안 저장')+'.click()');
+  await until(cmsButton('게시')+'?.disabled===false');
+  assert.equal((await (await fetch(origin+'/api/session/homepage-content')).json()).content.home.title,'제주집사');
+  await run(cmsButton('게시')+'.click()');
+  await until('document.querySelector('+JSON.stringify(cmsDialog)+'+" [role=status]").textContent.includes("게시 완료 · v2")');
+  await cdp('Page.navigate',{url:origin+'/'});
+  await until('document.querySelector(".jz-brand-copy h1").textContent==="제주집사 CMS 검수"');
+  await cdp('Page.navigate',{url:origin+'/?manage=1'});
+  await until(visible('operations'));
+  await run(cmsOpen);
+  await until(cmsButton('이전 버전 복원')+'?.disabled===false');
+  await run('window.confirm=()=>true;document.querySelector('+JSON.stringify(cmsDialog)+'+" input[type=number]").value="1";'+cmsButton('이전 버전 복원')+'.click()');
+  await until('document.querySelector('+JSON.stringify(cmsDialog)+'+" [role=status]").textContent.includes("복원 완료 · v3")');
+  assert.equal((await (await fetch(origin+'/api/session/homepage-content')).json()).content.home.title,'제주집사');
+  await run(cmsButton('닫기')+'.click()');
+  cmsItems.clear();
+  console.log('HOMEPAGE CMS PASS '+width+'x'+height+': draft, publish, public render, restore');
+
   await run('document.getElementById("ops-members").click()');
   await until(visible('members-view'));
   await back();await until(visible('operations'));
