@@ -15,3 +15,7 @@
 
 ## 2026-12-25 17:42:47 KST — 2차 CI 검사 대기 조건 보정
 - 커밋 08461202163da49088f46382c997cc9ae259eb47: Client portal CI 성공, AWS website deploy 51757045242 npm test 129/129 및 PC 청소 가격표 브라우저 테스트 전체 PASS. 기존 지도 픽스처의 메뉴 열기/복원 검사에서 timeout 발생으로 배포 생략. 실제 운영 지도 코드 변경 없이 테스트 픽스처의 초기 ready→부모 상태 복원 수신까지 대기하도록 보정(메뉴 열기/뒤로/앞으로 검사 유지). 3차 CI 실행 예정.
+
+## 2026-12-25 17:46:18 KST — 배포 및 검증 완료
+- 구현 커밋 e706b76486cd8d474309b9a4c3572d504acea7a9, 배포 기준 97691c6ff01eee2fb7cbad026850906b148a8133. Client portal CI 51757229857 성공. AWS website deploy 51757229835 성공: 129/129, 1440×900 및 390×844 격리 Chrome 청소 카탈로그 46항목/아이콘/가격/더보기/메뉴/분류 이력/로그인 팝업 PASS, 기존 메인 사진·20% 오버레이·모바일 하단 크롭·좌우반전, 건물 상세/시설/보고/내정보/관리자/로그아웃 이력 PASS. AWS S3 기존 허용 객체 업로드 완료, 운영 HTTPS test_page/CSS/JS 및 기존 사이트 본문 일치, test_page Content-Type text/html과 버전 서비스 사진 WebP 타입 검증 성공. 지도/로드뷰 같은 출처 헤더 검증 성공. 실제 URL https://jejuzipsa.kr/test_page#division-2.
+- 별도 클라우드 브라우저는 해당 HTTPS URL에 HTTP 403 Site Unavailable을 반환하여 실운영 브라우저 육안 검수 불가. CI의 격리 Chrome과 AWS 배포 작업에서 HTTPS 비교는 성공했으며 실사용자 계정 로그인/OTP·실제 모바일 장치·지도 사업자 렌더링은 미검증. 기존 AWS IAM/인증/고객 데이터 변경 없음. 새 검증 기록만 누적.
