@@ -75,7 +75,8 @@ test('immersive cleaning introduction, official fonts and CI, exact portal palet
  assert.ok(intro.indexOf('id="jz-intro-groups"')<intro.indexOf('id="jz-cleaning-story"'));
  assert.doesNotMatch(intro.slice(intro.indexOf('id="jz-cleaning-story"')),/<a |<button/);
  assert.match(intro,/src="\/test-page-cleaning.webp\?v=2"/);
- assert.match(intro,/src="\/test-page-hero.webp"/);
+ assert.match(intro,/<div id="jz-cleaning-story" class="jz-landing-story" hidden><\/div>/);
+ assert.doesNotMatch(intro,/jz-landing-slide|깨끗한 공간의 일상/);
  assert.match(script,/detail.classList.toggle\('jz-immersive-mode',inIntro\)/);
  assert.match(script,/cleaningIntro.hidden=!inIntro/);
  assert.match(script,/preview.classList.toggle\('jz-on-detail',publicDetail\)/);
@@ -107,4 +108,37 @@ test('customer-facing cleaning category names follow the latest vocabulary witho
  assert.match(groups,/건물 대청소/);
  assert.doesNotMatch(groups,/공용부|호실별/);
  assert.equal((groups.match(/^   \['/gm)||[]).length,46);
+});
+
+test('first paint discovers fonts and photos before stylesheets and cards before JS',()=>{
+ const html=read('public/index.html'),shell=read('scripts/test-page-shell.html'),js=read('public/test-page.js');
+ const beforeStyles=html.slice(0,html.indexOf('rel="stylesheet"'));
+ for(const font of ['JejuHallasan-Regular','JejuGothic-Regular']){
+  assert.ok(beforeStyles.includes('as="font" type="font/woff2" href="/assets/fonts/'+font+'.woff2" crossorigin'));
+ }
+ assert.doesNotMatch(beforeStyles,/JejuMyeongjo/);
+ for(const image of ['hero.webp','management.webp?v=2','cleaning.webp?v=2','property.webp?v=2']){
+  assert.ok(beforeStyles.includes('as="image" href="/test-page-'+image+'"'));
+ }
+ assert.deepEqual([...shell.matchAll(/data-jz-division="(\d+)"><b>([^<]+)<\/b>/g)].map(m=>[m[1],m[2]]),[['0','위탁관리'],['2','청소관리'],['1','시설물관리']]);
+ assert.match(js,/querySelectorAll\('\[data-jz-division\]'\)/);
+ assert.doesNotMatch(js,/by\('jz-cards'\)\.append/);
+});
+
+test('public static browser cache is restricted to exact non-sensitive assets; HTML and session no-store unchanged',()=>{
+ const {Resources:r}=JSON.parse(read('infrastructure/website.json'));
+ const headers=r.Headers.Properties.ResponseHeadersPolicyConfig,staticHeaders=r.PublicStaticHeaders.Properties.ResponseHeadersPolicyConfig;
+ assert.deepEqual(staticHeaders.SecurityHeadersConfig,headers.SecurityHeadersConfig);
+ assert.equal(headers.CustomHeadersConfig.Items.find(x=>x.Header==='Cache-Control').Value,'no-store');
+ assert.equal(staticHeaders.CustomHeadersConfig.Items.find(x=>x.Header==='Cache-Control').Value,'public, max-age=3600, must-revalidate');
+ const c=r.Distribution.Properties.DistributionConfig;
+ assert.equal(c.DefaultCacheBehavior.ResponseHeadersPolicyId.Ref,'Headers');
+ const expected=['/test-page-hero.webp','/test-page-management.webp','/test-page-cleaning.webp','/test-page-property.webp','/test-page-ci.svg','/assets/fonts/JejuHallasan-Regular.woff2','/assets/fonts/JejuGothic-Regular.woff2'].sort();
+ for(const branch of c.CacheBehaviors['Fn::If'].slice(1)){
+  assert.deepEqual(branch.filter(x=>x.ResponseHeadersPolicyId.Ref==='PublicStaticHeaders').map(x=>x.PathPattern).sort(),expected);
+  for(const b of branch.filter(x=>x.ResponseHeadersPolicyId.Ref==='PublicStaticHeaders')){
+   assert.equal(b.TargetOriginId,'site');assert.deepEqual(b.AllowedMethods,['GET','HEAD']);assert.equal(b.CachePolicyId,c.DefaultCacheBehavior.CachePolicyId);
+  }
+ }
+ assert.equal(c.CacheBehaviors['Fn::If'][1].find(b=>b.PathPattern==='/api/session/*').ResponseHeadersPolicyId.Ref,'Headers');
 });

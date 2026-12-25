@@ -31,12 +31,9 @@
   setSessionState('ready');
   if(dialog.open)enterManagement();
  });
- // Cleaning public card opens introduction; category routes remain directly linkable.
- for(const i of [0,2,1]){
-  const d=data[i];
-  const button=make('button',null,'jz-card jz-bg-'+i);button.type='button';
-  button.append(make('b',d[0]),make('small',d[1]),make('span','↗'));
-  button.addEventListener('click',()=>location.hash='division-'+i);by('jz-cards').append(button);
+ // Render the cards in initial HTML; only attach navigation on startup.
+ for(const button of by('jz-cards').querySelectorAll('[data-jz-division]')){
+  button.addEventListener('click',()=>location.hash='division-'+button.dataset.jzDivision);
  }
  // The public catalog follows rows 1–46 of 제주집사_청소서비스_단가표_조정용(1).xlsx.
  // Item fields: name, brief description, scope note, optional one-time price, optional regular price.

@@ -137,6 +137,12 @@ try{
   console.log('CLEANING PHOTO PASS '+width+'x'+height+': user-selected cleaning image loaded');
   console.log('FACILITY PHOTO PASS '+width+'x'+height+': tile replacement image loaded');
   console.log('OVERLAY PASS '+width+'x'+height+': white 20%, original photo, opaque brand/cards, responsive gradient');
+  const firstPaint=await run('(()=>{const wanted=/test-page-(?:hero|management|cleaning|property)\\.webp|Jeju(?:Hallasan|Gothic)-Regular\\.woff2/;return {paint:performance.getEntriesByType("paint").map(e=>[e.name,Math.round(e.startTime)]),assets:performance.getEntriesByType("resource").filter(e=>wanted.test(e.name)).map(e=>({file:new URL(e.name).pathname,via:e.initiatorType,start:Math.round(e.startTime),end:Math.round(e.responseEnd),bytes:e.transferSize}))}})()');
+  for(const suffix of ['JejuHallasan-Regular.woff2','JejuGothic-Regular.woff2','test-page-hero.webp','test-page-management.webp','test-page-cleaning.webp','test-page-property.webp']){
+   assert.ok(firstPaint.assets.some(a=>a.file.endsWith('/'+suffix)&&a.via==='link'),'Early preload request: '+suffix+' '+JSON.stringify(firstPaint.assets));
+  }
+  console.log('FIRST PAINT ASSETS '+width+'x'+height+' '+JSON.stringify(firstPaint));
+
   // Customer catalog: category history, photos excluded, prices provisional and responsive disclosure.
   await run('document.querySelector(".jz-card.jz-bg-2").click()');
   await until('!document.getElementById("jz-cleaning-intro").hidden && document.querySelectorAll(".jz-intro-price-link").length===4');
@@ -145,12 +151,8 @@ try{
   assert.deepEqual(await run('[...document.querySelectorAll(".jz-intro-price-link b")].map(a=>a.textContent)'),["건물 정기청소","건물 특별청소","건물 외부청소","주택 청소"]);
   assert.ok(await run('(async()=>{const photo=document.querySelector(".jz-cleaning-photo");await photo.decode();return photo.naturalWidth===1000&&getComputedStyle(photo).objectFit==="cover"})()'));
   assert.ok(await run('(()=>{const first=document.querySelector(".jz-cleaning-first").getBoundingClientRect(),links=[...document.querySelectorAll(".jz-intro-price-link")];return first.height>=innerHeight-1&&links.every(a=>a.getBoundingClientRect().bottom<=innerHeight+1&&a.getBoundingClientRect().top>=0)})()'),'Four price links fit initial viewport');
-  await run('window.scrollTo(0,document.querySelector(".jz-landing-slide").offsetTop)');
-  await until('window.scrollY>0 && document.querySelector(".jz-landing-slide").getBoundingClientRect().top<innerHeight/2');
-  assert.ok(await run('(async()=>{const img=document.querySelector(".jz-landing-slide img");await img.decode();return img.naturalWidth>0&&[...document.querySelectorAll(".jz-intro-price-link")].every(a=>a.getBoundingClientRect().bottom<=1)})()'),'Existing photo story scrolls beyond all price links');
-  await run('window.scrollTo(0,0)');
-  await until('window.scrollY===0');
-  console.log('IMMERSIVE LANDING SCROLL PASS '+width+'x'+height);
+  assert.ok(await run('document.getElementById("jz-cleaning-story").hidden && document.getElementById("jz-cleaning-story").children.length===0 && !document.querySelector(".jz-landing-slide") && !document.getElementById("jz-cleaning-intro").textContent.includes("깨끗한 공간의 일상")'));
+  console.log('CLEANING LANDING PLACEHOLDER REMOVED PASS '+width+'x'+height);
   assert.ok(await run('document.documentElement.scrollWidth<=innerWidth && [...document.querySelectorAll(".jz-intro-icon use")].every(el=>el.getBBox().width>0)'));
   assert.equal(await run('document.querySelectorAll("#jz-service-nav a").length'),3);
   assert.ok(await run('document.querySelector(".jz-detail-brand img").src.endsWith("/dolhareubang-head.svg")'));

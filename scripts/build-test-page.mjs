@@ -5,10 +5,20 @@ const preview=await readFile(new URL('test-page-shell.html',import.meta.url),'ut
 const script=/<script src="(\.\/app\.js\?v=[^"]+)" defer><\/script>/;
 const authScript=index.match(script)?.[1];
 if(!authScript||!index.includes('<body>')||!index.includes('</head>')||!index.includes('</body>'))throw Error('Portal HTML layout changed; review test page generator');
+// Start the two fonts and hero before blocking stylesheets; font preloads need anonymous CORS.
+const criticalPreloads=[
+ '<link rel="preload" as="image" href="/test-page-hero.webp" fetchpriority="high">',
+ '<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/JejuHallasan-Regular.woff2" crossorigin>',
+ '<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/JejuGothic-Regular.woff2" crossorigin>',
+ '<link rel="preload" as="image" href="/test-page-management.webp?v=2">',
+ '<link rel="preload" as="image" href="/test-page-cleaning.webp?v=2">',
+ '<link rel="preload" as="image" href="/test-page-property.webp?v=2">'
+].join('');
 const output=index.replace('<title>제주집사 | 건물주 전용 관리 서비스</title>','<title>제주집사 | 위탁관리 · 청소관리 · 시설물관리</title>')
- .replace('</head>','<link rel="preload" as="image" href="/test-page-hero.webp" fetchpriority="high"><link rel="stylesheet" href="/test-page.css?v=11-immersive-landing"></head>')
+ .replace('<link rel="stylesheet"',criticalPreloads+'<link rel="stylesheet"')
+ .replace('</head>','<link rel="stylesheet" href="/test-page.css?v=11-immersive-landing"></head>')
  .replace('<body>','<body class="jz-preview-mode">'+preview.replace('AUTH_SCRIPT_URL',authScript))
- .replace(script,'<script src="/test-page.js?v=10-cleaning-labels" defer></script>');
+ .replace(script,'<script src="/test-page.js?v=11-first-paint" defer></script>');
 // The public root and legacy test URL are the same generated application.
 for(const page of ['index.html','test_page']){
  if(process.argv.includes('--check')){

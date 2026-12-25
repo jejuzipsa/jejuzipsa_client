@@ -57,11 +57,23 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$BUCKET" && test -n "$SITE_URL"
+          # Observe live public asset response headers and timings before/after upload. No auth calls.
+          probe_public_assets() {
+            local label="$1" asset
+            for asset in '' test-page-hero.webp 'test-page-management.webp?v=2' 'test-page-cleaning.webp?v=2' 'test-page-property.webp?v=2' assets/fonts/JejuHallasan-Regular.woff2 assets/fonts/JejuGothic-Regular.woff2; do
+              curl --fail --silent --max-time 10 --dump-header "$RUNNER_TEMP/jz-probe-headers.txt" --output /dev/null --write-out "$label /$asset http=%{http_code} ttfb=%{time_starttransfer}s total=%{time_total}s bytes=%{size_download}\n" "${SITE_URL%/}/$asset" || continue
+              grep -Ei '^cache-control:|^age:|^x-cache:' "$RUNNER_TEMP/jz-probe-headers.txt" || true
+            done
+          }
+          probe_public_assets BEFORE
+
           while IFS= read -r object; do
             case "$object" in map.html|map.js|map.css|map-config.js|roadview.html|roadview.js|roadview.css|roadview-config.js) continue;; esac
             test -f "public/$object" && test ! -L "public/$object"
             cache_args=()
             case "$object" in app.js|style.css|index.html|test_page|test-page.css|test-page.js|test-page-property.webp|test-page-cleaning.webp|test-page-management.webp) cache_args=(--cache-control 'no-cache, must-revalidate');; esac
+            # Only exact public, non-sensitive image/font objects get cacheable S3 metadata.
+            case "$object" in test-page-hero.webp|test-page-management.webp|test-page-cleaning.webp|test-page-property.webp|test-page-ci.svg|assets/fonts/JejuHallasan-Regular.woff2|assets/fonts/JejuGothic-Regular.woff2) cache_args=(--cache-control 'public, max-age=3600, must-revalidate');; esac
             if [[ "$object" == test_page ]]; then cache_args+=(--content-type 'text/html; charset=utf-8'); fi
             aws s3 cp "public/$object" "s3://$BUCKET/$object" "${cache_args[@]}" --only-show-errors >/dev/null 2>&1 || {
               echo "Website asset upload failed: $object"
@@ -99,6 +111,7 @@ jobs:
             echo "Versioned service photo HTTPS content and WebP type verified: $object"
           done
           echo "Website and test page uploaded and HTTPS content verified."
+          probe_public_assets AFTER
       - name: Configure and publish optional map viewers
         env:
           BUCKET: ${{ vars.AWS_SITE_BUCKET }}
