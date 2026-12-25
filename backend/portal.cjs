@@ -52,9 +52,52 @@ function webpSize(buf){
  if(tag==='VP8 '&&buf[23]===157&&buf[24]===1&&buf[25]===42)return [buf.readUInt16LE(26)&16383,buf.readUInt16LE(28)&16383];
  return null;
 }
+const cmsAssetKey=id=>'homepage-media/'+id+'.webp';
+const cmsImageLimit=768000;
+function cmsWebp(buf){
+ if(!Buffer.isBuffer(buf)||buf.length<30||buf.length>cmsImageLimit||buf.toString('ascii',0,4)!=='RIFF'||buf.toString('ascii',8,12)!=='WEBP'||buf.readUInt32LE(4)+8!==buf.length)return false;
+ let offset=12,image=false,extended=false,alpha=false,outer=null;
+ while(offset+8<=buf.length){
+  const tag=buf.toString('ascii',offset,offset+4),size=buf.readUInt32LE(offset+4),start=offset+8,end=start+size;
+  if(!size||end>buf.length||end+(size%2)>buf.length)return false;
+  if(size%2&&buf[end]!==0)return false;
+  if(tag==='VP8X'){
+   if(offset!==12||size!==10||(buf[start]&~16)||buf.readUIntLE(start+1,3)!==0)return false;
+   extended=true;outer=[1+buf.readUIntLE(start+4,3),1+buf.readUIntLE(start+7,3)];
+  }else if(tag==='ALPH'){
+   if(!extended||image||alpha||!(buf[20]&16))return false;
+   alpha=true;
+  }else if(tag==='VP8 '||tag==='VP8L'){
+   if(image)return false;
+   let dimensions;
+   if(tag==='VP8 '){
+    if(size<10||buf[start]&1||buf[start+3]!==157||buf[start+4]!==1||buf[start+5]!==42)return false;
+    dimensions=[buf.readUInt16LE(start+6)&16383,buf.readUInt16LE(start+8)&16383];
+   }else{
+    if(size<5||buf[start]!==47||alpha)return false;
+    const n=buf.readUInt32LE(start+1);if(n>>>29)return false;dimensions=[1+(n&16383),1+((n>>>14)&16383)];
+   }
+   if(!dimensions.every(n=>n>0&&n<=2048)||outer&&dimensions.some((n,i)=>n!==outer[i]))return false;
+   image=true;
+  }else return false;
+  offset=end+(size%2);
+ }
+ return image&&offset===buf.length;
+}
 function createMedia(bucket,region,credentials,client,commands){
  if(!bucket)return null;
  return {
+  async cmsUpload(id,bytes){
+   if(!photoId(id)||!cmsWebp(bytes))throw Error('INVALID_CMS_IMAGE');
+   await client.send(new commands.PutObjectCommand({Bucket:bucket,Key:cmsAssetKey(id),Body:bytes,ContentType:'image/webp',CacheControl:'private, no-store',IfNoneMatch:'*'}));
+  },
+  async cmsRead(id){
+   if(!photoId(id))return null;
+   const obj=await client.send(new commands.GetObjectCommand({Bucket:bucket,Key:cmsAssetKey(id)}));
+   if(obj.ContentType!=='image/webp'||!Number.isSafeInteger(obj.ContentLength)||obj.ContentLength>cmsImageLimit||obj.ContentLength<30)return null;
+   const bytes=Buffer.from(await obj.Body.transformToByteArray());
+   return bytes.length===obj.ContentLength&&cmsWebp(bytes)?bytes:null;
+  },
   prepare(actor,building,post,ids,at){
    const signer=mediaSign(bucket,region,credentials(),at);
    return ids.map(id=>({id,...Object.fromEntries(Object.entries(photoLimits).map(([v,l])=>[v,signer.post(stageKey(actor,building,post,id,v),l.bytes)]))}));
@@ -676,8 +719,25 @@ function cmsCatalog(input){
   }
   return rows;
 }
+function cmsMedia(input){
+ if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length!==4)return null;
+ const result={},seen=new Set();
+ const validId=id=>typeof id==='string'&&/^[a-f0-9]{32}$/.test(id);
+ for(const page of ['home','trust','cleaning','facility']){
+  const value=input[page];
+  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==2||!(value.hero===null||validId(value.hero))||!Array.isArray(value.sections)||value.sections.length>(page==='home'?0:6))return null;
+  const sections=[];
+  for(const row of value.sections){
+   if(!row||typeof row!=='object'||Array.isArray(row)||Object.keys(row).length!==5||!validId(row.id)||seen.has(row.id)||!['photo','video','text'].includes(row.type)||typeof row.title!=='string'||row.title.length>120||typeof row.caption!=='string'||row.caption.length>1000)return null;
+   if(row.type==='photo'?!validId(row.asset):row.type==='video'?!/^[A-Za-z0-9_-]{11}$/.test(row.asset)||typeof row.asset!=='string':row.asset!==''||!(row.title.trim()||row.caption.trim()))return null;
+   seen.add(row.id);sections.push({id:row.id,type:row.type,title:row.title,caption:row.caption,asset:row.asset});
+  }
+  result[page]={hero:value.hero,sections};
+ }
+ return result;
+}
 function cmsValidate(input){
-  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!cmsPages.includes(k)&&k!=='catalog'))return null;
+  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!cmsPages.includes(k)&&k!=='catalog'&&k!=='media'))return null;
   const content={};
   for(const page of cmsPages){
     const value=input[page];
@@ -694,6 +754,11 @@ function cmsValidate(input){
     if(!catalog)return null;
     content.catalog=catalog;
   }
+  if(Object.hasOwn(input,'media')){
+    const media=cmsMedia(input.media);
+    if(!media)return null;
+    content.media=media;
+  }
   return content;
 }
 function cmsPublic(active){
@@ -702,14 +767,42 @@ function cmsPublic(active){
   if(!content||!cmsRevision(active.revision)||active.revision===0)throw Error('CMS_STORAGE_INVALID');
   return {version:active.revision,content};
 }
-async function cmsAdmin(store,event,sub,now){
+function cmsAssetIds(content){
+ return [...new Set(Object.values(content?.media||{}).flatMap(p=>[p.hero,...p.sections.filter(r=>r.type==='photo').map(r=>r.asset)]).filter(Boolean))];
+}
+async function cmsAssetsExist(store,content){
+ const ids=cmsAssetIds(content);
+ const results=await Promise.all(ids.map(id=>store.get(cmsKey('ASSET#'+id))));
+ return results.every((asset,i)=>asset?.id===ids[i]&&asset.kind==='homepage-image');
+}
+async function cmsAdmin(store,event,sub,now,media){
+
   const activeKey=cmsKey('ACTIVE'),draftKey=cmsKey('DRAFT');
   if(event.routeKey==='GET /api/session/homepage-cms'){
+    if(event.queryStringParameters?.image!==undefined){
+      const id=event.queryStringParameters.image;
+      if(!photoId(id)||!await cmsAssetsExist(store,{media:{home:{hero:id,sections:[]}}}))return error(404,'IMAGE_NOT_FOUND');
+      if(!media)return error(503,'MEDIA_NOT_CONFIGURED');
+      const bytes=await media.cmsRead(id);
+      return bytes?reply(200,{image:bytes.toString('base64')}):error(404,'IMAGE_NOT_FOUND');
+    }
     const [active,draft]=await Promise.all([store.get(activeKey),store.get(draftKey)]);
     return reply(200,{published:cmsPublic(active),draft:draft?{revision:draft.revision,content:cmsValidate(draft.content),updatedAt:draft.updated_at}:null});
   }
   if(!originOK(event))return error(403,'ORIGIN_DENIED');
+  // Bound the encoded payload before decoding. Only a site administrator reaches this code.
+  if(typeof event.body!=='string'||event.body.length>1500000)return error(413,'CMS_BODY_TOO_LARGE');
   const body=decodeBody(event);
+  if(body?.action==='upload-image'){
+    if(!media)return error(503,'MEDIA_NOT_CONFIGURED');
+    if(body.approved!==true||typeof body.image!=='string'||body.image.length>1024000||body.image.length%4!==0||/[^A-Za-z0-9+/=]/.test(body.image))return error(400,'INVALID_CMS_IMAGE');
+    const bytes=Buffer.from(body.image,'base64');
+    if(bytes.toString('base64')!==body.image||!cmsWebp(bytes))return error(400,'INVALID_CMS_IMAGE');
+    const id=randomBytes(16).toString('hex');
+    await media.cmsUpload(id,bytes);
+    if(!await store.insertOnce({...cmsKey('ASSET#'+id),id,kind:'homepage-image',actor:sub,updated_at:now()}))return error(409,'IMAGE_CONFLICT');
+    return reply(201,{id});
+  }
   if(!body||!cmsRevision(body.expectedVersion)||body.expectedVersion===Number.MAX_SAFE_INTEGER)return error(400,'INVALID_CMS_REQUEST');
   const active=await store.get(activeKey);
   if((active?.revision??0)!==body.expectedVersion)return error(409,'VERSION_CONFLICT');
@@ -726,6 +819,16 @@ async function cmsAdmin(store,event,sub,now){
         content.catalog=catalog;
       }
     }
+    if(!Object.hasOwn(content,'media')){
+      const currentDraft=await store.get(draftKey);
+      const previousMedia=currentDraft?.content?.media??active?.content?.media;
+      if(previousMedia!==undefined){
+        const savedMedia=cmsMedia(previousMedia);
+        if(!savedMedia)return error(503,'CMS_STORAGE_INVALID');
+        content.media=savedMedia;
+      }
+    }
+    if(!await cmsAssetsExist(store,content))return error(400,'INVALID_CMS_IMAGE_REFERENCE');
     const revision=body.draftRevision+1;
     const item={...draftKey,revision,content,actor:sub,updated_at:timestamp};
     const audit={...cmsKey('DRAFT_AUDIT#'+revision),actor:sub,updated_at:timestamp};
@@ -748,6 +851,7 @@ async function cmsAdmin(store,event,sub,now){
     content=cmsValidate(previous.content);restoredFrom=body.version;
   }
   if(!content)return error(400,'INVALID_CMS_CONTENT');
+  if(!await cmsAssetsExist(store,content))return error(400,'INVALID_CMS_IMAGE_REFERENCE');
   const revision=body.expectedVersion+1;
   const publication={revision,content,actor:sub,updated_at:timestamp,restoredFrom};
   const saved=await store.writeSchedule([{item:{...activeKey,...publication},previous:body.expectedVersion}],{...cmsKey('VERSION#'+revision),...publication},checks);
@@ -761,6 +865,15 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
       if(event.routeKey==='POST /api/session/restore')return sessions?await sessions.restore(event):error(503,'AUTH_STORAGE_UNAVAILABLE');
       if(event.routeKey==='POST /api/session/end')return sessions?await sessions.end(event):error(503,'AUTH_STORAGE_UNAVAILABLE');
       if(event.routeKey==='GET /api/session/homepage-content')return reply(200,cmsPublic(await store.get(cmsKey('ACTIVE'))));
+      if(event.routeKey==='GET /api/session/homepage-media/{id}'){
+        const id=event.pathParameters?.id;
+        if(!photoId(id))return error(404,'IMAGE_NOT_FOUND');
+        const active=await store.get(cmsKey('ACTIVE'));
+        if(!active||!cmsAssetIds(cmsPublic(active).content).includes(id))return error(404,'IMAGE_NOT_FOUND');
+        if(!media)return error(503,'MEDIA_NOT_CONFIGURED');
+        const bytes=await media.cmsRead(id);
+        return bytes?{statusCode:200,headers:{'content-type':'image/webp','cache-control':'no-store','x-content-type-options':'nosniff'},isBase64Encoded:true,body:bytes.toString('base64')}:error(404,'IMAGE_NOT_FOUND');
+      }
       const claims = event.requestContext?.authorizer?.jwt?.claims;
       if (claims?.token_use !== 'access' || !idIsValid(claims.sub)) return error(401,'LOGIN_REQUIRED');
       if(await isRevoked(store,claims))return error(401,'SESSION_REVOKED');
@@ -771,7 +884,7 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
       const account = accountView(profile, claims);
       if(['GET /api/session/homepage-cms','POST /api/session/homepage-cms'].includes(event.routeKey)){
         if(profile.role!=='site_admin')return error(403,'FORBIDDEN');
-        return await cmsAdmin(store,event,claims.sub,now);
+        return await cmsAdmin(store,event,claims.sub,now,media);
       }
       if(event.routeKey==='POST /api/address/search'){
         if(profile.role!=='company_admin')return error(403,'FORBIDDEN');
@@ -935,7 +1048,7 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
   };
 }
 
-module.exports = {createHandler, mediaSign, webpSize, photoKey, canAccess, createSessionService, createMembers, createAddressResolver, createAddressSearch, addressInput};
+module.exports = {createHandler, createMedia, cmsWebp, mediaSign, webpSize, photoKey, canAccess, createSessionService, createMembers, createAddressResolver, createAddressSearch, addressInput};
 
 let handler;
 module.exports.handler = async event => {

@@ -100,7 +100,7 @@
                 "Fn::If": [
                   "HasPortalOrigins",
                   {
-                    "Fn::Sub": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; connect-src 'self' ${PortalApiOrigin} ${PortalLoginOrigin} https://cognito-idp.ap-southeast-2.amazonaws.com https://jejuzipsa-media-${AWS::AccountId}-${AWS::Region}.s3.${AWS::Region}.amazonaws.com; img-src 'self' blob: https://jejuzipsa-media-${AWS::AccountId}-${AWS::Region}.s3.${AWS::Region}.amazonaws.com"
+                    "Fn::Sub": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; frame-src 'self' https://www.youtube-nocookie.com; connect-src 'self' ${PortalApiOrigin} ${PortalLoginOrigin} https://cognito-idp.ap-southeast-2.amazonaws.com https://jejuzipsa-media-${AWS::AccountId}-${AWS::Region}.s3.${AWS::Region}.amazonaws.com; img-src 'self' blob: https://jejuzipsa-media-${AWS::AccountId}-${AWS::Region}.s3.${AWS::Region}.amazonaws.com"
                   },
                   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
                 ]
@@ -154,7 +154,7 @@
                 "Fn::If": [
                   "HasPortalOrigins",
                   {
-                    "Fn::Sub": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; connect-src 'self' ${PortalApiOrigin} ${PortalLoginOrigin} https://cognito-idp.ap-southeast-2.amazonaws.com https://jejuzipsa-media-${AWS::AccountId}-${AWS::Region}.s3.${AWS::Region}.amazonaws.com; img-src 'self' blob: https://jejuzipsa-media-${AWS::AccountId}-${AWS::Region}.s3.${AWS::Region}.amazonaws.com"
+                    "Fn::Sub": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; frame-src 'self' https://www.youtube-nocookie.com; connect-src 'self' ${PortalApiOrigin} ${PortalLoginOrigin} https://cognito-idp.ap-southeast-2.amazonaws.com https://jejuzipsa-media-${AWS::AccountId}-${AWS::Region}.s3.${AWS::Region}.amazonaws.com; img-src 'self' blob: https://jejuzipsa-media-${AWS::AccountId}-${AWS::Region}.s3.${AWS::Region}.amazonaws.com"
                   },
                   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
                 ]
@@ -852,3 +852,4 @@
     }
   }
 }
+

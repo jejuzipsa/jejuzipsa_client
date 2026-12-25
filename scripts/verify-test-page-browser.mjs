@@ -12,14 +12,15 @@ let account={username:'fixture',role:'owner',roleLabel:'건물주'};
 const buildings=Array.from({length:6},(_,i)=>({id:i?'fixture'+i:'fixture',building_name:i?'검수용 건물 '+i:'검수용 건물',source:'aws',service_mask:4,total_units:1,vacant_units:0,unpaid:0,location:{source:'juso',e:910010+i*30,n:1501279}}));
 let sessionValid=false,buildingRequests=0,restoreRequests=0,sessionRequests=0,restoreGate=null,release;
 // Run CMS requests through the real AWS route handler with an isolated memory store.
-const cmsItems=new Map(),cmsId=k=>k.pk+'/'+k.sk;
+const cmsItems=new Map(),cmsImages=new Map(),cmsId=k=>k.pk+'/'+k.sk;
 const cmsHandler=portal.createHandler({
  get:k=>k.pk==='ACCOUNT'?{active:true,role:account.role}:structuredClone(cmsItems.get(cmsId(k))),
+ async insertOnce(item){if(cmsItems.has(cmsId(item)))return false;cmsItems.set(cmsId(item),structuredClone(item));return true;},
  async writeSchedule(entries,receipt,checks){
   if(cmsItems.has(cmsId(receipt))||entries.some(e=>(cmsItems.get(cmsId(e.item))?.revision??0)!==e.previous)||checks.some(e=>(cmsItems.get(cmsId(e.key))?.revision??0)!==e.revision))return false;
   for(const {item} of entries)cmsItems.set(cmsId(item),structuredClone(item));cmsItems.set(cmsId(receipt),structuredClone(receipt));return true;
  }
-});
+},undefined,null,null,null,undefined,undefined,{cmsUpload:async(id,bytes)=>cmsImages.set(id,bytes),cmsRead:async id=>cmsImages.get(id)});
 const fixture=http.createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
  const json=(value,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(value));};
@@ -43,11 +44,12 @@ const fixture=http.createServer(async(req,res)=>{
   return json({accessToken:'fixture.token.signature',hosted:false});
  }
  if(path==='/api/session/end'){sessionValid=false;res.setHeader('Set-Cookie','fixture_session=; Max-Age=0; Path=/');return json({ended:true});}
- if(['/api/session/homepage-cms','/api/session/homepage-content'].includes(path)){
+ const mediaPath=path.match(/^\/api\/session\/homepage-media\/([a-f0-9]{32})$/);
+ if(mediaPath||['/api/session/homepage-cms','/api/session/homepage-content'].includes(path)){
   let body='';for await(const chunk of req)body+=chunk;
   const authenticated=req.headers.authorization==='Bearer fixture.token.signature';
-  const result=await cmsHandler({routeKey:req.method+' '+path,body,headers:{origin:'https://jejuzipsa.kr'},requestContext:authenticated?{authorizer:{jwt:{claims:{sub:'fixture',token_use:'access'}}}}:{}});
-  res.writeHead(result.statusCode,result.headers);return res.end(result.body);
+  const result=await cmsHandler({routeKey:req.method+' '+(mediaPath?'/api/session/homepage-media/{id}':path),pathParameters:mediaPath?{id:mediaPath[1]}:undefined,queryStringParameters:Object.fromEntries(new URL(req.url,'http://localhost').searchParams),body,headers:{origin:'https://jejuzipsa.kr'},requestContext:authenticated?{authorizer:{jwt:{claims:{sub:'fixture',token_use:'access'}}}}:{}});
+  res.writeHead(result.statusCode,result.headers);return res.end(result.isBase64Encoded?Buffer.from(result.body,'base64'):result.body);
  }
  if(path==='/api/session'){
   sessionRequests++;
@@ -76,7 +78,7 @@ const fixture=http.createServer(async(req,res)=>{
   let data=await readFile(new URL(name,publicDir));
   if(path==='/app.js')data=data.toString().replace('const awsPortalConfig = null;', 'const awsPortalConfig = {clientId:"fixture-client",apiOrigin:"'+origin+'",loginOrigin:"'+origin+'"};').replace("const cognitoEndpoint='https://cognito-idp.ap-southeast-2.amazonaws.com/';","const cognitoEndpoint='/mock-cognito';");
   const type=name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':name.endsWith('.svg')?'image/svg+xml':name.endsWith('.webp')?'image/webp':name.endsWith('.woff2')?'font/woff2':'text/html; charset=utf-8';
-  res.writeHead(200,{'Content-Type':type,'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'"});res.end(data);
+  res.writeHead(200,{'Content-Type':type,'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'"});res.end(data);
  }catch{res.writeHead(404);res.end();}
 });
 await new Promise(r=>fixture.listen(0,'127.0.0.1',r));
@@ -400,6 +402,16 @@ try{
   const setCatalogField=(id,value)=>run('(()=>{const e=document.getElementById('+JSON.stringify('cms-catalog-'+id)+');e.value='+JSON.stringify(value)+';e.dispatchEvent(new Event("input",{bubbles:true}));})()');
   await setCatalogField('oneTime','invalid');assert.equal(await run(cmsButton('초안 저장')+'.disabled'),true);
   await setCatalogField('oneTime','25000');await setCatalogField('regular','15000');await setCatalogField('summary','가격표 검수 설명');
+  await run('(()=>{const s=document.querySelector('+JSON.stringify(cmsDialog)+'+" select");s.value="media";s.dispatchEvent(new Event("change"));const p=document.getElementById("cms-media-page");p.value="cleaning";p.dispatchEvent(new Event("change"));})()');
+  await run(cmsButton('콘텐츠 추가')+'.click()');
+  await run('(()=>{const t=document.getElementById("cms-section-title");t.value="사진 검수";t.dispatchEvent(new Event("input"));const c=document.createElement("canvas");c.width=32;c.height=32;c.getContext("2d").fillRect(0,0,32,32);c.toBlob(blob=>{const dt=new DataTransfer();dt.items.add(new File([blob],"fixture.webp",{type:"image/webp"}));const f=document.getElementById("cms-section-file");f.files=dt.files;f.dispatchEvent(new Event("change"));},"image/webp");})()');
+  await until(cmsButton('초안 저장')+'?.disabled===false');
+  assert.equal(cmsImages.size,1);
+  const mediaId=[...cmsImages.keys()][0];
+  assert.equal((await fetch(origin+'/api/session/homepage-media/'+mediaId)).status,404);
+  await run('document.getElementById("cms-media-kind").value="video";'+cmsButton('콘텐츠 추가')+'.click()');
+  await run('(()=>{const t=document.getElementById("cms-section-video");t.value="https://youtu.be/AbCdEfGhIjK";t.dispatchEvent(new Event("input"));})()');
+  await until(cmsButton('초안 저장')+'?.disabled===false');
   await run(cmsButton('초안 저장')+'.click()');
   await until(cmsButton('게시')+'?.disabled===false');
   assert.equal((await (await fetch(origin+'/api/session/homepage-content')).json()).content.home.title,'제주집사');
@@ -413,6 +425,9 @@ try{
   assert.equal(await run('document.querySelector(".jz-price-regular strong").textContent'),'15,000원');
   assert.equal(await run('document.querySelector(".jz-price-summary").textContent'),'가격표 검수 설명');
   assert.equal(await run('document.querySelectorAll(".jz-price-card")[1].querySelector(".jz-price-once strong").textContent'),'협의');
+  await run('location.hash="#division-2"');
+  await until('document.querySelector("#jz-detail .jz-cms-video-link")?.href.endsWith("AbCdEfGhIjK")');
+  assert.equal((await fetch(origin+'/api/session/homepage-media/'+mediaId)).status,200);
   await cdp('Page.navigate',{url:origin+'/?manage=1'});
   await until(visible('operations'));
   await run(cmsOpen);
@@ -422,8 +437,9 @@ try{
   assert.equal((await (await fetch(origin+'/api/session/homepage-content')).json()).content.home.title,'제주집사');
   assert.deepEqual((await (await fetch(origin+'/api/session/homepage-content')).json()).content.catalog,initialCatalog);
   await run(cmsButton('닫기')+'.click()');
-  cmsItems.clear();
-  console.log('HOMEPAGE CMS PASS '+width+'x'+height+': draft, publish, public render, restore, 46 catalog rows and prices');
+  assert.equal((await fetch(origin+'/api/session/homepage-media/'+mediaId)).status,404);
+  cmsItems.clear();cmsImages.clear();
+  console.log('HOMEPAGE CMS PASS '+width+'x'+height+': draft, publish, public render, restore, 46 catalog rows, prices and media');
 
   await run('document.getElementById("ops-members").click()');
   await until(visible('members-view'));

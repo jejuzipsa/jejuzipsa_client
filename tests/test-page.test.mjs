@@ -58,7 +58,7 @@ test('public cleaning catalog retains four approved categories, no photos or dra
  assert.match(script,/card\.classList\.toggle\('jz-price-expanded',expanded\)/);
  assert.equal((shell.match(/<symbol id="jz-icon-/g)||[]).length,4);
  assert.doesNotMatch(shell.slice(shell.indexOf('id="jz-catalog"'),shell.indexOf('</section>',shell.indexOf('id="jz-catalog"'))),/<img|<image|<script|<foreignObject/i);
- assert.match(read('scripts/build-test-page.mjs'),/test-page\.css\?v=16-admin-link/);
+ assert.match(read('scripts/build-test-page.mjs'),/test-page\.css\?v=17-cms-media/);
 });
 
 test('immersive cleaning introduction, official fonts and CI, exact portal palette and persistent hero background',()=>{

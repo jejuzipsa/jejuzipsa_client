@@ -257,6 +257,9 @@
                     },
                     {
                       "Fn::Sub": "${MediaBucket.Arn}/buildings/*"
+                    },
+                    {
+                      "Fn::Sub": "${MediaBucket.Arn}/homepage-media/*"
                     }
                   ]
                 }
@@ -698,6 +701,15 @@
       "Properties": {
         "ApiId": {"Ref": "Api"},
         "RouteKey": "GET /api/session/homepage-content",
+        "Target": {"Fn::Sub": "integrations/${Integration}"},
+        "AuthorizationType": "NONE"
+      }
+    },
+    "HomepageMediaRead": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {"Ref": "Api"},
+        "RouteKey": "GET /api/session/homepage-media/{id}",
         "Target": {"Fn::Sub": "integrations/${Integration}"},
         "AuthorizationType": "NONE"
       }

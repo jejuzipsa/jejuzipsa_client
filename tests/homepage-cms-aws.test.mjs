@@ -6,23 +6,24 @@ const {createHandler}=portal;
 const content=()=>Object.fromEntries(['home','trust','cleaning','facility'].map(key=>[key,{title:key,headline:'제주집사',description:'설명'}]));
 const adminRoute='/api/session/homepage-cms', publicRoute='/api/session/homepage-content';
 function fixture(){
- const items=new Map(),id=({pk,sk})=>pk+'/'+sk;
+ const items=new Map(),images=new Map(),id=({pk,sk})=>pk+'/'+sk;
  for(const [sub,role,active] of [['root','site_admin',true],['staff','company_admin',true],['owner','owner',true],['deputy','sub_admin',true],['disabled','site_admin',false]])items.set('ACCOUNT/'+sub,{role,active});
  const store={
   get:k=>structuredClone(items.get(id(k))),
+  async insertOnce(item){if(items.has(id(item)))return false;items.set(id(item),structuredClone(item));return true;},
   async writeSchedule(entries,receipt,checks){
    if(items.has(id(receipt))||entries.some(e=>(items.get(id(e.item))?.revision??0)!==e.previous)||checks.some(e=>(items.get(id(e.key))?.revision??0)!==e.revision))return false;
    for(const {item} of entries)items.set(id(item),structuredClone(item));
    items.set(id(receipt),structuredClone(receipt));return true;
   }
  };
- const handler=createHandler(store,()=> '2026-12-25T15:35:00Z');
- async function call(route,sub,body,origin='https://jejuzipsa.kr',token_use='access'){
-  const r=await handler({routeKey:route,headers:{origin},body:JSON.stringify(body),requestContext:sub?{authorizer:{jwt:{claims:{sub,token_use,auth_time:100}}}}:{}});
+ const handler=createHandler(store,()=> '2026-12-25T15:35:00Z',null,null,null,undefined,undefined,{cmsUpload:async(id,bytes)=>images.set(id,bytes),cmsRead:async id=>images.get(id)});
+ async function call(route,sub,body,origin='https://jejuzipsa.kr',token_use='access',extra={}){
+  const r=await handler({routeKey:route,...extra,headers:{origin},body:JSON.stringify(body),requestContext:sub?{authorizer:{jwt:{claims:{sub,token_use,auth_time:100}}}}:{}});
   assert.equal(r.headers['cache-control'],'no-store');
-  return [r.statusCode,JSON.parse(r.body)];
+  return [r.statusCode,r.isBase64Encoded?Buffer.from(r.body,'base64'):JSON.parse(r.body)];
  }
- return {call,items};
+ return {call,items,images};
 }
 const get=(f,sub='root')=>f.call('GET '+adminRoute,sub);
 const read=f=>f.call('GET '+publicRoute);
@@ -124,4 +125,39 @@ test('restoring a legacy text-only publication returns the approved static catal
  assert.equal((await post(f,save(1,1,c)))[0],200);assert.equal((await post(f,publish(1,2)))[0],200);
  assert.equal((await post(f,{action:'restore',version:1,expectedVersion:2,confirm:true}))[0],200);
  assert.equal(Object.hasOwn((await read(f))[1].content,'catalog'),false);
+});
+
+test('media upload, draft privacy, atomic publication, legacy save and restoration',async()=>{
+ const f=fixture(),bytes=await readFile(new URL('../public/test-page-cleaning.webp',import.meta.url));
+ const upload={action:'upload-image',approved:true,image:bytes.toString('base64')};
+ assert.equal(portal.cmsWebp(bytes),true);
+ assert.equal((await post(f,upload,'owner'))[0],403);
+ assert.equal((await post(f,{...upload,approved:false}))[0],400);
+ assert.equal((await post(f,{...upload,image:Buffer.from('not webp').toString('base64')}))[0],400);
+ assert.equal((await post(f,save()))[0],200);assert.equal((await post(f,publish()))[0],200);
+ const [status,asset]=await post(f,upload);assert.equal(status,201);
+ const id=asset.id,fetchImage=()=>f.call('GET /api/session/homepage-media/{id}',undefined,undefined,undefined,undefined,{pathParameters:{id}});
+ assert.equal((await fetchImage())[0],404);
+ assert.equal((await f.call('GET '+adminRoute,'owner',undefined,undefined,undefined,{queryStringParameters:{image:id}}))[0],403);
+ assert.equal((await f.call('GET '+adminRoute,'root',undefined,undefined,undefined,{queryStringParameters:{image:id}}))[1].image,upload.image);
+ const c=content();c.media=Object.fromEntries(Object.keys(c).map(p=>[p,{hero:null,sections:[]}]));
+ c.media.cleaning.sections=[{id:'a'.repeat(32),type:'photo',title:'검수',caption:'',asset:'b'.repeat(32)}];
+ assert.equal((await post(f,save(1,1,c)))[0],400);
+ c.media.cleaning.sections[0].asset=id;c.media.home.hero=id;
+ c.media.cleaning.sections.push({id:'c'.repeat(32),type:'video',title:'영상',caption:'',asset:'AbCdEfGhIjK'});
+ assert.equal((await post(f,save(1,1,c)))[0],200);assert.equal((await fetchImage())[0],404);
+ assert.equal((await post(f,save(1,2,content())))[1].content.media.home.hero,id);
+ assert.equal((await post(f,publish(1,3)))[0],200);
+ assert.deepEqual(await fetchImage(),[200,bytes]);
+ assert.equal((await read(f))[1].content.media.cleaning.sections.length,2);
+ assert.equal((await post(f,{action:'restore',version:1,expectedVersion:2,confirm:true}))[0],200);
+ assert.equal((await fetchImage())[0],404);assert.equal(Object.hasOwn((await read(f))[1].content,'media'),false);
+});
+test('WebP envelope rejects truncation, unknown metadata and oversized dimensions',async()=>{
+ const bytes=await readFile(new URL('../public/test-page-cleaning.webp',import.meta.url));
+ assert.equal(portal.cmsWebp(bytes.subarray(0,-1)),false);
+ const metadata=Buffer.concat([bytes,Buffer.from('EXIF'),Buffer.from([2,0,0,0,1,2])]);metadata.writeUInt32LE(metadata.length-8,4);
+ assert.equal(portal.cmsWebp(metadata),false);
+ const oversized=Buffer.from(bytes),offset=oversized.indexOf('VP8 ');assert.ok(offset>=0);oversized.writeUInt16LE(2049,offset+14);
+ assert.equal(portal.cmsWebp(oversized),false);
 });

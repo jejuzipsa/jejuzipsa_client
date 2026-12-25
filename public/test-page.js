@@ -166,6 +166,79 @@
  detail.addEventListener('keydown',event=>{if(event.key==='Escape'&&menuToggle.getAttribute('aria-expanded')==='true'){closeMenu();menuToggle.focus();}});
  // The static approved brochure is the fallback, including when AWS is offline.
  // Only the public projection is requested; no login cookie or token travels with it.
+ const cmsPhotoId=id=>typeof id==='string'&&/^[a-f0-9]{32}$/.test(id);
+ const cmsMediaPages={home:home,trust:managementIntro,cleaning:cleaningIntro,facility:facilityIntro};
+ const cmsHeroNodes={home:by('jz-home-photo'),trust:managementIntro.querySelector('.jz-landing-photo'),cleaning:cleaningIntro.querySelector('.jz-landing-photo'),facility:facilityIntro.querySelector('.jz-landing-photo')};
+ for(const node of Object.values(cmsHeroNodes))node.dataset.cmsOriginal=node.getAttribute('src');
+ const cmsEmptyMedia=()=>Object.fromEntries(Object.keys(cmsMediaPages).map(k=>[k,{hero:null,sections:[]}]));
+ const cmsMediaPath=id=>'/api/session/homepage-media/'+id;
+ function validatedMedia(input){
+  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length!==4)return null;
+  const seen=new Set();
+  for(const page of Object.keys(cmsMediaPages)){
+   const value=input[page];
+   if(!value||Object.keys(value).length!==2||!(value.hero===null||cmsPhotoId(value.hero))||!Array.isArray(value.sections)||value.sections.length>(page==='home'?0:6))return null;
+   for(const row of value.sections){
+    if(!row||Object.keys(row).length!==5||!cmsPhotoId(row.id)||seen.has(row.id)||!['photo','video','text'].includes(row.type)||typeof row.title!=='string'||row.title.length>120||typeof row.caption!=='string'||row.caption.length>1000)return null;
+    if(row.type==='photo'?!cmsPhotoId(row.asset):row.type==='video'?typeof row.asset!=='string'||!/^[A-Za-z0-9_-]{11}$/.test(row.asset):row.asset!==''||!(row.title.trim()||row.caption.trim()))return null;
+    seen.add(row.id);
+   }
+  }
+  return input;
+ }
+ function stopCmsVideos(){
+  for(const frame of document.querySelectorAll('.jz-cms-video-frame')){
+   const button=frame.parentElement.querySelector('.jz-cms-video-play');frame.remove();if(button)button.hidden=false;
+  }
+ }
+ const heroGeneration=new WeakMap();
+ function setCmsHero(node,id){
+  const token=(heroGeneration.get(node)||0)+1;heroGeneration.set(node,token);
+  const original=node.dataset.cmsOriginal;
+  if(!id){if(node.getAttribute('src')!==original)node.src=original;node.classList.remove('jz-cms-hero-custom');return;}
+  const path=cmsMediaPath(id);
+  if(node.getAttribute('src')===path)return;
+  const candidate=new Image();candidate.decoding='async';candidate.onload=()=>{
+   if(heroGeneration.get(node)!==token)return;
+   node.src=path;node.classList.add('jz-cms-hero-custom');
+  };
+  candidate.onerror=()=>{if(heroGeneration.get(node)===token){node.src=original;node.classList.remove('jz-cms-hero-custom');}};candidate.src=path;
+ }
+ function renderCmsSection(row){
+  const section=make('section',null,'jz-cms-section jz-cms-'+row.type);section.dataset.cmsSection=row.id;
+  if(row.type==='photo'){
+   section.classList.add('jz-landing-slide');
+   const img=make('img',null,'jz-landing-photo');img.alt=row.title||'제주집사 작업 사진';img.loading='lazy';img.decoding='async';img.src=cmsMediaPath(row.asset);section.append(img);
+   img.addEventListener('error',()=>{section.hidden=true;});
+  }
+  const copy=make('div',null,'jz-cms-copy');
+  if(row.title)copy.append(make('h3',row.title));
+  if(row.caption)copy.append(make('p',row.caption));
+  if(copy.childElementCount)section.append(copy);
+  if(row.type==='video'){
+   const player=make('div',null,'jz-cms-player'),play=make('button','영상 재생','jz-cms-video-play');play.type='button';
+   const external=make('a','YouTube에서 보기','jz-cms-video-link');external.href='https://www.youtube.com/watch?v='+row.asset;external.target='_blank';external.rel='noopener noreferrer';
+   play.addEventListener('click',()=>{
+    if(player.querySelector('iframe'))return;const frame=make('iframe',null,'jz-cms-video-frame');
+    frame.title=row.title||'제주집사 영상';frame.referrerPolicy='strict-origin-when-cross-origin';frame.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';frame.allowFullscreen=true;
+    frame.src='https://www.youtube-nocookie.com/embed/'+row.asset+'?autoplay=1';play.hidden=true;player.append(frame);
+   });
+   player.append(play);section.append(player,external);
+  }
+  return section;
+ }
+ let lastCmsMedia=null;
+ function applyCmsMedia(value){
+  const serial=JSON.stringify(value);if(serial===lastCmsMedia)return;lastCmsMedia=serial;
+  stopCmsVideos();
+  for(const [key,page] of Object.entries(cmsMediaPages)){
+   setCmsHero(cmsHeroNodes[key],value[key].hero);
+   if(key==='home')continue;
+   let story=page.querySelector('.jz-landing-story');
+   if(!story){story=make('div',null,'jz-landing-story');page.append(story);}
+   story.replaceChildren(...value[key].sections.map(renderCmsSection));story.hidden=!value[key].sections.length;
+  }
+ }
  let cmsLoaded=false,cmsPending=null,cmsGeneration=0;
  function applyCmsContent(content){
   const roots={home:home.querySelector('.jz-brand-copy')};
@@ -182,9 +255,10 @@
    }
   }
   const rows=Object.hasOwn(content,'catalog')?validatedCatalog(content.catalog):catalogDefaults;
-  if(!rows)return false;
+  const media=Object.hasOwn(content,'media')?validatedMedia(content.media):cmsEmptyMedia();
+  if(!rows||!media)return false;
   for(const [node,value] of updates)node.textContent=value;
-  applyCatalog(rows);
+  applyCatalog(rows);applyCmsMedia(media);
   return true;
  }
  function loadPublishedCms(){
@@ -218,7 +292,7 @@
   detail.classList.toggle('jz-immersive-mode',inIntro||inManagement||inFacility);
   catalog.hidden=!inCatalog;cleaningIntro.hidden=!inIntro;managementIntro.hidden=!inManagement;facilityIntro.hidden=!inFacility;
   serviceNav.hidden=menuToggle.hidden=!publicDetail;
-  if(changed){closeMenu();window.scrollTo(0,0);}
+  if(changed){stopCmsVideos();closeMenu();window.scrollTo(0,0);}
   const activeDivision=inCatalog||inIntro?2:match?Number(match[1]):-1;
   for(const link of serviceNav.querySelectorAll('a')){
    if(link.getAttribute('href')==='#division-'+activeDivision)link.setAttribute('aria-current','true');else link.removeAttribute('aria-current');
@@ -229,7 +303,7 @@
  function sync(){
   if(entered)return;
   if(authorizedView()&&dialog.open){
-   entered=true;setSessionState('ready');
+   entered=true;stopCmsVideos();setSessionState('ready');
   if(dialog.open)dialog.close();
    portalMain.prepend(login);portalMain.prepend(loading);
    preview.hidden=true;document.body.classList.remove('jz-preview-mode');
@@ -286,7 +360,7 @@
  window.addEventListener('pageshow',event=>{if(event.persisted&&!entered)location.reload();});
  document.addEventListener('jz-session-ended',()=>setSessionState('signed-out'));
  function showManagementShell(){
-  entered=true;preview.hidden=true;document.body.classList.remove('jz-preview-mode');dialog.close();
+  entered=true;stopCmsVideos();preview.hidden=true;document.body.classList.remove('jz-preview-mode');dialog.close();
   portalMain.prepend(login);portalMain.prepend(loading);document.title='제주집사 | 건물주 전용 관리 서비스';
  }
  window.addEventListener('popstate',event=>{
