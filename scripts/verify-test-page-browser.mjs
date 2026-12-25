@@ -387,14 +387,32 @@ try{
   await until(cmsButton('게시')+'?.disabled===false');
   await run('window.confirm=()=>true;'+cmsButton('게시')+'.click()');
   await until('document.querySelector('+JSON.stringify(cmsDialog)+'+" [role=status]").textContent.includes("게시 완료 · v1")');
+  const initialCatalog=(await (await fetch(origin+'/api/session/homepage-content')).json()).content.catalog;
+  assert.equal(initialCatalog.length,46);assert.ok(initialCatalog.every(r=>r.oneTime===null&&r.regular===null));
   await run('(()=>{const dialog=document.querySelector('+JSON.stringify(cmsDialog)+'),input=dialog.querySelector("label input");input.value="제주집사 CMS 검수";input.dispatchEvent(new Event("input",{bubbles:true}));})()');
+  await run('(()=>{const select=document.querySelector('+JSON.stringify(cmsDialog)+'+" select");select.value="catalog";select.dispatchEvent(new Event("change",{bubbles:true}));})()');
+  await until('!document.getElementById("cms-catalog-group").closest("div").hidden');
+  for(const [group,count] of [['common-regular',9],['common-special',11],['exterior',12],['room',14]]){
+   await run('(()=>{const s=document.getElementById("cms-catalog-group");s.value='+JSON.stringify(group)+';s.dispatchEvent(new Event("change"));})()');
+   assert.equal(await run('document.getElementById("cms-catalog-item").options.length'),count);
+  }
+  await run('(()=>{const s=document.getElementById("cms-catalog-group");s.value="common-regular";s.dispatchEvent(new Event("change"));})()');
+  const setCatalogField=(id,value)=>run('(()=>{const e=document.getElementById('+JSON.stringify('cms-catalog-'+id)+');e.value='+JSON.stringify(value)+';e.dispatchEvent(new Event("input",{bubbles:true}));})()');
+  await setCatalogField('oneTime','invalid');assert.equal(await run(cmsButton('초안 저장')+'.disabled'),true);
+  await setCatalogField('oneTime','25000');await setCatalogField('regular','15000');await setCatalogField('summary','가격표 검수 설명');
   await run(cmsButton('초안 저장')+'.click()');
   await until(cmsButton('게시')+'?.disabled===false');
   assert.equal((await (await fetch(origin+'/api/session/homepage-content')).json()).content.home.title,'제주집사');
+  assert.equal((await (await fetch(origin+'/api/session/homepage-content')).json()).content.catalog[0].oneTime,null);
   await run(cmsButton('게시')+'.click()');
   await until('document.querySelector('+JSON.stringify(cmsDialog)+'+" [role=status]").textContent.includes("게시 완료 · v2")');
   await cdp('Page.navigate',{url:origin+'/'});
   await until('document.querySelector(".jz-brand-copy h1").textContent==="제주집사 CMS 검수"');
+  await run('location.hash="#division-2-category-common-regular"');
+  await until('document.querySelector(".jz-price-once strong")?.textContent==="25,000원"');
+  assert.equal(await run('document.querySelector(".jz-price-regular strong").textContent'),'15,000원');
+  assert.equal(await run('document.querySelector(".jz-price-summary").textContent'),'가격표 검수 설명');
+  assert.equal(await run('document.querySelectorAll(".jz-price-card")[1].querySelector(".jz-price-once strong").textContent'),'협의');
   await cdp('Page.navigate',{url:origin+'/?manage=1'});
   await until(visible('operations'));
   await run(cmsOpen);
@@ -402,9 +420,10 @@ try{
   await run('window.confirm=()=>true;document.querySelector('+JSON.stringify(cmsDialog)+'+" input[type=number]").value="1";'+cmsButton('이전 버전 복원')+'.click()');
   await until('document.querySelector('+JSON.stringify(cmsDialog)+'+" [role=status]").textContent.includes("복원 완료 · v3")');
   assert.equal((await (await fetch(origin+'/api/session/homepage-content')).json()).content.home.title,'제주집사');
+  assert.deepEqual((await (await fetch(origin+'/api/session/homepage-content')).json()).content.catalog,initialCatalog);
   await run(cmsButton('닫기')+'.click()');
   cmsItems.clear();
-  console.log('HOMEPAGE CMS PASS '+width+'x'+height+': draft, publish, public render, restore');
+  console.log('HOMEPAGE CMS PASS '+width+'x'+height+': draft, publish, public render, restore, 46 catalog rows and prices');
 
   await run('document.getElementById("ops-members").click()');
   await until(visible('members-view'));

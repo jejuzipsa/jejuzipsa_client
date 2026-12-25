@@ -18,3 +18,10 @@ test('oversized text and invalid audit rejected',()=>{
  const c=content();c.home.title='x'.repeat(121);assert.throws(()=>validateContent(c),/INVALID_TEXT/);
  assert.throws(()=>createPublication({...args(),actor:''}),/INVALID_AUDIT/);
 });
+
+
+test('pure model accepts only the complete fixed catalog with null or integer prices',()=>{
+ const c=content();c.catalog=[['common-regular',9],['common-special',11],['exterior',12],['room',14]].flatMap(([g,n])=>Array.from({length:n},(_,i)=>({id:g+'-'+String(i+1).padStart(2,'0'),name:'청소',summary:'',note:'',oneTime:null,regular:0})));
+ assert.equal(validateContent(c).catalog.length,46);
+ c.catalog[0].regular='협의';assert.throws(()=>validateContent(c),/INVALID_CATALOG/);
+});

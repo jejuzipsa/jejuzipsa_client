@@ -87,6 +87,32 @@
   ]}
  ];
  const catalog=by('jz-catalog'),managementIntro=by('jz-management-intro'),facilityIntro=by('jz-facility-intro'),cleaningIntro=by('jz-cleaning-intro'),serviceNav=by('jz-service-nav'),menuToggle=by('jz-menu-toggle');
+ // Stable catalog IDs are assigned once from the approved 46-row baseline.
+ const catalogDefaults=cleaningGroups.flatMap(group=>group.items.map(([name,summary,note],i)=>({
+  id:group.id+'-'+String(i+1).padStart(2,'0'),name,summary,note,oneTime:null,regular:null
+ })));
+ document.addEventListener('jz-catalog-defaults-request',event=>{
+  if(event.detail&&typeof event.detail==='object')event.detail.catalog=structuredClone(catalogDefaults);
+ });
+ const formatCatalogPrice=price=>price===null?undefined:price.toLocaleString('ko-KR')+'원';
+ function validatedCatalog(rows){
+  if(!Array.isArray(rows)||rows.length!==catalogDefaults.length)return null;
+  for(const [i,row] of rows.entries()){
+   if(!row||row.id!==catalogDefaults[i].id||Object.keys(row).length!==6)return null;
+   for(const [field,max] of [['name',120],['summary',500],['note',500]])if(typeof row[field]!=='string'||row[field].length>max||(field==='name'&&!row[field].trim()))return null;
+   for(const field of ['oneTime','regular'])if(row[field]!==null&&(!Number.isSafeInteger(row[field])||row[field]<0||row[field]>1000000000))return null;
+  }
+  return rows;
+ }
+ function applyCatalog(rows){
+  let offset=0,changed=false;
+  for(const group of cleaningGroups){
+   const next=rows.slice(offset,offset+group.items.length).map(row=>[row.name,row.summary,row.note,formatCatalogPrice(row.oneTime),formatCatalogPrice(row.regular)]);
+   if(JSON.stringify(next)!==JSON.stringify(group.items)){group.items=next;changed=true;}
+   offset+=next.length;
+  }
+  if(changed){const current=renderedGroup;renderedGroup=null;if(current&&!catalog.hidden)renderCatalog(current);}
+ }
  const groupHash=group=>'#division-2-category-'+group.id;
  function categoryIcon(group,cls){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -155,7 +181,10 @@
     updates.push([node,value]);
    }
   }
+  const rows=Object.hasOwn(content,'catalog')?validatedCatalog(content.catalog):catalogDefaults;
+  if(!rows)return false;
   for(const [node,value] of updates)node.textContent=value;
+  applyCatalog(rows);
   return true;
  }
  function loadPublishedCms(){

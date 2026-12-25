@@ -90,3 +90,38 @@ test('CloudFormation routes preserve JWT for admin and public projection is read
  assert.equal(j.Resources.HomepageContent.Properties.RouteKey,'GET '+publicRoute);
  assert.equal(j.Resources.HomepageContent.Properties.AuthorizationType,'NONE');
 });
+
+const catalogFixture=()=>[['common-regular',9],['common-special',11],['exterior',12],['room',14]].flatMap(([g,n])=>Array.from({length:n},(_,i)=>({id:g+'-'+String(i+1).padStart(2,'0'),name:'검수용 청소 '+(i+1),summary:'설명',note:'범위',oneTime:null,regular:null})));
+test('catalog 46 stable IDs, explicit null prices, draft isolation, publish and restore',async()=>{
+ const f=fixture(),c=content();c.catalog=catalogFixture();
+ assert.equal((await post(f,save(0,0,c)))[0],200);
+ assert.equal((await post(f,publish()))[0],200);
+ const changed=structuredClone(c);changed.catalog[0].oneTime=25000;changed.catalog[0].regular=0;changed.catalog[0].name='변경 항목';
+ assert.equal((await post(f,save(1,1,changed)))[0],200);
+ assert.equal((await read(f))[1].content.catalog[0].oneTime,null);
+ assert.equal((await post(f,publish(1,2)))[0],200);
+ const published=(await read(f))[1].content.catalog;
+ assert.equal(published.length,46);assert.equal(published[0].oneTime,25000);assert.equal(published[0].regular,0);assert.deepEqual(published.slice(1),c.catalog.slice(1));
+ // Older clients sending only text cannot erase the saved catalog.
+ assert.equal((await post(f,save(2,2,content())))[1].content.catalog[0].oneTime,25000);
+ assert.equal((await post(f,{action:'restore',version:1,expectedVersion:2,confirm:true}))[0],200);
+ assert.deepEqual((await read(f))[1].content.catalog,c.catalog);
+});
+test('catalog rejects missing, reordered, duplicated IDs, unknown fields and invalid prices',async()=>{
+ const f=fixture();
+ for(const mutate of [
+  r=>r.pop(),r=>r.reverse(),r=>{r[1].id=r[0].id;},r=>{r[0].id='unknown';},r=>{r[0].oneTime=-1;},r=>{r[0].oneTime='25000';},r=>{r[0].regular=1.5;},r=>{r[0].regular=1000000001;},r=>{r[0].name=' ';},r=>{r[0].summary='x'.repeat(501);},r=>{r[0].internalCost=100;},r=>{delete r[0].regular;}
+ ]){
+  const c=content();c.catalog=catalogFixture();mutate(c.catalog);
+  assert.equal((await post(f,save(0,0,c)))[0],400);
+ }
+ assert.equal([...f.items.keys()].filter(k=>k.startsWith('CMS#')).length,0);
+});
+test('restoring a legacy text-only publication returns the approved static catalog fallback',async()=>{
+ const f=fixture();
+ assert.equal((await post(f,save()))[0],200);assert.equal((await post(f,publish()))[0],200);
+ const c=content();c.catalog=catalogFixture();c.catalog[0].oneTime=123;
+ assert.equal((await post(f,save(1,1,c)))[0],200);assert.equal((await post(f,publish(1,2)))[0],200);
+ assert.equal((await post(f,{action:'restore',version:1,expectedVersion:2,confirm:true}))[0],200);
+ assert.equal(Object.hasOwn((await read(f))[1].content,'catalog'),false);
+});

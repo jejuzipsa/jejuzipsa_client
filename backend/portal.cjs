@@ -655,8 +655,29 @@ function memberDirectory(){
 const cmsKey=sk=>key('CMS#HOMEPAGE',sk);
 const cmsPages=['home','trust','cleaning','facility'];
 const cmsRevision=v=>Number.isSafeInteger(v)&&v>=0;
+const cmsCatalogGroups=[['common-regular',9],['common-special',11],['exterior',12],['room',14]];
+const cmsCatalogIds=cmsCatalogGroups.flatMap(([group,n])=>Array.from({length:n},(_,i)=>group+'-'+String(i+1).padStart(2,'0')));
+function cmsCatalog(input){
+  if(!Array.isArray(input)||input.length!==cmsCatalogIds.length)return null;
+  const rows=[];
+  for(const [i,row] of input.entries()){
+    if(!row||typeof row!=='object'||Array.isArray(row)||Object.keys(row).length!==6||row.id!==cmsCatalogIds[i])return null;
+    const clean={id:row.id};
+    for(const [field,max] of [['name',120],['summary',500],['note',500]]){
+      if(typeof row[field]!=='string'||row[field].length>max||(field==='name'&&!row[field].trim()))return null;
+      clean[field]=row[field];
+    }
+    for(const field of ['oneTime','regular']){
+      const price=row[field];
+      if(price!==null&&(!Number.isSafeInteger(price)||price<0||price>1000000000))return null;
+      clean[field]=price;
+    }
+    rows.push(clean);
+  }
+  return rows;
+}
 function cmsValidate(input){
-  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length!==cmsPages.length)return null;
+  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!cmsPages.includes(k)&&k!=='catalog'))return null;
   const content={};
   for(const page of cmsPages){
     const value=input[page];
@@ -667,6 +688,11 @@ function cmsValidate(input){
       if(typeof text!=='string'||text.length>max||(field!=='description'&&!text.trim()))return null;
       content[page][field]=text;
     }
+  }
+  if(Object.hasOwn(input,'catalog')){
+    const catalog=cmsCatalog(input.catalog);
+    if(!catalog)return null;
+    content.catalog=catalog;
   }
   return content;
 }
@@ -691,6 +717,15 @@ async function cmsAdmin(store,event,sub,now){
   if(body.action==='save-draft'){
     const content=cmsValidate(body.content);
     if(!content||!cmsRevision(body.draftRevision)||body.draftRevision===Number.MAX_SAFE_INTEGER)return error(400,'INVALID_CMS_CONTENT');
+    if(!Object.hasOwn(content,'catalog')){
+      const currentDraft=await store.get(draftKey);
+      const previousCatalog=currentDraft?.content?.catalog??active?.content?.catalog;
+      if(previousCatalog!==undefined){
+        const catalog=cmsCatalog(previousCatalog);
+        if(!catalog)return error(503,'CMS_STORAGE_INVALID');
+        content.catalog=catalog;
+      }
+    }
     const revision=body.draftRevision+1;
     const item={...draftKey,revision,content,actor:sub,updated_at:timestamp};
     const audit={...cmsKey('DRAFT_AUDIT#'+revision),actor:sub,updated_at:timestamp};

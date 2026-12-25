@@ -1298,7 +1298,8 @@ $('#operations-open').addEventListener('click',showOperations);
 $('#ops-refresh').addEventListener('click',showOperations);
 
  // CMS text editor: authenticated draft and explicit publication.
- const cmsLabels={home:'메인페이지',trust:'위탁관리',cleaning:'청소관리',facility:'시설물관리'};
+ const cmsLabels={home:'메인페이지',trust:'위탁관리',cleaning:'청소관리',facility:'시설물관리',catalog:'청소 가격표'};
+ const cmsPriceGroups=[['common-regular','건물 정기청소'],['common-special','건물 특별청소'],['exterior','건물 외부청소'],['room','주택 청소']];
  let cmsDraft=null,cmsDialog=null;
  function clearCmsPrototype(){cmsDraft=null;if(cmsDialog){cmsDialog.remove();cmsDialog=null;}}
  document.addEventListener('jz-session-ended',clearCmsPrototype);
@@ -1314,6 +1315,11 @@ $('#ops-refresh').addEventListener('click',showOperations);
     cmsDraft[key]={title:read(root,'h2')||cmsLabels[key],headline:read(root,'.jz-cleaning-lead'),description:read(root,'.jz-cleaning-description')};
    }
   }
+  const defaultsRequest=new CustomEvent('jz-catalog-defaults-request',{detail:{catalog:null}});
+  document.dispatchEvent(defaultsRequest);
+  const defaultCatalog=defaultsRequest.detail.catalog;
+  if(!cmsDraft.catalog&&Array.isArray(defaultCatalog))cmsDraft.catalog=structuredClone(defaultCatalog);
+  const initialDraft=structuredClone(cmsDraft);
   const dialog=make('dialog');cmsDialog=dialog;dialog.setAttribute('aria-label','홈페이지 관리');
   dialog.style.width='min(760px, 92vw)';dialog.style.maxHeight='85vh';dialog.style.overflow='auto';
   const cmsStatus=make('p','muted','저장된 내용을 불러오는 중…');cmsStatus.setAttribute('role','status');
@@ -1321,20 +1327,68 @@ $('#ops-refresh').addEventListener('click',showOperations);
   const select=make('select');select.setAttribute('aria-label','편집 페이지');
   for(const [key,title] of Object.entries(cmsLabels)){const option=make('option','',title);option.value=key;select.append(option);}
   dialog.append(select);
+  const landingEditor=make('div');dialog.append(landingEditor);
   const fields={};
   for(const [key,label,max] of [['title','제목',120],['headline','대표 문구',240],['description','상세 설명',2000]]){
-   const wrapper=make('label','',label),field=make(key==='description'?'textarea':'input');field.maxLength=max;field.style.width='100%';wrapper.append(field);dialog.append(wrapper);fields[key]=field;
+   const wrapper=make('label','',label),field=make(key==='description'?'textarea':'input');field.maxLength=max;field.style.width='100%';wrapper.append(field);landingEditor.append(wrapper);fields[key]=field;
   }
   const preview=make('div','panel');preview.style.marginTop='16px';const heading=make('h2'),headline=make('p'),description=make('p');description.style.whiteSpace='pre-wrap';const photo=make('img');photo.alt='현재 홈페이지 배경 이미지';photo.style.width='100%';photo.style.aspectRatio='16 / 9';photo.style.objectFit='cover';preview.append(photo,heading,headline,description);
   const device=make('select');device.setAttribute('aria-label','미리보기 폭');
   for(const [value,label] of [['100%','PC 미리보기'],['390px','모바일 미리보기']]){const o=make('option','',label);o.value=value;device.append(o);}
-  device.addEventListener('change',()=>{preview.style.maxWidth=device.value;});dialog.append(device,preview);
+  device.addEventListener('change',()=>{preview.style.maxWidth=device.value;});landingEditor.append(device,preview);
   function render(){const p=cmsDraft[select.value];heading.textContent=p.title;headline.textContent=p.headline;description.textContent=p.description;
    const id={trust:'jz-management-title',cleaning:'jz-cleaning-title',facility:'jz-facility-title'}[select.value];
    const source=id?document.getElementById(id)?.closest('.jz-cleaning-first')?.querySelector('.jz-landing-photo'):document.getElementById('jz-home-photo');
    const src=source?.getAttribute('src');photo.hidden=!src;if(src&&photo.getAttribute('src')!==src)photo.src=src;
   }
-  function load(){for(const key of Object.keys(fields))fields[key].value=cmsDraft[select.value][key];render();}
+  const catalogEditor=make('div');catalogEditor.hidden=true;dialog.append(catalogEditor);
+  const groupSelect=make('select');groupSelect.id='cms-catalog-group';groupSelect.setAttribute('aria-label','청소 대분류');
+  for(const [key,label] of cmsPriceGroups){const option=make('option','',label);option.value=key;groupSelect.append(option);}
+  const itemSelect=make('select');itemSelect.id='cms-catalog-item';itemSelect.setAttribute('aria-label','청소 항목');
+  const groupLabel=make('label','','대분류'),itemLabel=make('label','','청소 항목');groupLabel.append(groupSelect);itemLabel.append(itemSelect);catalogEditor.append(groupLabel,itemLabel);
+  const catalogFields={};
+  for(const [key,label,max] of [['name','항목명',120],['summary','간단 설명',500],['note','상세 설명',500],['oneTime','단발 가격 (원)',10],['regular','정기 가격 (원)',10]]){
+   const wrapper=make('label','',label),field=make(['summary','note'].includes(key)?'textarea':'input');field.id='cms-catalog-'+key;field.maxLength=max;field.style.width='100%';
+   if(key==='oneTime'||key==='regular'){field.inputMode='numeric';field.placeholder='공란 = 협의';}
+   wrapper.append(field);catalogEditor.append(wrapper);catalogFields[key]=field;
+  }
+  const catalogPreview=make('div','panel');catalogPreview.style.marginTop='12px';const catalogTitle=make('h3'),catalogSummary=make('p'),catalogNote=make('p'),catalogPrices=make('strong');
+  catalogPreview.append(catalogTitle,catalogPrices,catalogSummary,catalogNote);catalogEditor.append(catalogPreview);
+  const catalogRow=()=>cmsDraft.catalog?.find(row=>row.id===itemSelect.value);
+  const displayPrice=value=>value===null?'협의':Number.isSafeInteger(value)?value.toLocaleString('ko-KR')+'원':'금액 확인';
+  const priceValid=value=>value===null||Number.isSafeInteger(value)&&value>=0&&value<=1000000000;
+  function catalogValid(){return !cmsDraft.catalog||cmsDraft.catalog.every(row=>row.name.trim()&&priceValid(row.oneTime)&&priceValid(row.regular));}
+  function renderCatalogPreview(){
+   const row=catalogRow();if(!row)return;
+   catalogTitle.textContent=row.name;catalogSummary.textContent=row.summary;catalogNote.textContent=row.note;
+   catalogPrices.textContent='단발 '+displayPrice(row.oneTime)+' · 정기 '+displayPrice(row.regular);
+   if(itemSelect.selectedOptions[0])itemSelect.selectedOptions[0].textContent=row.name||'(이름 입력)';
+  }
+  function loadCatalogItem(){
+   const row=catalogRow();if(!row)return;
+   for(const [key,field] of Object.entries(catalogFields))field.value=row[key]??'';
+   renderCatalogPreview();
+  }
+  function loadCatalog(){
+   const selected=itemSelect.value;itemSelect.replaceChildren();
+   for(const row of cmsDraft.catalog||[]){if(!row.id.startsWith(groupSelect.value+'-'))continue;const option=make('option','',row.name);option.value=row.id;itemSelect.append(option);}
+   if([...itemSelect.options].some(o=>o.value===selected))itemSelect.value=selected;
+   loadCatalogItem();
+  }
+  groupSelect.addEventListener('change',loadCatalog);itemSelect.addEventListener('change',loadCatalogItem);
+  for(const [key,field] of Object.entries(catalogFields))field.addEventListener('input',()=>{
+   const row=catalogRow();if(!row)return;
+   const value=field.value.trim();
+   row[key]=key==='oneTime'||key==='regular'?(value===''?null:/^\d+$/.test(value)&&priceValid(Number(value))?Number(value):value):field.value;
+   dirty=true;renderCatalogPreview();statusText(catalogValid()?undefined:'항목명과 가격을 확인해 주세요. 가격은 0~10억 원 정수 또는 공란만 가능합니다.');controls();
+  });
+  function load(){
+   const option=[...select.options].find(o=>o.value==='catalog');option.disabled=!cmsDraft.catalog;
+   if(select.value==='catalog'&&!cmsDraft.catalog)select.value='home';
+   const priceMode=select.value==='catalog';landingEditor.hidden=priceMode;catalogEditor.hidden=!priceMode;
+   if(priceMode){loadCatalog();return;}
+   for(const key of Object.keys(fields))fields[key].value=cmsDraft[select.value][key];render();
+  }
   select.addEventListener('change',load);
   for(const [key,field] of Object.entries(fields))field.addEventListener('input',()=>{cmsDraft[select.value][key]=field.value;render();});
   const close=make('button','secondary','닫기');close.type='button';close.addEventListener('click',()=>dialog.close());
@@ -1346,8 +1400,8 @@ $('#ops-refresh').addEventListener('click',showOperations);
   let publishedVersion=0,draftRevision=0,ready=false,busy=false,dirty=false;
   const alive=()=>cmsDialog===dialog&&dialog.isConnected&&account?.role==='site_admin';
   function controls(){
-   for(const field of [...Object.values(fields),select])field.disabled=busy||!ready;
-   save.disabled=busy||!ready||(!dirty&&draftRevision>0);
+   for(const field of [...Object.values(fields),select,device,groupSelect,itemSelect,...Object.values(catalogFields)])field.disabled=busy||!ready;
+   save.disabled=busy||!ready||!catalogValid()||(!dirty&&draftRevision>0);
    publish.disabled=busy||!ready||dirty||!draftRevision;
    version.disabled=restore.disabled=busy||!ready||dirty||!publishedVersion;
    version.max=String(publishedVersion);reload.disabled=busy;
@@ -1359,11 +1413,13 @@ $('#ops-refresh').addEventListener('click',showOperations);
     ready=false;controls();const data=await request('/api/session/homepage-cms');
     if(!alive())return;
     publishedVersion=data.published.version;draftRevision=data.draft?.revision||0;
-    if(data.draft?.content||data.published?.content)cmsDraft=structuredClone(data.draft?.content||data.published.content);
+    cmsDraft=structuredClone(data.draft?.content||data.published?.content||initialDraft);
+    if(!cmsDraft.catalog&&Array.isArray(defaultCatalog))cmsDraft.catalog=structuredClone(defaultCatalog);
     ready=true;dirty=false;load();statusText();
   });}
   for(const field of Object.values(fields))field.addEventListener('input',()=>{dirty=true;statusText();controls();});
   save.addEventListener('click',()=>run(async()=>{
+    if(!catalogValid())return;
     const result=await request('/api/session/homepage-cms',{action:'save-draft',expectedVersion:publishedVersion,draftRevision,content:cmsDraft});
     if(!alive())return;draftRevision=result.revision;dirty=false;statusText();
   }));
