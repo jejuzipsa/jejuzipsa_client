@@ -94,6 +94,16 @@ try{
   await until('document.querySelectorAll("[data-jz-login]").length===2 && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("로그인"))');
   assert.deepEqual([restoreRequests,sessionRequests],guestCounts,'Guest startup needs no authentication API');
   await until('document.querySelector(".jz-brand img").complete && document.querySelector(".jz-brand img").naturalWidth>0');
+  const homeStyle=await run('({background:getComputedStyle(document.getElementById("jz-home")).backgroundImage,homeOpacity:getComputedStyle(document.getElementById("jz-home")).opacity,brandOpacity:getComputedStyle(document.querySelector(".jz-brand")).opacity,cardOpacity:[...document.querySelectorAll(".jz-card")].map(c=>getComputedStyle(c).opacity),cardImages:[...document.querySelectorAll(".jz-card")].map(c=>getComputedStyle(c).backgroundImage)})');
+  assert.match(homeStyle.background,/linear-gradient\((?:90|180)deg,/);
+  assert.ok(homeStyle.background.includes(width<650?'180deg':'90deg'));
+  assert.equal((homeStyle.background.match(/rgba\(255, 255, 255, 0\.2\)/g)||[]).length,2,'Exact 20% white photo layer');
+  assert.match(homeStyle.background,/test-page-hero\.webp/);
+  assert.equal(homeStyle.homeOpacity,'1');assert.equal(homeStyle.brandOpacity,'1');
+  assert.deepEqual(homeStyle.cardOpacity,['1','1','1']);
+  for(const name of ['management','property','cleaning'])assert.ok(homeStyle.cardImages.some(s=>s.includes('test-page-'+name+'.webp')));
+  assert.ok(await run('(async()=>{const img=new Image();img.src="/test-page-hero.webp";await img.decode();return img.naturalWidth>0&&img.naturalHeight>0})()'),'Original hero image decodes');
+  console.log('OVERLAY PASS '+width+'x'+height+': white 20%, original photo, opaque brand/cards, responsive gradient');
   await run('document.querySelector(".jz-card").click()');
   await until('!document.getElementById("jz-detail").hidden');
   await run('[...document.querySelectorAll("#jz-tabs button")].find(b=>b.textContent==="가격표").click()');
