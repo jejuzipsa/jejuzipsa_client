@@ -163,7 +163,7 @@ try{
   await run('document.getElementById("jz-login-close").click()');
   await until('!document.getElementById("jz-login-dialog").open && location.hash==="#division-2-category-room" && !history.state?.jzLogin');
   if(width<740)await run('document.getElementById("jz-menu-toggle").click()');
-  await run('document.querySelector("#jz-service-nav a[href=\"#company\"]").click()');
+  await run('document.querySelectorAll("#jz-service-nav a")[3].click()');
   await until('!document.getElementById("jz-company").hidden');
   await run('document.querySelector(".jz-detail-brand").click()');
   await until('!document.getElementById("jz-home").hidden');
