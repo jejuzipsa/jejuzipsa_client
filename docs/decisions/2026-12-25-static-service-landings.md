@@ -9,3 +9,9 @@
 ## 2026-12-25 21:38 KST — 검수 코드 오류 수정 (누적)
 - AWS workflow 51786255855의 PC 검수에서 신규 시설물 헤더 이동 테스트의 Runtime.evaluate 문자열 따옴표 오류(SyntaxError)가 발생. 기 확인된 청소관리 및 신규 위탁 화면 검수 통과 후 테스트 코드에서 중단됨. Client portal CI 성공, AWS deploy는 자동 차단되어 운영 변경 없음.
 - 실제 서비스 코드는 그대로 유지하고 테스트의 시설물 헤더 선택자를 기존 메뉴 3번째 링크로 수정하여 재검증. 기존 테스트 및 인증 경로 유지.
+
+## 2026-12-25 21:41 KST — 최종 검수 및 AWS 배포 완료 (누적)
+- 0022cb03022e992e3964b1db901a98b0271efb09 기준 Client portal CI 51786392311 및 AWS website deploy 51786392317 모두 성공. 정적/단위 137/137 통과.
+- 브라우저 격리 fixture 1440×900 및 390×844 모두 STATIC SERVICE LANDINGS PASS (공통 레이아웃, 사진, 설명, 콘텐츠 버튼 없음, 헤더 이동·이력·구형 해시). 청소 46개 가격표, 세션 복원·OTP·관리/운영 이동·로그아웃 회귀 검수 모두 통과.
+- 운영 HTTPS 루트, 직접 관리 진입, 테스트 별칭, JS·CSS 등 배포 파일 일치 및 버전 이미지 WebP Content-Type 확인. 루트 및 기존 이미지·서체 HTTP 200. 실제 고객 계정 로그인/실기기 직접 사용은 미검증. 기존 권한 및 자산 유지.
+- 검수/배포: https://github.com/jejuzipsa/jejuzipsa_client/actions/runs/51786392317
