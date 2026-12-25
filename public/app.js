@@ -1296,6 +1296,40 @@ $('#brand-home').addEventListener('click',event=>{
 });
 $('#operations-open').addEventListener('click',showOperations);
 $('#ops-refresh').addEventListener('click',showOperations);
+
+ // CMS editor prototype: session-memory only; no publishing or persistence.
+ const cmsLabels={home:'메인페이지',trust:'위탁관리',cleaning:'청소관리',facility:'시설물관리'};
+ let cmsDraft=null,cmsDialog=null;
+ function clearCmsPrototype(){cmsDraft=null;if(cmsDialog){cmsDialog.remove();cmsDialog=null;}}
+ document.addEventListener('jz-session-ended',clearCmsPrototype);
+ function openCmsPrototype(){
+  if(account?.role!=='site_admin'||$('#operations').hidden)return;
+  if(cmsDialog?.isConnected){if(!cmsDialog.open)cmsDialog.showModal();return;}
+  cmsDraft??=Object.fromEntries(Object.entries(cmsLabels).map(([key,title])=>[key,{title,headline:'',description:''}]));
+  const dialog=make('dialog');cmsDialog=dialog;dialog.setAttribute('aria-label','홈페이지 관리 편집 시안');
+  dialog.style.width='min(760px, 92vw)';dialog.style.maxHeight='85vh';dialog.style.overflow='auto';
+  dialog.append(make('h2','','홈페이지 관리'),make('p','muted','편집 시안 · 입력 내용은 현재 로그인 세션에서만 유지됩니다. 실제 저장 및 게시 기능은 아직 연결되지 않았습니다.'));
+  const select=make('select');select.setAttribute('aria-label','편집 페이지');
+  for(const [key,title] of Object.entries(cmsLabels)){const option=make('option','',title);option.value=key;select.append(option);}
+  dialog.append(select);
+  const fields={};
+  for(const [key,label,max] of [['title','제목',120],['headline','대표 문구',240],['description','상세 설명',2000]]){
+   const wrapper=make('label','',label),field=make(key==='description'?'textarea':'input');field.maxLength=max;field.style.width='100%';wrapper.append(field);dialog.append(wrapper);fields[key]=field;
+  }
+  const preview=make('div','panel');preview.style.marginTop='16px';const heading=make('h2'),headline=make('p'),description=make('p');description.style.whiteSpace='pre-wrap';preview.append(heading,headline,description);
+  const device=make('select');device.setAttribute('aria-label','미리보기 폭');
+  for(const [value,label] of [['100%','PC 미리보기'],['390px','모바일 미리보기']]){const o=make('option','',label);o.value=value;device.append(o);}
+  device.addEventListener('change',()=>{preview.style.maxWidth=device.value;});dialog.append(device,preview);
+  function render(){const p=cmsDraft[select.value];heading.textContent=p.title;headline.textContent=p.headline;description.textContent=p.description;}
+  function load(){for(const key of Object.keys(fields))fields[key].value=cmsDraft[select.value][key];render();}
+  select.addEventListener('change',load);
+  for(const [key,field] of Object.entries(fields))field.addEventListener('input',()=>{cmsDraft[select.value][key]=field.value;render();});
+  const close=make('button','secondary','닫기');close.type='button';close.addEventListener('click',()=>dialog.close());dialog.append(close);
+  document.body.append(dialog);load();dialog.showModal();
+ }
+ const cmsPrototypeButton=make('button','secondary small','홈페이지 관리 (개발 시안)');cmsPrototypeButton.type='button';
+ $('#ops-refresh').before(cmsPrototypeButton);cmsPrototypeButton.addEventListener('click',openCmsPrototype);
+
 $('#ops-buildings').addEventListener('click',showBuildings);
 $('#ops-logout').addEventListener('click',logout);
 $('#ops-members').addEventListener('click',showMemberDirectory);
