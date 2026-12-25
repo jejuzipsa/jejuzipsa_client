@@ -31,7 +31,7 @@ body.jz-preview-mode>header,body.jz-preview-mode>main,body.jz-preview-mode>foote
 #jz-detail .jz-panel h3{font-size:26px}
 #jz-detail .jz-panel p{color:#52645b}
 .jz-bg-0{background-image:linear-gradient(90deg,#142b25bb,#142b2533),url('/test-page-management.webp')}
-.jz-bg-1{background-image:linear-gradient(90deg,#142b25bb,#142b2533),url('/test-page-property.webp')}
+.jz-bg-1{background-image:linear-gradient(90deg,#142b25bb,#142b2533),url('/test-page-property.webp?v=2')}
 .jz-bg-2{background-image:linear-gradient(90deg,#142b25bb,#142b2533),url('/test-page-cleaning.webp')}
 #jz-login-dialog{border:0;border-radius:20px;padding:24px;width:min(400px,calc(100vw - 32px));max-width:calc(100vw - 32px);max-height:calc(100dvh - 32px);overflow:auto;color:#263b35;background:white}
 #jz-login-dialog::backdrop{background:#0008}
