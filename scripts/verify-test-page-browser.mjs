@@ -49,6 +49,7 @@ const fixture=http.createServer(async(req,res)=>{
   let body='';for await(const chunk of req)body+=chunk;
   const authenticated=req.headers.authorization==='Bearer fixture.token.signature';
   const result=await cmsHandler({routeKey:req.method+' '+(mediaPath?'/api/session/homepage-media/{id}':path),pathParameters:mediaPath?{id:mediaPath[1]}:undefined,queryStringParameters:Object.fromEntries(new URL(req.url,'http://localhost').searchParams),body,headers:{origin:'https://jejuzipsa.kr'},requestContext:authenticated?{authorizer:{jwt:{claims:{sub:'fixture',token_use:'access'}}}}:{}});
+  if(body&&JSON.parse(body).action==='upload-image'){const bytes=Buffer.from(JSON.parse(body).image,'base64');console.log('CMS FIXTURE UPLOAD',result.statusCode,bytes.length,bytes.subarray(0,42).toString('hex'));}
   res.writeHead(result.statusCode,result.headers);return res.end(result.isBase64Encoded?Buffer.from(result.body,'base64'):result.body);
  }
  if(path==='/api/session'){
@@ -404,8 +405,8 @@ try{
   await setCatalogField('oneTime','25000');await setCatalogField('regular','15000');await setCatalogField('summary','가격표 검수 설명');
   await run('(()=>{const s=document.querySelector('+JSON.stringify(cmsDialog)+'+" select");s.value="media";s.dispatchEvent(new Event("change"));const p=document.getElementById("cms-media-page");p.value="cleaning";p.dispatchEvent(new Event("change"));})()');
   await run(cmsButton('콘텐츠 추가')+'.click()');
-  await run('(()=>{const t=document.getElementById("cms-section-title");t.value="사진 검수";t.dispatchEvent(new Event("input"));const c=document.createElement("canvas");c.width=32;c.height=32;c.getContext("2d").fillRect(0,0,32,32);c.toBlob(blob=>{const dt=new DataTransfer();dt.items.add(new File([blob],"fixture.webp",{type:"image/webp"}));const f=document.getElementById("cms-section-file");f.files=dt.files;f.dispatchEvent(new Event("change"));},"image/webp");})()');
-  await until(cmsButton('초안 저장')+'?.disabled===false');
+  await run('(()=>{const t=document.getElementById("cms-section-title");t.value="사진 검수";t.dispatchEvent(new Event("input"));fetch("/test-page-cleaning.webp").then(r=>r.blob()).then(blob=>{const dt=new DataTransfer();dt.items.add(new File([blob],"fixture.webp",{type:"image/webp"}));const f=document.getElementById("cms-section-file");f.files=dt.files;f.dispatchEvent(new Event("change"));});})()');
+  try{await until(cmsButton('초안 저장')+'?.disabled===false');}catch(e){throw Error(e.message+'; status='+await run('document.querySelector('+JSON.stringify(cmsDialog)+'+" [role=status]").textContent')+'; section='+await run('document.getElementById("cms-media-sections").value')+'; uploaded='+cmsImages.size);}
   assert.equal(cmsImages.size,1);
   const mediaId=[...cmsImages.keys()][0];
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+mediaId)).status,404);
