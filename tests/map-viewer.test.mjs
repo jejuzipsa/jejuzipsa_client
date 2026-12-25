@@ -88,3 +88,16 @@ test('navigation uses inverse projection and five destination links',async()=>{c
 test('Apple Maps visibility is limited to Apple mobile devices',async()=>{const js=await read('public/map.js'),ctx=vm.createContext({});vm.runInContext(js.slice(0,js.indexOf('(() => {')),ctx);for(const [device,expected] of [[{userAgent:'iPhone'},true],[{userAgent:'iPad'},true],[{userAgent:'Macintosh',platform:'MacIntel',maxTouchPoints:5},true],[{userAgent:'Android'},false],[{userAgent:'Windows'},false],[{userAgent:'Macintosh',platform:'MacIntel',maxTouchPoints:0},false]])assert.equal(vm.runInContext('isAppleMobileDevice('+JSON.stringify(device)+')',ctx),expected);assert.ok(js.includes("if(label==='Apple 지도'&&!isAppleMobileDevice(navigator))continue;"));});
 
 test('external app confirmation is not treated as launch failure',async()=>{const js=await read('public/map.js');assert.ok(js.includes('설치 페이지 (앱이 없는 경우)'));assert.ok(!js.includes('실행 안 됨 · 설치 또는 다시 시도'));assert.ok(js.includes('S.browser_fallback_url='));});
+test('navigation menu uses local App Store artwork for all five existing services',async()=>{
+ const js=await read('public/map.js'),css=await read('public/map.css'),drawn=[];
+ const fakeCanvas=()=>({hidden:false,setAttribute(name,value){this[name]=value;},getContext(){return {drawImage(...args){drawn.push(args.slice(1));}}},remove(){}});
+ const ctx=vm.createContext({document:{createElement:tag=>{assert.equal(tag,'canvas');return fakeCanvas();}},Uint8Array,Blob,atob,createImageBitmap:async blob=>{assert.equal(blob.type,'image/jpeg');const data=new Uint8Array(await blob.arrayBuffer());assert.deepEqual([...data.slice(0,3)],[255,216,255]);assert.ok(data.length>1000);return {close(){}};}});
+ vm.runInContext(js.slice(0,js.indexOf('(() => {')),ctx);
+ const icons=vm.runInContext("['카카오맵','네이버지도','티맵','Google 지도','Apple 지도'].map(navigationIcon)",ctx);
+ await new Promise(r=>setImmediate(r));
+ for(const icon of icons){assert.equal(icon.hidden,false);assert.equal(icon.width,100);assert.equal(icon.height,100);assert.equal(icon['aria-hidden'],'true');}
+ assert.deepEqual(drawn,Array.from({length:5},()=>[0,0,100,100]));
+ assert.equal(vm.runInContext("navigationIcon('unknown')",ctx),null);
+ assert.match(js,/link.append\(icon\)/);assert.match(css,/\.navigation-link\{display:flex;align-items:center/);
+ assert.match(css,/\.navigation-app-icon\{width:30px;height:30px/);
+});

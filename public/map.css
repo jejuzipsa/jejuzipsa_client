@@ -9,4 +9,5 @@
 
 .pin-name-row{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%}.pin-name-row strong{min-width:0}.pin-count{flex:none;background:#4e5764;color:white;border-radius:4px;padding:1px 4px;font-size:11px}
 
-.map-controls #navigate{font-size:11px}.navigation-link{display:block;text-decoration:none;color:#29313d;border:1px solid #bcc5ce;border-radius:9px}.navigation-link:focus-visible{outline:2px solid #3478c6}
+.map-controls #navigate{font-size:11px}.navigation-link{display:flex;align-items:center;gap:10px;text-decoration:none;color:#29313d;border:1px solid #bcc5ce;border-radius:9px}.navigation-link:focus-visible{outline:2px solid #3478c6}
+.navigation-app-icon{width:30px;height:30px;flex:0 0 30px;border-radius:7px;overflow:hidden}.navigation-app-icon[hidden]{display:none}.navigation-link span{min-width:0;overflow-wrap:anywhere}
