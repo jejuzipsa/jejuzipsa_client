@@ -225,7 +225,7 @@ try{
   };
   await verifyStaticLanding('management','위탁관리');
   if(width<740)await run('document.getElementById("jz-menu-toggle").click()');
-  await run('document.querySelector("#jz-service-nav a[href=\"#division-1\"]").click()');
+  await run('document.querySelectorAll("#jz-service-nav a")[2].click()');
   await until('!document.getElementById("jz-facility-intro").hidden && document.getElementById("jz-management-intro").hidden');
   await verifyStaticLanding('facility','시설물관리');
   await back();await until('!document.getElementById("jz-management-intro").hidden && document.getElementById("jz-facility-intro").hidden');
