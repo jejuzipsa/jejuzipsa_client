@@ -1305,7 +1305,15 @@ $('#ops-refresh').addEventListener('click',showOperations);
  function openCmsPrototype(){
   if(account?.role!=='site_admin'||$('#operations').hidden)return;
   if(cmsDialog?.isConnected){if(!cmsDialog.open)cmsDialog.showModal();return;}
-  cmsDraft??=Object.fromEntries(Object.entries(cmsLabels).map(([key,title])=>[key,{title,headline:'',description:''}]));
+  if(!cmsDraft){
+   const read=(root,selector)=>root?.querySelector(selector)?.textContent.trim()||'';
+   const home=document.querySelector('.jz-hero');
+   cmsDraft={home:{title:read(home,'h1')||cmsLabels.home,headline:read(home,'.jz-eyebrow'),description:read(home,'.jz-brand-copy p')}};
+   for(const [key,id] of Object.entries({trust:'jz-management-title',cleaning:'jz-cleaning-title',facility:'jz-facility-title'})){
+    const root=document.getElementById(id)?.closest('.jz-cleaning-title');
+    cmsDraft[key]={title:read(root,'h2')||cmsLabels[key],headline:read(root,'.jz-cleaning-lead'),description:read(root,'.jz-cleaning-description')};
+   }
+  }
   const dialog=make('dialog');cmsDialog=dialog;dialog.setAttribute('aria-label','홈페이지 관리 편집 시안');
   dialog.style.width='min(760px, 92vw)';dialog.style.maxHeight='85vh';dialog.style.overflow='auto';
   dialog.append(make('h2','','홈페이지 관리'),make('p','muted','편집 시안 · 입력 내용은 현재 로그인 세션에서만 유지됩니다. 실제 저장 및 게시 기능은 아직 연결되지 않았습니다.'));
