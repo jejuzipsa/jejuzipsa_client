@@ -3,3 +3,7 @@
 - 기존 #division-2 청소관리 주소 및 인증·이력 JS 유지; #division-1은 시설물관리로 전환. 기존 건물 외관 사진(test-page-property.webp)은 시설물 카드에 임시 재사용하며 실제 시공 사례가 아님. 추후 승인된 수리 사진으로 교체.
 - [내 물건 관리]는 별도 물건관리 권한이 있는 계정만 관리페이지 버튼 바로 왼쪽에 동일 디자인 표시. 현재 backend/portal.cjs의 sessionFeatures에는 물건관리 권한 없음, RealEstateManager는 기획 단계로 운영 페이지/권한 API 미구현. 실제 서버 발급 권한 및 별도 접근 제어/경로 구현 전 버튼 미노출(관리자라는 이유만으로 권한 부여하지 않음). RealEstateManager 연동 요구 기록 c2dd21758e0bcf134aa4c5d657dc666db7718e2f. 기존 운영 인증·IAM·사용자 권한 변경 없음.
 - 버전 v=5로 변경, PC/모바일 메뉴 순서 및 시설물 탭, 기존 오버레이/인증 검증 추가. 결과 후속 기록.
+
+## 2026-12-25 12:16:31 KST — 배포 및 검증 완료
+- 기능 커밋 05c9edee192b0896d4214dfb8a3a85d17c64599e, AWS run 51715351886 성공. PC 1440×900 / 모바일 390×844 메뉴 순서, 시설물 탭, 내부 권한 미구현 시 버튼 미표시, 20% 오버레이, 기존 로그인·OTP·이력 회귀 검사 통과. Node 128/128.
+- 운영 HTTPS 로그: 2026-12-25T03:15:53.8128599Z Website and test page uploaded and HTTPS content verified. / 2026-12-25T03:16:00.4245730Z Map same-origin embedding headers verified. / 2026-12-25T03:16:06.5502936Z Roadview same-origin embedding headers verified.. 실제 스마트폰/운영 계정 시각 확인은 미실시. 내부 물건관리 버튼은 실제 서버 권한 및 운영 웹 경로 구현 후 연결. 사진은 기존 건물 사진 임시 재사용.
