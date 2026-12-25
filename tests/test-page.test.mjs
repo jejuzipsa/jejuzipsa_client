@@ -97,3 +97,14 @@ test('public root and test alias are identical; direct portal and OAuth callback
  assert.match(app,/redirectUri=location.origin\+'\/'/);
  assert.match(workflow,/\/\?manage=1/);
 });
+
+test('customer-facing cleaning category names follow the latest vocabulary without changing IDs or scope',()=>{
+ const script=read('public/test-page.js');
+ const groups=script.slice(script.indexOf(' const cleaningGroups=['),script.indexOf(' const catalog=by('));
+ assert.deepEqual([...groups.matchAll(/\{id:'([^']+)',name:'([^']+)'/g)].map(m=>[m[1],m[2]]),[
+  ['common-regular','건물 정기청소'],['common-special','건물 특별청소'],['exterior','건물 외부청소'],['room','주택 청소']
+ ]);
+ assert.match(groups,/건물 대청소/);
+ assert.doesNotMatch(groups,/공용부|호실별/);
+ assert.equal((groups.match(/^   \['/gm)||[]).length,46);
+});

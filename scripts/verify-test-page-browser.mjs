@@ -142,6 +142,7 @@ try{
   await until('!document.getElementById("jz-cleaning-intro").hidden && document.querySelectorAll(".jz-intro-price-link").length===4');
   assert.ok(await run('document.getElementById("jz-catalog").hidden && document.getElementById("jz-detail").classList.contains("jz-immersive-mode") && !document.querySelector("#jz-cleaning-story a,#jz-cleaning-story button") && !document.getElementById("jz-cleaning-intro").textContent.includes("실제 청소 사례")'));
   assert.equal(await run('getComputedStyle(document.getElementById("jz-intro-groups")).gridTemplateColumns.split(" ").length'),1);
+  assert.deepEqual(await run('[...document.querySelectorAll(".jz-intro-price-link b")].map(a=>a.textContent)'),["건물 정기청소","건물 특별청소","건물 외부청소","주택 청소"]);
   assert.ok(await run('(async()=>{const photo=document.querySelector(".jz-cleaning-photo");await photo.decode();return photo.naturalWidth===1000&&getComputedStyle(photo).objectFit==="cover"})()'));
   assert.ok(await run('(()=>{const first=document.querySelector(".jz-cleaning-first").getBoundingClientRect(),links=[...document.querySelectorAll(".jz-intro-price-link")];return first.height>=innerHeight-1&&links.every(a=>a.getBoundingClientRect().bottom<=innerHeight+1&&a.getBoundingClientRect().top>=0)})()'),'Four price links fit initial viewport');
   await run('window.scrollTo(0,document.querySelector(".jz-landing-slide").offsetTop)');
@@ -165,7 +166,7 @@ try{
   await forward();await until('!document.getElementById("jz-catalog").hidden');
 
   assert.ok(await run('document.getElementById("jz-banner").hidden && document.getElementById("jz-legacy-content").hidden'));
-  assert.deepEqual(await run('[...document.querySelectorAll(".jz-category-button")].map(a=>a.textContent)'),['공용부 정기청소','공용부 특별청소','건물 외부청소','호실별 청소']);
+  assert.deepEqual(await run('[...document.querySelectorAll(".jz-category-button")].map(a=>a.textContent)'),['건물 정기청소','건물 특별청소','건물 외부청소','주택 청소']);
   assert.equal(await run('getComputedStyle(document.getElementById("jz-price-grid")).gridTemplateColumns.split(" ").length'),width<740?1:3);
   assert.equal(await run('getComputedStyle(document.getElementById("jz-categories")).gridTemplateColumns.split(" ").length'),width<740?2:4);
   assert.ok(await run('document.documentElement.scrollWidth<=innerWidth && [...document.querySelectorAll(".jz-price strong")].every(el=>el.textContent==="협의") && !document.querySelector("#jz-catalog img")'));

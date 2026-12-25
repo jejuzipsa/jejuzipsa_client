@@ -8,7 +8,7 @@ if(!authScript||!index.includes('<body>')||!index.includes('</head>')||!index.in
 const output=index.replace('<title>제주집사 | 건물주 전용 관리 서비스</title>','<title>제주집사 | 위탁관리 · 청소관리 · 시설물관리</title>')
  .replace('</head>','<link rel="preload" as="image" href="/test-page-hero.webp" fetchpriority="high"><link rel="stylesheet" href="/test-page.css?v=11-immersive-landing"></head>')
  .replace('<body>','<body class="jz-preview-mode">'+preview.replace('AUTH_SCRIPT_URL',authScript))
- .replace(script,'<script src="/test-page.js?v=9-public-home" defer></script>');
+ .replace(script,'<script src="/test-page.js?v=10-cleaning-labels" defer></script>');
 // The public root and legacy test URL are the same generated application.
 for(const page of ['index.html','test_page']){
  if(process.argv.includes('--check')){
