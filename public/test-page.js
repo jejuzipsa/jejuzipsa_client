@@ -3,7 +3,7 @@
  const by=id=>document.getElementById(id);
  const data=[
  ['위탁관리','건물의 일상을 책임집니다',['서비스 소개','관리 범위','가격표','관리 사례','영상']],
- ['물건관리','제주의 공간과 가치를 연결합니다',['서비스 소개','매물 안내','물건 소개','영상']],
+ ['시설물관리','방수 · 타일 · 벽체 등 건물 내부 수리',['서비스 소개','수리 범위','가격표','시공 사례','영상']],
  ['청소관리','깨끗한 공간, 세심한 관리',['서비스 소개','가격표','시공 사례','영상']]
  ];
  const make=(tag,text,cls)=>{const node=document.createElement(tag);if(text)node.textContent=text;if(cls)node.className=cls;return node;};
@@ -24,7 +24,9 @@
   setSessionState('ready');
   if(dialog.open)enterManagement();
  });
- for(const [i,d] of data.entries()){
+ // Keep existing cleaning deep link (#division-2); public card order is independent of route ID.
+ for(const i of [0,2,1]){
+  const d=data[i];
   const button=make('button',null,'jz-card jz-bg-'+i);button.type='button';
   button.append(make('b',d[0]),make('small',d[1]),make('span','↗'));
   button.addEventListener('click',()=>location.hash='division-'+i);by('jz-cards').append(button);
@@ -42,7 +44,7 @@
    const button=make('button',t);button.type='button';
    const select=()=>{
     for(const child of tabs.children){child.classList.remove('active');child.setAttribute('aria-pressed','false');}button.classList.add('active');button.setAttribute('aria-pressed','true');
-    const copy={가격표:'실제 단가표 확정 후 적용할 공간입니다.',영상:'서비스 및 시공 영상이 들어갈 공간입니다.','서비스 소개':d[1]+' 제주집사의 전문 관리 서비스를 소개합니다.'};
+    const copy={'수리 범위':'방수 보수, 타일 및 벽체 수리 등 건물 내부 시설물 수선. 현장 상태와 작업 범위를 확인한 뒤 견적을 안내합니다.',가격표:'실제 단가표 확정 후 적용할 공간입니다.',영상:'서비스 및 시공 영상이 들어갈 공간입니다.','서비스 소개':d[1]+' 제주집사의 전문 관리 서비스를 소개합니다.'};
     panel.replaceChildren(make('h3',t),make('p',copy[t]||'관련 사진과 상세 설명이 들어갈 브로셔 영역입니다.'),make('small','디자인 시연용 콘텐츠'));
    };
    button.addEventListener('click',()=>{const hash='division-'+i+(ti?'-tab-'+ti:'');if(location.hash!=='#'+hash)location.hash=hash;else select();});

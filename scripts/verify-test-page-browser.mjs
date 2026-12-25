@@ -91,6 +91,8 @@ try{
   await cdp('Page.navigate',{url:origin+'/test_page'});
   await until('location.pathname==="/test_page" && document.querySelectorAll(".jz-card").length===3');
   assert.ok(await run('document.documentElement.scrollWidth<=innerWidth'));
+  assert.deepEqual(await run('[...document.querySelectorAll(".jz-card b")].map(el=>el.textContent)'),['위탁관리','청소관리','시설물관리']);
+  assert.ok(await run('!document.getElementById("jz-home").innerText.includes("내 물건 관리")'),'Internal property management not available without an implemented entitlement');
   await until('document.querySelectorAll("[data-jz-login]").length===2 && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("로그인"))');
   assert.deepEqual([restoreRequests,sessionRequests],guestCounts,'Guest startup needs no authentication API');
   await until('document.querySelector(".jz-brand img").complete && document.querySelector(".jz-brand img").naturalWidth>0');
@@ -160,6 +162,8 @@ try{
   const beforeRestore=restoreRequests,beforeSession=sessionRequests;
   restoreGate=new Promise(r=>release=r);
   await cdp('Page.navigate',{url:origin+'/test_page#division-1'});
+  await until('document.querySelector("#jz-banner h2")?.textContent==="시설물관리"');
+  assert.ok(await run('[...document.querySelectorAll("#jz-tabs button")].some(b=>b.textContent==="수리 범위")'));
   await until('location.pathname==="/test_page" && document.querySelectorAll(".jz-card").length===3 && !document.getElementById("jz-detail").hidden');
   await until('document.querySelectorAll("[data-jz-login]").length===2 && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("로그인"))');
   const buttonMs=await run('Math.round(performance.now())');
