@@ -1,0 +1,28 @@
+name: Public company email DNS check
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/public-mail-dns-check.yml']
+  workflow_dispatch:
+permissions: {}
+jobs:
+  dns:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Inspect public DNS only
+        run: |
+          node --input-type=module <<'NODE'
+          import {resolveNs,resolveMx,resolveTxt,resolve4,resolve6} from 'node:dns/promises';
+          const domain='jejuzipsa.kr';
+          const queries=[
+            ['NS',()=>resolveNs(domain)],['A',()=>resolve4(domain)],['AAAA',()=>resolve6(domain)],
+            ['MX',()=>resolveMx(domain)],
+            ['SPF',async()=>(await resolveTxt(domain)).map(parts=>parts.join('')).filter(x=>x.toLowerCase().startsWith('v=spf1'))],
+            ['DMARC',async()=>(await resolveTxt('_dmarc.'+domain)).map(parts=>parts.join('')).filter(x=>x.toLowerCase().startsWith('v=dmarc1'))]
+          ];
+          for(const [type,fn] of queries){
+            try {console.log('PUBLIC DNS '+type+' '+JSON.stringify(await fn()));}
+            catch(e){console.log('PUBLIC DNS '+type+' '+e.code);}
+          }
+          NODE
