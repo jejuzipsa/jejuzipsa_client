@@ -41,3 +41,12 @@
 
 ## 2026-12-25 12:35:35 KST — 검수 스크립트 보정 (실패 이력 보존)
 - AWS run 51717932088: 128/128 일반 테스트 통과, 브라우저 PC 단계에서 CSSOM이 동일한 두 레이어 위치를 단일 50%로 반환하여 검사 배열 길이 가정 오류로 실패; 배포 단계 실행 전 중단, 운영 상태 미변경. CSS 구현은 그대로 두고 CSSOM 단일/복수 표현 및 동등 키워드를 모두 검증하도록 회귀 검사 수정 후 재실행.
+
+## 2026-12-25 12:37:36 KST — 모바일 청소관리 크롭 검증 완료
+- 수정 커밋 c3e258f3d27274be0413b4d8855d8c398a79f90b, AWS run 51718072548 및 CI 51718072599 성공. 일반 테스트 128/128; 실제 headless 브라우저 PC 1440×900 위치 50/50/50%, 모바일 390×844 위치 50/100/50% 확인(CLEANING CROP PASS). 운영 HTTPS 자산 및 HTML 일치 검증 완료. 실기기 육안 검수 미실시. 변경 없음: 원본 사진, 다른 카드, 인증 및 IAM.
+- 2026-12-25T03:37:04.8365470Z Versioned service photo HTTPS content and WebP type verified: test-page-management.webp
+- 2026-12-25T03:37:05.4737669Z Versioned service photo HTTPS content and WebP type verified: test-page-property.webp
+- 2026-12-25T03:37:06.1087820Z Versioned service photo HTTPS content and WebP type verified: test-page-cleaning.webp
+- 2026-12-25T03:37:06.1089169Z Website and test page uploaded and HTTPS content verified.
+- 2026-12-25T03:37:13.4773789Z Map same-origin embedding headers verified.
+- 2026-12-25T03:37:20.2993549Z Roadview same-origin embedding headers verified.
