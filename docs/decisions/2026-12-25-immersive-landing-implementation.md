@@ -9,3 +9,9 @@
 ## 2026-12-25 18:22 KST — 브라우저 서체 검사 실패 및 수정 (누적)
 - 51762170112의 PC 실제 CDP 글리프 검사에서 헤더 JEJUZIPSA가 JejuGothic으로 렌더링됨. 공용 #jz-preview a의 font:inherit가 단순 ci-wordmark 클래스보다 우선했음. AWS 배포는 verify 실패로 자동 중단되어 운영 변경 없음.
 - 헤더 전용 규칙에 한라산체/정자/자간을 명시하여 원인 제거. CSS 버전 갱신 및 정적 검사 추가. CDP 글리프 검사를 유지하고 재검증/재배포.
+
+## 2026-12-25 18:25 KST — 운영 배포 및 회귀 검사 확인 (누적)
+- 구현 854fe37637c315a7234b2736d61d93dfc56d7d0d, 서체 cascade 수정 833337b2eebfd5259f400abdfac2974237e51b95. AWS website deploy 51762320732 및 Client portal CI 51762320689 모두 success.
+- 130/130 통과. 1440×900 및 390×844 Chromium fixture에서 FULL CI + HALLASAN GLYPHS PASS(실제 한라산체 glyph, 전신 CI 가로 배치), IMMERSIVE LANDING SCROLL PASS(첫 화면 네 가격 링크, 이후 사진 스크롤), INTRO + HERO REUSE PASS, CLEANING CATALOG PASS(46개), NAV PASS, ADMIN NAV PASS 기록 확인. 기존 공개/인증/관리 및 뒤로/앞으로 동작 유지.
+- AWS 18:24:30 KST HTTPS 검증 로그: Website and test page uploaded and HTTPS content verified. 서비스 사진 WebP 3개 본문 및 Content-Type 검증 완료. 기존 사진, 폰트, 운영 권한 유지, 새 이미지/영상 및 실제 고객 데이터 추가 없음.
+- 자동 브라우저 fixture 및 운영 HTTPS 응답 일치 검증까지 완료. 실물 PC/폰의 육안·실제 계정 로그인 검증은 별도로 수행하지 않음.
