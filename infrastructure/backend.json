@@ -671,6 +671,37 @@
         }
       }
     },
+    "HomepageCmsRead": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {"Ref": "Api"},
+        "RouteKey": "GET /api/session/homepage-cms",
+        "Target": {"Fn::Sub": "integrations/${Integration}"},
+        "AuthorizationType": "JWT",
+        "AuthorizerId": {"Ref": "Authorizer"},
+        "AuthorizationScopes": ["aws.cognito.signin.user.admin"]
+      }
+    },
+    "HomepageCmsWrite": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {"Ref": "Api"},
+        "RouteKey": "POST /api/session/homepage-cms",
+        "Target": {"Fn::Sub": "integrations/${Integration}"},
+        "AuthorizationType": "JWT",
+        "AuthorizerId": {"Ref": "Authorizer"},
+        "AuthorizationScopes": ["aws.cognito.signin.user.admin"]
+      }
+    },
+    "HomepageContent": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {"Ref": "Api"},
+        "RouteKey": "GET /api/session/homepage-content",
+        "Target": {"Fn::Sub": "integrations/${Integration}"},
+        "AuthorizationType": "NONE"
+      }
+    },
     "AddressSearch": {
       "Type": "AWS::ApiGatewayV2::Route",
       "Properties": {
@@ -795,3 +826,4 @@
     }
   }
 }
+
