@@ -38,3 +38,21 @@ test('all test page assets are allowlisted and local',()=>{
  assert.doesNotMatch(css,/https?:\/\//);
  assert.match(ci,/fill="#ffffff" stroke="#111111"/);
 });
+test('public cleaning catalog retains four approved categories, no photos or draft prices, and local SVG symbols',()=>{
+ const html=read('public/test_page'),shell=read('scripts/test-page-shell.html'),script=read('public/test-page.js');
+ const groupSource=script.slice(script.indexOf(' const cleaningGroups=['),script.indexOf(' const catalog=by('));
+ const names=['common-regular','common-special','exterior','room'];
+ for(const name of names){
+  assert.ok(shell.includes('id="jz-icon-'+name+'"'));
+  assert.ok(html.includes('id="jz-icon-'+name+'"'));
+  assert.ok(groupSource.includes("id:'"+name+"'"));
+ }
+ assert.equal((groupSource.match(/^   \['/gm)||[]).length,46);
+ assert.doesNotMatch(groupSource,/에어컨|세탁기|고독사|독극물|병원|\d{4,}/);
+ assert.match(script,/price\|\|'협의'/);
+ assert.match(script,/groupHash=group=>group===cleaningGroups\[0\]\?'#division-2'/);
+ assert.match(script,/card\.classList\.toggle\('jz-price-expanded',expanded\)/);
+ assert.equal((shell.match(/<symbol id="jz-icon-/g)||[]).length,4);
+ assert.doesNotMatch(shell.slice(shell.indexOf('id="jz-catalog"'),shell.indexOf('id="jz-company"')),/<img|<image|<script|<foreignObject/i);
+ assert.match(read('scripts/build-test-page.mjs'),/test-page\.css\?v=8-cleaning-catalog/);
+});

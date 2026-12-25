@@ -31,10 +31,131 @@
   button.append(make('b',d[0]),make('small',d[1]),make('span','↗'));
   button.addEventListener('click',()=>location.hash='division-'+i);by('jz-cards').append(button);
  }
+ // The public catalog follows rows 1–46 of 제주집사_청소서비스_단가표_조정용(1).xlsx.
+ // Item fields: name, brief description, scope note, optional one-time price, optional regular price.
+ // No provisional spreadsheet prices are published; populate optional prices only after approval.
+ const cleaningGroups=[
+  {id:'common-regular',name:'공용부 정기청소',description:'건물의 공용공간을 정기적으로 관리합니다.',items:[
+   ['계단 정기청소 (벽·난간·손잡이 포함)','계단 바닥과 벽면, 난간 및 손잡이의 일상 오염을 정리합니다.','층수와 오염 상태, 방문 주기에 따라 작업 범위를 협의합니다.'],
+   ['복도 정기청소','공용 복도 바닥의 먼지와 오염을 제거합니다.','복도 길이와 바닥 재질, 방문 주기를 확인합니다.'],
+   ['현관·로비 청소','출입구, 현관 바닥과 로비 공용 공간을 정리합니다.','유리와 매트 등 추가 작업 범위는 협의합니다.'],
+   ['엘리베이터 청소','승강기 내부 바닥, 벽면 및 손이 닿는 부분을 청소합니다.','승강기 대수와 표면 재질을 확인하며 기계 설비 분해는 포함하지 않습니다.'],
+   ['공용 화장실 청소','세면대, 변기, 바닥 등 공용 화장실의 일반 오염을 청소합니다.','시설 수와 이용 빈도에 따라 관리 주기를 협의합니다.'],
+   ['주차장 청소 (지상·지하)','주차장 바닥의 먼지와 일반 쓰레기를 정리합니다.','면적과 지상·지하 환경, 기계세척 필요 여부를 확인합니다.'],
+   ['분리수거장 청소','분리수거장과 주변 바닥의 오염을 정리합니다.','폐기물 운반·처리 및 대량 폐기물은 별도 협의합니다.'],
+   ['공용시설 청소','공용시설의 바닥과 일반적으로 이용하는 공간을 관리합니다.','시설 종류, 면적 및 관리 주기를 확인합니다.'],
+   ['건물 주변 청소','건물 주변 통행로와 접근 가능한 외부 공간을 정리합니다.','관리 면적과 폐기물 처리 범위를 확인합니다.']
+  ]},
+  {id:'common-special',name:'공용부 특별청소',description:'일상 관리만으로 해결하기 어려운 공용부 오염을 관리합니다.',items:[
+   ['공용 유리창 청소 (계단·복도·창틀)','공용 유리와 창틀의 먼지 및 오염을 청소합니다.','안전하게 접근 가능한 범위를 확인합니다.'],
+   ['공용부 대청소','공용부의 누적 먼지와 오염을 집중적으로 정리합니다.','면적과 오염도, 필요한 추가 작업을 확인합니다.'],
+   ['계단·복도 기계세척','바닥 재질과 상태에 맞춰 기계 세척 범위를 검토합니다.','사용 장비, 면적 및 통행 조건을 협의합니다.'],
+   ['바닥 왁스·코팅','바닥 상태를 살펴보고 왁스 또는 코팅 작업을 협의합니다.','기존 코팅 박리 여부와 바닥 재질에 따라 견적을 안내합니다.'],
+   ['석재 바닥 광택','석재 바닥의 표면 상태와 광택 회복 범위를 확인합니다.','석재 종류와 손상 상태에 따라 작업 가능 여부를 확인합니다.'],
+   ['타일·줄눈 청소','타일 표면과 줄눈에 쌓인 오염을 청소합니다.','오염 정도와 줄눈 상태를 확인합니다.'],
+   ['카펫 청소','카펫의 먼지와 일반 오염을 관리합니다.','재질과 오염도, 세척 방법을 확인합니다.'],
+   ['벽면·천장 청소','접근 가능한 공용 벽과 천장의 먼지 및 오염을 정리합니다.','도장면 상태와 작업 높이에 따라 범위를 협의합니다.'],
+   ['조명기구 청소','안전하게 접근 가능한 조명 외부 표면의 먼지를 정리합니다.','설비 분해 및 전기 수리는 포함하지 않습니다.'],
+   ['지하실·창고 청소','지하실과 창고의 먼지 및 바닥 오염을 정리합니다.','보관 물품 이동과 폐기물 처리는 별도로 협의합니다.'],
+   ['공용 화장실 대청소','화장실 바닥과 위생기구의 누적 오염을 집중 청소합니다.','시설 상태와 물때 등 오염 범위를 확인합니다.']
+  ]},
+  {id:'exterior',name:'건물 외부청소',description:'건물 외부의 일반 오염을 현장 조건에 맞춰 관리합니다.',items:[
+   ['외벽 청소','외벽 표면의 오염과 작업 범위를 확인합니다.','높이, 외장재 및 안전 조건에 따라 작업 가능 여부를 협의합니다.'],
+   ['외부 유리창 청소','외부 유리 표면의 일반 오염을 확인하고 청소 범위를 정합니다.','안전한 접근 가능 여부를 현장에서 확인합니다.'],
+   ['옥상 청소','옥상의 먼지와 낙엽 등 일반 오염을 정리합니다.','옥상 출입 및 안전 조건과 청소 면적을 확인합니다.'],
+   ['옥상 배수구 청소','접근 가능한 옥상 배수구 입구의 낙엽과 이물질을 정리합니다.','배관 내부 막힘 복구는 별도입니다.'],
+   ['건물 배수로 청소','외부 배수로 주변의 낙엽과 이물질을 정리합니다.','배수로 구조 및 막힘 상태를 확인합니다.'],
+   ['주차장 고압세척','주차장 바닥의 누적 오염에 대한 세척 범위를 확인합니다.','바닥 재질과 배수, 장비 사용 조건을 확인합니다.'],
+   ['외부 바닥 고압세척','외부 포장면의 오염과 세척 가능 범위를 확인합니다.','표면 손상 위험, 급수와 배수 조건을 협의합니다.'],
+   ['간판 청소','간판의 접근 가능한 외부 표면 세척을 검토합니다.','높이 및 전기·안전 조건에 따라 가능 여부를 확인합니다.'],
+   ['캐노피·차양 청소','캐노피와 차양의 표면 오염을 확인합니다.','높이와 재질, 안전 접근 조건을 검토합니다.'],
+   ['담장·펜스 청소','담장과 펜스 표면의 일반 오염을 정리합니다.','길이와 재질, 오염 상태에 따라 범위를 협의합니다.'],
+   ['태양광 패널 청소','패널 표면의 오염 및 접근 조건을 확인합니다.','전기·고소 안전 및 제조사 지침에 따라 작업 가능 여부를 별도 확인합니다.'],
+   ['외벽 이끼 제거','외벽 표면의 이끼와 오염 상태를 확인합니다.','외장재와 높이, 손상 위험에 따라 가능 여부를 협의합니다.']
+  ]},
+  {id:'room',name:'호실별 청소',description:'입실·퇴실 및 생활 공간에 필요한 청소를 안내합니다.',items:[
+   ['입실 청소','입실 전에 호실의 먼지와 일반 오염을 청소합니다.','호실 면적과 기존 오염 상태에 따라 범위를 협의합니다.'],
+   ['퇴실 청소','퇴실한 호실의 바닥과 생활 공간을 정리합니다.','남은 짐이나 폐기물, 오염 상태를 확인합니다.'],
+   ['신축 입주청소','신축 호실의 공사 먼지와 입주 전 일반 오염을 정리합니다.','공사 잔재 및 오염 정도를 확인합니다.'],
+   ['공실 청소','비어 있는 호실의 먼지와 가벼운 오염을 정리합니다.','공실 기간과 오염 상태를 확인합니다.'],
+   ['거주 청소','거주 중인 호실의 일반 생활 오염을 청소합니다.','가구 및 물품 이동, 작업 가능한 범위를 협의합니다.'],
+   ['숙박시설 객실 청소','객실 이용 후 바닥과 생활 공간을 정리합니다.','세탁·비품 관리와 방문 일정은 별도 협의합니다.'],
+   ['사무실·상가 청소','사무실과 상가의 바닥 및 공용 생활 공간을 청소합니다.','영업 시간과 면적, 집기 등 청소 범위를 확인합니다.'],
+   ['호실 화장실 청소','호실 화장실의 바닥, 변기 및 세면대 오염을 청소합니다.','시설과 오염 상태에 따라 작업 범위를 확인합니다.'],
+   ['호실 창문 청소 (내·외부·창틀)','호실 유리와 창틀의 일반 오염을 청소합니다.','외부는 안전 접근 가능한 범위를 확인합니다.'],
+   ['방충망 청소','접근 가능한 방충망의 먼지와 오염을 정리합니다.','방충망 상태와 탈착 가능 여부를 확인합니다.'],
+   ['베란다·발코니 청소','베란다와 발코니의 바닥 및 일반 오염을 청소합니다.','면적과 배수 상태, 보관 물품을 확인합니다.'],
+   ['주방 청소','주방 표면과 일반 생활 오염을 청소합니다.','기름 오염 및 집기, 작업 범위를 확인합니다.'],
+   ['주방 후드 청소','가정용 후드의 접근 가능한 표면과 필터 오염을 청소합니다.','기기 분해·수리 및 업소용 설비는 별도 확인합니다.'],
+   ['붙박이장·수납장 청소','수납장 내부와 외부 표면의 먼지를 정리합니다.','수납 물품 이동과 재질, 수량에 따라 범위를 협의합니다.']
+  ]}
+ ];
+ const catalog=by('jz-catalog'),legacy=by('jz-legacy-content'),company=by('jz-company'),serviceNav=by('jz-service-nav'),menuToggle=by('jz-menu-toggle');
+ const groupHash=group=>group===cleaningGroups[0]?'#division-2':'#division-2-category-'+group.id;
+ function categoryIcon(group,cls){
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');svg.setAttribute('viewBox','0 0 480 480');svg.classList.add(cls);
+  const use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href','#jz-icon-'+group.id);svg.append(use);return svg;
+ }
+ function priceBox(label,price,cls){
+  const box=make('div',null,'jz-price '+cls);box.append(make('span',label),make('strong',price||'협의'));return box;
+ }
+ let renderedGroup=null;
+ function renderCatalog(group){
+  if(renderedGroup===group)return;
+  renderedGroup=group;
+  const categories=by('jz-categories');categories.replaceChildren();
+  for(const item of cleaningGroups){
+   const link=make('a',null,'jz-category-button');link.href=groupHash(item);
+   if(item===group)link.setAttribute('aria-current','true');
+   link.append(categoryIcon(item,'jz-category-icon'),make('span',item.name));categories.append(link);
+  }
+  by('jz-category-title').textContent=group.name;
+  by('jz-category-description').textContent=group.description;
+  by('jz-category-watermark').replaceChildren(categoryIcon(group,'jz-watermark-icon'));
+  const grid=by('jz-price-grid');grid.replaceChildren();
+  for(const [index,[name,summary,note,oneTime,regular]] of group.items.entries()){
+   const card=make('article',null,'jz-price-card'),head=make('div',null,'jz-price-card-head'),title=make('h4',name);
+   const more=make('button','더보기','jz-price-more');more.type='button';
+   const question=make('button','?','jz-price-question');question.type='button';question.setAttribute('aria-label',name+' 설명');
+   const description=make('div',null,'jz-price-description'),extra=make('p',note,'jz-price-extra');
+   const id='jz-price-info-'+group.id+'-'+index;description.id=id;extra.hidden=true;
+   description.append(make('p',summary,'jz-price-summary'),extra);
+   for(const button of [question,more]){button.setAttribute('aria-controls',id);button.setAttribute('aria-expanded','false');button.addEventListener('click',()=>{
+    const expanded=question.getAttribute('aria-expanded')!=='true';card.classList.toggle('jz-price-expanded',expanded);extra.hidden=!expanded;
+    question.setAttribute('aria-expanded',String(expanded));more.setAttribute('aria-expanded',String(expanded));more.textContent=expanded?'접기':'더보기';
+   });}
+   head.append(categoryIcon(group,'jz-item-icon'),title,question);
+   const prices=make('div',null,'jz-prices');prices.append(priceBox('단발 청소 (1회)',oneTime,'jz-price-once'),priceBox('정기 청소',regular,'jz-price-regular'));
+   card.append(head,prices,description,more);grid.append(card);
+  }
+ }
+ function closeMenu(){menuToggle.setAttribute('aria-expanded','false');serviceNav.classList.remove('jz-menu-open');}
+ menuToggle.addEventListener('click',()=>{const expanded=menuToggle.getAttribute('aria-expanded')!=='true';menuToggle.setAttribute('aria-expanded',String(expanded));serviceNav.classList.toggle('jz-menu-open',expanded);});
+ serviceNav.addEventListener('click',closeMenu);
+ detail.addEventListener('keydown',event=>{if(event.key==='Escape'&&menuToggle.getAttribute('aria-expanded')==='true'){closeMenu();menuToggle.focus();}});
+ let lastPublicHash=null;
  function route(){
   if(entered)return;
   const match=/^#division-([0-2])(?:-tab-([0-4]))?$/.exec(location.hash);
-  home.hidden=!!match;detail.hidden=!match;
+  const category=cleaningGroups.find(group=>location.hash===groupHash(group));
+  const selectedGroup=category||(match&&Number(match[1])===2?cleaningGroups[0]:null);
+  const about=location.hash==='#company';
+  const inCatalog=Boolean(selectedGroup),publicDetail=Boolean(match||selectedGroup||about);
+  const changed=lastPublicHash!==location.hash;lastPublicHash=location.hash;
+  home.hidden=publicDetail;detail.hidden=!publicDetail;
+  detail.classList.toggle('jz-catalog-mode',inCatalog||about);
+  catalog.hidden=!inCatalog;company.hidden=!about;banner.hidden=legacy.hidden=inCatalog||about;
+  serviceNav.hidden=menuToggle.hidden=!(inCatalog||about);
+  detail.querySelector('.jz-detail-brand img').hidden=!(inCatalog||about);
+  if(changed){closeMenu();window.scrollTo(0,0);}
+  if(inCatalog||about){
+   for(const link of serviceNav.querySelectorAll('a')){
+    if(link.getAttribute('href')===(about?'#company':'#division-2'))link.setAttribute('aria-current','true');else link.removeAttribute('aria-current');
+   }
+   if(inCatalog)renderCatalog(selectedGroup);
+   return;
+  }
   if(!match)return;
   const i=Number(match[1]),d=data[i];
   banner.className='jz-banner jz-bg-'+i;banner.replaceChildren(make('h2',d[0]),make('p',d[1]));

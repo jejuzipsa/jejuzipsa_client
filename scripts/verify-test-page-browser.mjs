@@ -1,6 +1,6 @@
 // Local fixture only. Real Cognito credentials or production APIs are never used.
 import http from 'node:http';
-import {readFile,mkdtemp,rm} from 'node:fs/promises';
+import {readFile,mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {spawn} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -125,6 +125,50 @@ try{
   console.log('CLEANING PHOTO PASS '+width+'x'+height+': user-selected cleaning image loaded');
   console.log('FACILITY PHOTO PASS '+width+'x'+height+': tile replacement image loaded');
   console.log('OVERLAY PASS '+width+'x'+height+': white 20%, original photo, opaque brand/cards, responsive gradient');
+  // Customer catalog: category history, photos excluded, prices provisional and responsive disclosure.
+  await run('document.querySelector(".jz-card.jz-bg-2").click()');
+  await until('!document.getElementById("jz-catalog").hidden && document.querySelectorAll(".jz-price-card").length===9');
+  assert.ok(await run('document.getElementById("jz-banner").hidden && document.getElementById("jz-legacy-content").hidden'));
+  assert.deepEqual(await run('[...document.querySelectorAll(".jz-category-button")].map(a=>a.textContent)'),['공용부 정기청소','공용부 특별청소','건물 외부청소','호실별 청소']);
+  assert.equal(await run('getComputedStyle(document.getElementById("jz-price-grid")).gridTemplateColumns.split(" ").length'),width<740?1:3);
+  assert.equal(await run('getComputedStyle(document.getElementById("jz-categories")).gridTemplateColumns.split(" ").length'),width<740?2:4);
+  assert.ok(await run('document.documentElement.scrollWidth<=innerWidth && [...document.querySelectorAll(".jz-price strong")].every(el=>el.textContent==="협의") && !document.querySelector("#jz-catalog img")'));
+  assert.ok(await run('[...document.querySelectorAll(".jz-category-icon use,.jz-item-icon use")].every(el=>el.getBBox().width>0)'));
+  assert.equal(await run('getComputedStyle(document.querySelector(".jz-price-description")).display==="none"'),width<740);
+  await run('document.querySelector(".jz-price-more").click()');
+  assert.ok(await run('!document.querySelector(".jz-price-extra").hidden && getComputedStyle(document.querySelector(".jz-price-description")).display!=="none"'));
+  await run('document.querySelector(".jz-price-question").click()');
+  assert.ok(await run('document.querySelector(".jz-price-extra").hidden'));
+  if(process.env.JZ_CAPTURE_CATALOG_DIR){
+   const shot=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+   await writeFile(join(process.env.JZ_CAPTURE_CATALOG_DIR,'cleaning-'+width+'.png'),Buffer.from(shot.data,'base64'));
+  }
+  if(width<740){
+   await run('document.getElementById("jz-menu-toggle").click()');
+   assert.ok(await run('getComputedStyle(document.getElementById("jz-service-nav")).display==="flex"'));
+   await run('document.getElementById("jz-menu-toggle").click()');
+   assert.ok(await run('getComputedStyle(document.getElementById("jz-service-nav")).display==="none"'));
+  }else assert.ok(await run('getComputedStyle(document.getElementById("jz-service-nav")).display==="flex"'));
+  for(const [category,count] of [[1,11],[2,12],[3,14]]){
+   await run('document.querySelectorAll(".jz-category-button")['+category+'].click()');
+   await until('document.querySelectorAll(".jz-price-card").length==='+count);
+   assert.ok(await run('[...document.querySelectorAll(".jz-price strong")].every(el=>el.textContent==="협의") && document.documentElement.scrollWidth<=innerWidth'));
+   assert.ok(await run('!document.getElementById("jz-catalog").textContent.includes("에어컨") && !document.getElementById("jz-catalog").textContent.includes("독극물")'));
+  }
+  await back();await until('document.querySelectorAll(".jz-price-card").length===12');
+  await forward();await until('document.querySelectorAll(".jz-price-card").length===14');
+  // Direct catalog login dialog stays on the selected category when closed.
+  await run('document.querySelector("#jz-detail [data-jz-login]").click()');
+  await until('document.getElementById("jz-login-dialog").open && !document.getElementById("login").hidden');
+  await run('document.getElementById("jz-login-close").click()');
+  await until('!document.getElementById("jz-login-dialog").open && location.hash==="#division-2-category-room" && !history.state?.jzLogin');
+  if(width<740)await run('document.getElementById("jz-menu-toggle").click()');
+  await run('document.querySelector("#jz-service-nav a[href=\"#company\"]").click()');
+  await until('!document.getElementById("jz-company").hidden');
+  await run('document.querySelector(".jz-detail-brand").click()');
+  await until('!document.getElementById("jz-home").hidden');
+  assert.deepEqual([restoreRequests,sessionRequests],guestCounts,'Catalog navigation does not call auth APIs for guests');
+  console.log('CLEANING CATALOG PASS '+width+'x'+height+': 46 items, category icons, prices, disclosure, navigation, login dialog, history');
   await run('document.querySelector(".jz-card").click()');
   await until('!document.getElementById("jz-detail").hidden');
   await run('[...document.querySelectorAll("#jz-tabs button")].find(b=>b.textContent==="가격표").click()');
