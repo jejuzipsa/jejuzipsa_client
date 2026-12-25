@@ -6,3 +6,8 @@
 
 ## 2026-12-25 22:12 KST — 배포 및 검수 완료 (누적)
 - b45a925448cf456d79a34780f388d3f5e869082f Client portal CI 51790092599, AWS website deploy 51790092396 모두 성공. 139/139, 1440×900 및 390×844 PUBLIC ADMIN LINK PASS, 관리자 로그인·OTP·운영 관리 및 기존 화면 회귀 검사 통과(격리 fixture). 운영 루트/관리 진입·test_page·배포 자산 HTTPS 파일 동일 확인. 실제 운영 관리자 로그인 및 실기기 직접 검수는 수행하지 않음.
+
+## 2026-12-25 22:20 KST — 사용자 정정: 기존 Cognito Hosted UI로 복구 (누적)
+- 사용자: 복구한 관리자 로그인 창은 기존 것과 다름. 원인 확인: 기존 포털 footer #admin-login 클릭은 startAwsLogin()으로 AWS Cognito /oauth2/authorize를 열었지만 지난 공개 링크 /?site-admin=1은 PC용 내부 직접 로그인 폼을 열었음.
+- 공개 하단 링크를 /?site-admin=1&hosted=1로 수정. 기존 세션 확인 후 유효한 사이트 관리자이면 기존 운영 화면, 무세션 또는 다른 역할이면 기존 startAwsLogin() PKCE 흐름으로 연결. URL launch 플래그를 소모해 뒤로가기/새로고침 자동 반복 방지. 기존 PC 직접 /?site-admin=1, 일반 로그인·직접 OTP 및 기존 설정/권한 유지. 새 hosted 흐름에 한해 검증된 PKCE state와 함께 관리자 진입 의도를 유지하며 callback에서 서버 응답의 site_admin 역할 확인, 다른 역할은 거부. 실제 계정 ID/이메일·비밀번호·OTP는 Git 기록 금지.
+- 앱 캐시 버전 갱신, 기존 로컬 테스트 fixture 경계 수정. 생성본 일치, 구문 검사, npm test 140/140 통과. PC/모바일 브라우저에서 공개 링크 실제 클릭→격리 Cognito authorize URL/PKCE 확인과 기존 직접 로그인 회귀 검사를 추가. AWS 배포 및 실제 HTTPS 결과 확인 예정.

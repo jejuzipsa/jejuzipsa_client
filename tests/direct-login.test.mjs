@@ -10,7 +10,7 @@ function fixture(responses,{siteAdmin=false,role='owner'}={}){
  const ctx=vm.createContext({$,location:{search:siteAdmin?'?site-admin=1':''},URLSearchParams,awsPortalConfig:{clientId:'test-client'},awsAccessToken:'',account:null,
   fetch:async(url,opt)=>{calls.push({url,operation:opt.headers['X-Amz-Target'],body:JSON.parse(opt.body),credentials:opt.credentials});const r=responses.shift();return {ok:!r.__type,json:async()=>r};},
   request:async()=>({account:{role}}),showBuildings:async()=>shown.push(true),showOperations:async()=>shown.push('admin'),resetLogin:(message,preserve)=>{resets.push([message,preserve]);ctx.awsAccessToken='';ctx.account=null;},Error});
- vm.runInContext(source.slice(source.indexOf('const cognitoEndpoint='),source.indexOf('async function startAwsLogin()')),ctx);
+ vm.runInContext(source.slice(source.indexOf('const cognitoEndpoint='),source.indexOf('async function startAwsLogin(')),ctx);
  return {run:s=>vm.runInContext(s,ctx),$,calls,shown,resets};
 }
 test('separate footer administrator login and original user fields',async()=>{
@@ -67,3 +67,4 @@ test('desktop administrator entry only accepts verified site administrator',asyn
  const admin=fixture([token],{siteAdmin:true,role:'site_admin'});
  await admin.run("beginDirectLogin('admin','synthetic')");assert.deepEqual(admin.shown,['admin']);
 });
+

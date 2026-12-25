@@ -13,6 +13,7 @@ let sessionValid=false,buildingRequests=0,restoreRequests=0,sessionRequests=0,re
 const fixture=http.createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
  const json=(value,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(value));};
+ if(path==='/oauth2/authorize'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end('<h1 id="hosted-fixture">Hosted Cognito login fixture</h1>');}
  if(path==='/mock-cognito'){
   let data='';for await(const chunk of req)data+=chunk;const body=JSON.parse(data);
   if(req.headers['x-amz-target']?.endsWith('InitiateAuth')){
@@ -91,7 +92,7 @@ try{
   await cdp('Page.navigate',{url:origin+'/'});
   await until('location.pathname==="/" && location.search==="" && document.getElementById("jz-preview").dataset.jzReady==="1" && document.querySelectorAll(".jz-card").length===3 && !document.getElementById("jz-preview").hidden');
   assert.ok(await run('document.documentElement.scrollWidth<=innerWidth'));
-  assert.ok(await run('(()=>{const a=document.getElementById("jz-site-admin-link"),r=a.getBoundingClientRect(),f=a.parentElement.getBoundingClientRect();return a.getAttribute("href")==="/?site-admin=1"&&r.width>0&&r.height>0&&r.left>=f.left&&r.right<=innerWidth&&r.right>=innerWidth*.8&&getComputedStyle(a).visibility==="visible"})()'),'Public footer admin link is visible and right aligned');
+  assert.ok(await run('(()=>{const a=document.getElementById("jz-site-admin-link"),r=a.getBoundingClientRect(),f=a.parentElement.getBoundingClientRect();return a.getAttribute("href")==="/?site-admin=1&hosted=1"&&r.width>0&&r.height>0&&r.left>=f.left&&r.right<=innerWidth&&r.right>=innerWidth*.8&&getComputedStyle(a).visibility==="visible"})()'),'Public footer admin link is visible and right aligned');
   assert.deepEqual(await run('[...document.querySelectorAll(".jz-card b")].map(el=>el.textContent)'),['위탁관리','청소관리','시설물관리']);
   assert.ok(await run('!document.getElementById("jz-home").innerText.includes("내 물건 관리")'),'Internal property management not available without an implemented entitlement');
   await until('document.querySelectorAll("[data-jz-login]").length===2 && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("로그인"))');
@@ -344,8 +345,12 @@ try{
   await cdp('Page.navigate',{url:origin+'/'});
   await until('document.getElementById("jz-preview").dataset.jzReady==="1" && !document.getElementById("jz-home").hidden');
   await run('document.getElementById("jz-site-admin-link").click()');
-  await until('location.search==="?site-admin=1" && '+visible('login')+' && document.getElementById("jz-preview").hidden');
-  console.log('PUBLIC ADMIN LINK PASS '+width+'x'+height);
+  await until('location.pathname==="/oauth2/authorize" && document.getElementById("hosted-fixture")');
+  assert.ok(await run('(()=>{const u=new URLSearchParams(location.search),p=JSON.parse(sessionStorage.getItem("jz-pkce"));return u.get("response_type")==="code"&&u.get("client_id")==="fixture-client"&&u.get("redirect_uri")===location.origin+"/"&&u.get("code_challenge_method")==="S256"&&u.get("code_challenge").length>40&&u.get("state")===p.state&&p.adminOnly===true})()'));
+  console.log('PUBLIC ADMIN HOSTED LINK PASS '+width+'x'+height);
+  // Leave the hosted fixture without real credentials; the desktop direct entry remains usable.
+  await cdp('Page.navigate',{url:origin+'/?site-admin=1'});
+  await until(visible('login')+' && document.getElementById("jz-preview").hidden');
   assert.ok(await run('document.getElementById("login-title").textContent==="사이트 관리자 로그인"'));
   await run('document.getElementById("user").value="fixture";document.getElementById("password").value="fixture-password";document.querySelector("#login-form button").click()');
   await until('!document.getElementById("auth-otp").hidden');

@@ -190,7 +190,10 @@ test('management and facility copy describes full property and renovation scope'
 
 test('public home footer links to existing administrator entry without changing authorization',()=>{
  const shell=read('scripts/test-page-shell.html'),app=read('public/app.js'),css=read('public/test-page.css');
- assert.match(shell,/<div class="jz-foot"><span>[^<]*<\/span><a id="jz-site-admin-link" href="\/\?site-admin=1">사이트 관리자 ↗<\/a><\/div>/);
+ assert.match(shell,/<div class="jz-foot"><span>[^<]*<\/span><a id="jz-site-admin-link" href="\/\?site-admin=1&amp;hosted=1">사이트 관리자 ↗<\/a><\/div>/);
  assert.match(css,/#jz-preview #jz-site-admin-link\{margin-left:auto/);
  assert.match(app,/siteAdminEntry&&account.role!=='site_admin'/);
+ assert.match(app,/if\(hostedAdminEntry\)\{await launchHostedAdmin\(\);return;\}/);
+ assert.match(app,/await startAwsLogin\(true\)/);
+ assert.match(app,/hostedAdminIntent=pending.adminOnly===true/);
 });

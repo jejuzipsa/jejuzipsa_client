@@ -5,6 +5,8 @@ let awsAccessToken = '';
 const cognitoEndpoint='https://cognito-idp.ap-southeast-2.amazonaws.com/';
 // C0075/C0076: navigation intent only; every account role is still verified by the server.
 const siteAdminEntry=typeof location!=='undefined'&&new URLSearchParams(location.search).get('site-admin')==='1';
+const hostedAdminEntry=siteAdminEntry&&new URLSearchParams(location.search).get('hosted')==='1';
+let hostedAdminIntent=false;
 let directSession=null,directRefreshToken='',authMode='',authBusy=false;
 
 let rememberedSession=false,refreshPending=null,sessionVersion=0,sessionFeatures=null,lastSessionCheck=0;
@@ -154,17 +156,26 @@ async function continueDirectLogin(){
  await acceptDirectResult(result,username);
 }
 
-async function startAwsLogin() {
+async function startAwsLogin(adminOnly=false) {
  const bytes=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
  const verifier=bytes(),state=bytes();
  const redirectUri=location.origin+'/';
  const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));
  const challenge=btoa(String.fromCharCode(...digest)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
- sessionStorage.setItem('jz-pkce',JSON.stringify({verifier,state,at:Date.now()}));
+ sessionStorage.setItem('jz-pkce',JSON.stringify({verifier,state,at:Date.now(),adminOnly}));
  const url=new URL('/oauth2/authorize',awsPortalConfig.loginOrigin);
  url.search=new URLSearchParams({response_type:'code',client_id:awsPortalConfig.clientId,redirect_uri:redirectUri,
   scope:'openid aws.cognito.signin.user.admin',state,code_challenge_method:'S256',code_challenge:challenge});
  location.assign(url);
+}
+
+async function launchHostedAdmin(){
+ // Consume the launch flag before navigating so browser Back/reload cannot automatically restart OAuth.
+ history.replaceState(null,'','/?site-admin=1');
+ $('#auth-loading').hidden=false;$('#login').hidden=true;
+ $('#auth-loading-title').textContent='사이트 관리자 로그인 연결 중';
+ $('#auth-loading-message').textContent='기존 AWS 로그인 화면으로 이동하고 있습니다.';
+ await startAwsLogin(true);
 }
 
 async function completeAwsLogin() {
@@ -174,6 +185,7 @@ async function completeAwsLogin() {
  sessionStorage.removeItem('jz-pkce');
  history.replaceState(null,'','/?manage=1');
  if(!pending||params.get('state')!==pending.state||Date.now()-pending.at>600000||!params.get('code'))throw Error('로그인 요청을 확인할 수 없습니다. 다시 로그인해 주세요.');
+ hostedAdminIntent=pending.adminOnly===true;
  const endpoint=new URL('/oauth2/token',awsPortalConfig.loginOrigin);
  const body=new URLSearchParams({grant_type:'authorization_code',client_id:awsPortalConfig.clientId,
   code:params.get('code'),redirect_uri:location.origin+'/',code_verifier:pending.verifier});
@@ -1249,7 +1261,9 @@ $('#logout').addEventListener('click',logout);$('#list-logout').addEventListener
    // never briefly reveal the sign-in form before membership is verified.
    const params=new URLSearchParams(location.search);
    if(!params.has('code')&&!params.has('error')){
+    if(hostedAdminEntry)history.replaceState(null,'','/?site-admin=1');
     if(!await restoreRememberedSession()){
+     if(hostedAdminEntry){await launchHostedAdmin();return;}
      $('#auth-loading').hidden=true;$('#login').hidden=false;$('#admin-login').hidden=false;if(siteAdminEntry)restoreSignedOutHome();return;
     }
    }else{
@@ -1260,7 +1274,7 @@ $('#logout').addEventListener('click',logout);$('#list-logout').addEventListener
   }else if(!document.body.classList.contains('jz-preview-mode')){
    $('#auth-loading').hidden=true;$('#login').hidden=false;
   }
-  const data=await request('/api/session');if(ticket!==epoch)return;account=data.account;if(awsPortalConfig&&siteAdminEntry&&account.role!=='site_admin'){resetLogin('다른 계정으로 로그인되어 있습니다. 사이트 관리자 계정으로 로그인하면 브라우저 계정이 전환됩니다.',true);return;}if(awsPortalConfig){sessionFeatures=data.sessionFeatures||null;if(!rememberedSession)await rememberCurrentSession();}
+  const data=await request('/api/session');if(ticket!==epoch)return;account=data.account;if(awsPortalConfig&&(siteAdminEntry||hostedAdminIntent)&&account.role!=='site_admin'){resetLogin('다른 계정으로 로그인되어 있습니다. 사이트 관리자 계정으로 로그인하면 브라우저 계정이 전환됩니다.',!hostedAdminIntent);if(hostedAdminEntry)await launchHostedAdmin();return;}if(awsPortalConfig){sessionFeatures=data.sessionFeatures||null;if(!rememberedSession)await rememberCurrentSession();}
   // The marketing preview checks the same server-verified session without fetching
   // building/operations data or navigating until the visitor chooses the portal.
   if(document.body.classList.contains('jz-preview-mode')){

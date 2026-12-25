@@ -11,7 +11,7 @@
         <a href="#division-1" class="jz-card jz-bg-1" data-jz-division="1"><b>시설물관리</b><small>건물 내외부 수선 및 개보수</small><span>↗</span></a>
       </div>
     </section>
-    <div class="jz-foot"><span>JEJU ZIPSA · 서체 제공: 제주특별자치도</span><a id="jz-site-admin-link" href="/?site-admin=1">사이트 관리자 ↗</a></div>
+    <div class="jz-foot"><span>JEJU ZIPSA · 서체 제공: 제주특별자치도</span><a id="jz-site-admin-link" href="/?site-admin=1&amp;hosted=1">사이트 관리자 ↗</a></div>
   </div>
   <section id="jz-detail" hidden>
     <div class="jz-header jz-detail-header">
@@ -64,7 +64,7 @@
   </section>
   <noscript><p>로그인하려면 JavaScript를 활성화하거나 <a href="/">기존 건물관리 페이지</a>를 이용해 주세요.</p></noscript>
 </section>
-<dialog id="jz-login-dialog" aria-label="제주집사 고객 로그인" data-auth-script="./app.js?v=0.1.47-public-home">
+<dialog id="jz-login-dialog" aria-label="제주집사 고객 로그인" data-auth-script="./app.js?v=0.1.48-admin-hosted">
   <div id="jz-login-host"></div>
   <p id="jz-login-status" role="status">로그인 화면 연결 중…</p>
   <div class="jz-login-actions"><button type="button" id="jz-login-close" class="secondary">닫기</button><a href="/">기존 로그인 페이지</a></div>
