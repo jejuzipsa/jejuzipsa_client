@@ -172,7 +172,7 @@ try{
   await back();await until('!document.getElementById("jz-cleaning-intro").hidden');
   await forward();await until('!document.getElementById("jz-catalog").hidden');
 
-  assert.ok(await run('document.getElementById("jz-banner").hidden && document.getElementById("jz-legacy-content").hidden'));
+  assert.ok(await run('!document.getElementById("jz-banner") && !document.getElementById("jz-legacy-content") && document.getElementById("jz-management-intro").hidden && document.getElementById("jz-facility-intro").hidden'));
   assert.deepEqual(await run('[...document.querySelectorAll(".jz-category-button")].map(a=>a.textContent)'),['건물 정기청소','건물 특별청소','건물 외부청소','주택 청소']);
   assert.equal(await run('getComputedStyle(document.getElementById("jz-price-grid")).gridTemplateColumns.split(" ").length'),width<740?1:3);
   assert.equal(await run('getComputedStyle(document.getElementById("jz-categories")).gridTemplateColumns.split(" ").length'),width<740?2:4);
@@ -217,10 +217,23 @@ try{
   console.log('INTRO + HERO REUSE PASS '+width+'x'+height);
   assert.deepEqual([restoreRequests,sessionRequests],guestCounts,'Catalog navigation does not call auth APIs for guests');
   console.log('CLEANING CATALOG PASS '+width+'x'+height+': 46 items, category icons, prices, disclosure, navigation, login dialog, history');
-  await run('document.querySelector(".jz-card").click()');
-  await until('!document.getElementById("jz-detail").hidden');
-  await run('[...document.querySelectorAll("#jz-tabs button")].find(b=>b.textContent==="가격표").click()');
-  await until('document.getElementById("jz-panel").textContent.includes("실제 단가표")');
+  await run('document.querySelector(".jz-card.jz-bg-0").click()');
+  await until('!document.getElementById("jz-management-intro").hidden');
+  const verifyStaticLanding=async(id,title)=>{
+   assert.equal(await run('document.querySelector("#jz-'+id+'-intro h2").textContent'),title);
+   assert.ok(await run('(async()=>{const section=document.getElementById("jz-'+id+'-intro"),photo=section.querySelector("img"),r=section.getBoundingClientRect(),copy=section.querySelector(".jz-cleaning-title").getBoundingClientRect();await photo.decode();return !section.hidden&&document.getElementById("jz-detail").classList.contains("jz-immersive-mode")&&document.getElementById("jz-cleaning-intro").hidden&&document.getElementById("jz-catalog").hidden&&photo.naturalWidth>0&&getComputedStyle(photo).objectFit==="cover"&&!section.querySelector("button,a,nav")&&r.height>=innerHeight-1&&copy.left>=0&&copy.right<=innerWidth+1&&copy.bottom<=innerHeight+1&&document.documentElement.scrollWidth<=innerWidth})()'));
+  };
+  await verifyStaticLanding('management','위탁관리');
+  if(width<740)await run('document.getElementById("jz-menu-toggle").click()');
+  await run('document.querySelector("#jz-service-nav a[href=\"#division-1\"]").click()');
+  await until('!document.getElementById("jz-facility-intro").hidden && document.getElementById("jz-management-intro").hidden');
+  await verifyStaticLanding('facility','시설물관리');
+  await back();await until('!document.getElementById("jz-management-intro").hidden && document.getElementById("jz-facility-intro").hidden');
+  await forward();await until('!document.getElementById("jz-facility-intro").hidden');
+  await run('location.hash="division-1-tab-1"');
+  await until('location.hash==="#division-1-tab-1" && !document.getElementById("jz-facility-intro").hidden');
+  await verifyStaticLanding('facility','시설물관리');
+  console.log('STATIC SERVICE LANDINGS PASS '+width+'x'+height+': shared hero, photos, copy, no content controls, header navigation, back/forward, legacy hash');
   await run('document.querySelector("#jz-detail [data-jz-login]").click()');
   await until('document.getElementById("jz-login-dialog").open && !document.getElementById("login").hidden');
   assert.ok(await run('document.getElementById("jz-login-dialog").getBoundingClientRect().width<=innerWidth'));
@@ -274,8 +287,8 @@ try{
   const beforeRestore=restoreRequests,beforeSession=sessionRequests;
   restoreGate=new Promise(r=>release=r);
   await cdp('Page.navigate',{url:origin+'/test_page#division-1'});
-  await until('document.querySelector("#jz-banner h2")?.textContent==="시설물관리"');
-  assert.ok(await run('[...document.querySelectorAll("#jz-tabs button")].some(b=>b.textContent==="수리 범위")'));
+  await until('!document.getElementById("jz-facility-intro").hidden && document.getElementById("jz-detail").classList.contains("jz-immersive-mode")');
+  assert.ok(await run('!document.querySelector("#jz-facility-intro button,#jz-facility-intro a")'));
   await until('location.pathname==="/test_page" && document.querySelectorAll(".jz-card").length===3 && !document.getElementById("jz-detail").hidden');
   await until('document.querySelectorAll("[data-jz-login]").length===2 && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("로그인"))');
   const buttonMs=await run('Math.round(performance.now())');

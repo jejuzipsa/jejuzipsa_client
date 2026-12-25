@@ -164,7 +164,7 @@ body.jz-preview-mode>header,body.jz-preview-mode>main,body.jz-preview-mode>foote
 #jz-detail .jz-tabs button.active,#jz-detail .jz-tabs button.active:hover,#jz-detail .jz-category-button[aria-current="true"]:hover{background:var(--jz-selected);color:var(--primary);border-color:var(--jz-selected-border)}
 #jz-detail .jz-price-question[aria-expanded="true"]{background:var(--jz-selected);border-color:var(--jz-selected-border)}
 
-/* Cleaning landing: same full-screen photo / left copy / right links as the public home. */
+/* Shared service landing: same full-screen photo and left copy; only cleaning has right price links. */
 #jz-detail.jz-immersive-mode{position:relative;background:var(--primary);color:white}
 #jz-detail.jz-immersive-mode .jz-detail-header{position:absolute;top:0;left:0;right:0;background:transparent;border:0;color:white}
 #jz-detail.jz-immersive-mode .jz-detail-brand .ci-wordmark{color:white;text-shadow:0 1px 5px #111}

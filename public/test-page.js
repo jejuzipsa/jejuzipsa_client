@@ -1,13 +1,8 @@
 'use strict';
 (()=>{
  const by=id=>document.getElementById(id);
- const data=[
- ['위탁관리','건물의 일상을 책임집니다',['서비스 소개','관리 범위','가격표','관리 사례','영상']],
- ['시설물관리','방수 · 타일 · 벽체 등 건물 내부 수리',['서비스 소개','수리 범위','가격표','시공 사례','영상']],
- ['청소관리','깨끗한 공간, 세심한 관리',['서비스 소개','가격표','시공 사례','영상']]
- ];
  const make=(tag,text,cls)=>{const node=document.createElement(tag);if(text)node.textContent=text;if(cls)node.className=cls;return node;};
- const home=by('jz-home'),detail=by('jz-detail'),banner=by('jz-banner'),tabs=by('jz-tabs'),panel=by('jz-panel');
+ const home=by('jz-home'),detail=by('jz-detail');
  const preview=by('jz-preview'),dialog=by('jz-login-dialog'),host=by('jz-login-host'),status=by('jz-login-status');
  const loading=by('auth-loading'),login=by('login'),portalMain=login.parentElement,close=by('jz-login-close');
  const publicTitle='제주집사 | 위탁관리 · 청소관리 · 시설물관리';
@@ -91,7 +86,7 @@
    ['붙박이장·수납장 청소','수납장 내부와 외부 표면의 먼지를 정리합니다.','수납 물품 이동과 재질, 수량에 따라 범위를 협의합니다.']
   ]}
  ];
- const catalog=by('jz-catalog'),legacy=by('jz-legacy-content'),cleaningIntro=by('jz-cleaning-intro'),serviceNav=by('jz-service-nav'),menuToggle=by('jz-menu-toggle');
+ const catalog=by('jz-catalog'),managementIntro=by('jz-management-intro'),facilityIntro=by('jz-facility-intro'),cleaningIntro=by('jz-cleaning-intro'),serviceNav=by('jz-service-nav'),menuToggle=by('jz-menu-toggle');
  const groupHash=group=>'#division-2-category-'+group.id;
  function categoryIcon(group,cls){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -152,35 +147,22 @@
   const selectedGroup=category||(location.hash==='#division-2-tab-1'?cleaningGroups[0]:null);
   const inCatalog=Boolean(selectedGroup);
   const inIntro=!inCatalog&&Boolean(match&&Number(match[1])===2);
+  const inManagement=!inCatalog&&Boolean(match&&Number(match[1])===0);
+  const inFacility=!inCatalog&&Boolean(match&&Number(match[1])===1);
   const publicDetail=Boolean(match||inCatalog);
   const changed=lastPublicHash!==location.hash;lastPublicHash=location.hash;
   home.hidden=publicDetail;detail.hidden=!publicDetail;
   preview.classList.toggle('jz-on-detail',publicDetail);
   detail.classList.toggle('jz-catalog-mode',inCatalog);
-  detail.classList.toggle('jz-immersive-mode',inIntro);
-  catalog.hidden=!inCatalog;cleaningIntro.hidden=!inIntro;banner.hidden=legacy.hidden=inCatalog||inIntro;
+  detail.classList.toggle('jz-immersive-mode',inIntro||inManagement||inFacility);
+  catalog.hidden=!inCatalog;cleaningIntro.hidden=!inIntro;managementIntro.hidden=!inManagement;facilityIntro.hidden=!inFacility;
   serviceNav.hidden=menuToggle.hidden=!publicDetail;
   if(changed){closeMenu();window.scrollTo(0,0);}
   const activeDivision=inCatalog||inIntro?2:match?Number(match[1]):-1;
   for(const link of serviceNav.querySelectorAll('a')){
    if(link.getAttribute('href')==='#division-'+activeDivision)link.setAttribute('aria-current','true');else link.removeAttribute('aria-current');
   }
-  if(inCatalog){renderCatalog(selectedGroup);return;}
-  if(inIntro||!match)return;
-  const i=Number(match[1]),d=data[i];
-  banner.className='jz-banner jz-bg-'+i;banner.replaceChildren(make('h2',d[0]),make('p',d[1]));
-  tabs.replaceChildren();
-  const selected=Math.min(d[2].length-1,Number(match[2]||0));
-  for(const [ti,t] of d[2].entries()){
-   const button=make('button',t);button.type='button';
-   const select=()=>{
-    for(const child of tabs.children){child.classList.remove('active');child.setAttribute('aria-pressed','false');}button.classList.add('active');button.setAttribute('aria-pressed','true');
-    const copy={'수리 범위':'방수 보수, 타일 및 벽체 수리 등 건물 내부 시설물 수선. 현장 상태와 작업 범위를 확인한 뒤 견적을 안내합니다.',가격표:'실제 단가표 확정 후 적용할 공간입니다.',영상:'서비스 및 시공 영상이 들어갈 공간입니다.','서비스 소개':d[1]+' 제주집사의 전문 관리 서비스를 소개합니다.'};
-    panel.replaceChildren(make('h3',t),make('p',copy[t]||'관련 사진과 상세 설명이 들어갈 브로셔 영역입니다.'),make('small','디자인 시연용 콘텐츠'));
-   };
-   button.addEventListener('click',()=>{const hash='division-'+i+(ti?'-tab-'+ti:'');if(location.hash!=='#'+hash)location.hash=hash;else select();});
-   tabs.append(button);if(ti===selected)select();
-  }
+  if(inCatalog)renderCatalog(selectedGroup);
  }
  function authorizedView(){return !by('building-list').hidden||!by('operations').hidden||!by('dashboard').hidden;}
  function sync(){

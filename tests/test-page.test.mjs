@@ -54,7 +54,7 @@ test('public cleaning catalog retains four approved categories, no photos or dra
  assert.match(script,/card\.classList\.toggle\('jz-price-expanded',expanded\)/);
  assert.equal((shell.match(/<symbol id="jz-icon-/g)||[]).length,4);
  assert.doesNotMatch(shell.slice(shell.indexOf('id="jz-catalog"'),shell.indexOf('</section>',shell.indexOf('id="jz-catalog"'))),/<img|<image|<script|<foreignObject/i);
- assert.match(read('scripts/build-test-page.mjs'),/test-page\.css\?v=14-cleaning-photo-quality/);
+ assert.match(read('scripts/build-test-page.mjs'),/test-page\.css\?v=15-service-landings/);
 });
 
 test('immersive cleaning introduction, official fonts and CI, exact portal palette and persistent hero background',()=>{
@@ -77,7 +77,7 @@ test('immersive cleaning introduction, official fonts and CI, exact portal palet
  assert.match(intro,/src="\/test-page-cleaning.webp\?v=3"/);
  assert.match(intro,/<div id="jz-cleaning-story" class="jz-landing-story" hidden><\/div>/);
  assert.doesNotMatch(intro,/jz-landing-slide|깨끗한 공간의 일상/);
- assert.match(script,/detail.classList.toggle\('jz-immersive-mode',inIntro\)/);
+ assert.match(script,/detail.classList.toggle\('jz-immersive-mode',inIntro\|\|inManagement\|\|inFacility\)/);
  assert.match(script,/cleaningIntro.hidden=!inIntro/);
  assert.match(script,/preview.classList.toggle\('jz-on-detail',publicDetail\)/);
  for(const color of ['#e8edf3','#dfe8f1','#71849c']){assert.ok(portal.includes(color));assert.ok(css.includes(color));}
@@ -164,4 +164,21 @@ test('cleaning image quality upgrade keeps one lightweight WebP and consistent v
   assert.match(read(p),/test-page-cleaning\.webp\?v=3/);
   assert.doesNotMatch(read(p),/test-page-cleaning\.webp\?v=2/);
  }
+});
+
+test('management and facility share cleaning hero layout without any content buttons',()=>{
+ const shell=read('scripts/test-page-shell.html'),script=read('public/test-page.js');
+ for(const [id,title,image] of [['management','위탁관리','management'],['facility','시설물관리','property']]){
+  const start=shell.indexOf('id="jz-'+id+'-intro"'),intro=shell.slice(start,shell.indexOf('</section>',start));
+  assert.ok(start>0);
+  assert.ok(intro.includes('class="jz-cleaning-first"'));
+  assert.ok(intro.includes('class="jz-hero jz-cleaning-hero"'));
+  assert.ok(intro.includes('src="/test-page-'+image+'.webp?v=2"'));
+  assert.ok(intro.includes('>'+title+'</h2>'));
+  assert.match(intro,/class="jz-cleaning-lead"/);
+  assert.match(intro,/class="jz-cleaning-description"/);
+  assert.doesNotMatch(intro,/<(?:a|button|nav)(?:\s|>)/);
+ }
+ assert.doesNotMatch(shell,/id="jz-(?:banner|legacy-content|tabs|panel)"/);
+ assert.match(script,/managementIntro.hidden=!inManagement;facilityIntro.hidden=!inFacility/);
 });
