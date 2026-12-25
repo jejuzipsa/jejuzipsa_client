@@ -3,3 +3,6 @@
 - 기준 main a9e11488486ae48dcde9982d2eea086b334a8af4, 2026-12-25-public-home-promotion.md, scripts/portal-shell.html 기존 footer 관리자 로그인, public/app.js siteAdminEntry 역할 검사. 사용자: 우측 하단에 있던 사이트 관리 페이지 링크가 사라짐. 기존 포털 footer는 공개 랜딩 전환 CSS로 숨겨지고 공개 footer에는 관리자 링크가 없는 상태였음.
 - 공개 메인 footer 우측에 작은 「사이트 관리자 ↗」 링크 복구, 기존 /?site-admin=1 직접 진입 재사용. PC/모바일 반응형 우측 정렬, 기존 서체 출처와 제목·카드·사진·로그인 보존. 상세 소개 화면의 콘텐츠 버튼 추가 없음. 링크는 접근 권한이 아니며 기존 사이트 관리자 계정 검증 및 OTP, 서버 권한 검사 그대로 유지. 신규 권한/인프라 없음.
 - 정적 테스트와 브라우저 fixture에서 공개 메인 링크 위치, 실제 클릭 후 사이트 관리자 로그인, OTP 및 운영화면 연결 검수 추가. 생성본 일치 및 JS 구문, 로컬 npm test 139/139 통과. CI/AWS HTTPS 검수 예정. 기존 기록 보존.
+
+## 2026-12-25 22:12 KST — 배포 및 검수 완료 (누적)
+- b45a925448cf456d79a34780f388d3f5e869082f Client portal CI 51790092599, AWS website deploy 51790092396 모두 성공. 139/139, 1440×900 및 390×844 PUBLIC ADMIN LINK PASS, 관리자 로그인·OTP·운영 관리 및 기존 화면 회귀 검사 통과(격리 fixture). 운영 루트/관리 진입·test_page·배포 자산 HTTPS 파일 동일 확인. 실제 운영 관리자 로그인 및 실기기 직접 검수는 수행하지 않음.
