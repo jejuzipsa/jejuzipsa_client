@@ -182,3 +182,8 @@ test('management and facility share cleaning hero layout without any content but
  assert.doesNotMatch(shell,/id="jz-(?:banner|legacy-content|tabs|panel)"/);
  assert.match(script,/managementIntro.hidden=!inManagement;facilityIntro.hidden=!inFacility/);
 });
+
+test('management and facility copy describes full property and renovation scope',()=>{
+ const s=read('scripts/test-page-shell.html');
+ for(const copy of ['부동산의 가치와 수익을 위한 모든 관리.','건물·주택·토지의 유지관리부터 임차인 관리, 임대료 수납까지 소유주를 대신해 체계적으로 관리합니다.','건물의 안과 밖, 필요한 모든 수선과 개선.','누수·방수, 타일·도장부터 철거 및 각종 개보수 공사까지 건물 내외부의 종합적인 시설물 관리 서비스를 제공합니다.','부동산의 가치와 수익을 위한 관리','건물 내외부 수선 및 개보수'])assert.ok(s.includes(copy),copy);
+});

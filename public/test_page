@@ -6,9 +6,9 @@
     <div class="jz-header"><a href="#home" class="jz-header-wordmark ci-wordmark">JEJUZIPSA</a><button type="button" data-jz-login>로그인 ↗</button></div>
     <section class="jz-hero"><div class="jz-brand"><span class="jz-brand-mark"><img src="/test-page-ci.svg" alt="제주집사 전신 돌하르방 CI" width="189" height="406"></span><div class="jz-brand-copy"><div class="jz-eyebrow">JEJU PROPERTY &amp; FACILITY CARE</div><h1 class="ci-wordmark">제주집사</h1><p>위탁관리 · 청소관리 · 시설물관리</p></div></div>
       <div class="jz-cards" id="jz-cards">
-        <a href="#division-0" class="jz-card jz-bg-0" data-jz-division="0"><b>위탁관리</b><small>건물의 일상을 책임집니다</small><span>↗</span></a>
+        <a href="#division-0" class="jz-card jz-bg-0" data-jz-division="0"><b>위탁관리</b><small>부동산의 가치와 수익을 위한 관리</small><span>↗</span></a>
         <a href="#division-2" class="jz-card jz-bg-2" data-jz-division="2"><b>청소관리</b><small>깨끗한 공간, 세심한 관리</small><span>↗</span></a>
-        <a href="#division-1" class="jz-card jz-bg-1" data-jz-division="1"><b>시설물관리</b><small>방수 · 타일 · 벽체 등 건물 내부 수리</small><span>↗</span></a>
+        <a href="#division-1" class="jz-card jz-bg-1" data-jz-division="1"><b>시설물관리</b><small>건물 내외부 수선 및 개보수</small><span>↗</span></a>
       </div>
     </section>
     <div class="jz-foot">JEJU ZIPSA · 서체 제공: 제주특별자치도</div>
@@ -49,7 +49,7 @@
       <section class="jz-cleaning-first" aria-labelledby="jz-management-title">
         <img class="jz-landing-photo" src="/test-page-management.webp?v=2" alt="" aria-hidden="true" decoding="async">
         <div class="jz-hero jz-cleaning-hero">
-          <div class="jz-cleaning-title"><h2 id="jz-management-title">위탁관리</h2><p class="jz-cleaning-lead">건물의 일상을 책임집니다.</p><p class="jz-cleaning-description">건물의 상태와 관리 여건을 살피고 필요한 관리 업무를 안내합니다.</p></div>
+          <div class="jz-cleaning-title"><h2 id="jz-management-title">위탁관리</h2><p class="jz-cleaning-lead">부동산의 가치와 수익을 위한 모든 관리.</p><p class="jz-cleaning-description">건물·주택·토지의 유지관리부터 임차인 관리, 임대료 수납까지 소유주를 대신해 체계적으로 관리합니다.</p></div>
         </div>
       </section>
     </section>
@@ -57,7 +57,7 @@
       <section class="jz-cleaning-first" aria-labelledby="jz-facility-title">
         <img class="jz-landing-photo" src="/test-page-property.webp?v=2" alt="" aria-hidden="true" decoding="async">
         <div class="jz-hero jz-cleaning-hero">
-          <div class="jz-cleaning-title"><h2 id="jz-facility-title">시설물관리</h2><p class="jz-cleaning-lead">건물의 작은 불편부터 필요한 수리까지.</p><p class="jz-cleaning-description">방수, 타일, 벽체 등 현장 상태에 맞는 수선 범위를 안내합니다.</p></div>
+          <div class="jz-cleaning-title"><h2 id="jz-facility-title">시설물관리</h2><p class="jz-cleaning-lead">건물의 안과 밖, 필요한 모든 수선과 개선.</p><p class="jz-cleaning-description">누수·방수, 타일·도장부터 철거 및 각종 개보수 공사까지 건물 내외부의 종합적인 시설물 관리 서비스를 제공합니다.</p></div>
         </div>
       </section>
     </section>
