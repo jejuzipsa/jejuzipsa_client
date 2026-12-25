@@ -1465,6 +1465,27 @@ $('#ops-refresh').addEventListener('click',showOperations);
   sectionTitle.addEventListener('input',()=>{const row=currentSection();if(row){row.title=sectionTitle.value;if(sectionList.selectedOptions[0])sectionList.selectedOptions[0].textContent=({photo:'사진',video:'영상',text:'텍스트'}[row.type])+' · '+(row.title||'제목 없음');mediaChanged();}});
   sectionCaption.addEventListener('input',()=>{const row=currentSection();if(row){row.caption=sectionCaption.value;mediaChanged();}});
   sectionVideo.addEventListener('input',()=>{const row=currentSection();if(row){row.asset=youtubeId(sectionVideo.value);mediaChanged();}});
+  // Chromium canvas WebP can contain an automatically generated sRGB ICCP chunk.
+  // Keep only the encoded pixels and structural chunks; the server independently validates the resulting envelope.
+  async function stripCmsWebpMetadata(blob){
+   const bytes=new Uint8Array(await blob.arrayBuffer()),view=new DataView(bytes.buffer);
+   const tag=offset=>String.fromCharCode(...bytes.subarray(offset,offset+4));
+   if(bytes.length<20||tag(0)!=='RIFF'||tag(8)!=='WEBP'||view.getUint32(4,true)+8!==bytes.length)throw Error('WebP 변환 결과가 올바르지 않습니다.');
+   const chunks=[];let length=12,offset=12;
+   while(offset+8<=bytes.length){
+    const kind=tag(offset),size=view.getUint32(offset+4,true),end=offset+8+size+(size%2);
+    if(!size||end>bytes.length)throw Error('WebP 변환 결과가 올바르지 않습니다.');
+    if(!['ICCP','EXIF','XMP '].includes(kind)){
+     const chunk=bytes.slice(offset,end);
+     if(kind==='VP8X'&&size===10)chunk[8]&=~(0x20|0x08|0x04);
+     chunks.push(chunk);length+=chunk.length;
+    }
+    offset=end;
+   }
+   if(offset!==bytes.length)throw Error('WebP 변환 결과가 올바르지 않습니다.');
+   const header=bytes.slice(0,12);new DataView(header.buffer).setUint32(4,length-8,true);
+   return new Blob([header,...chunks],{type:'image/webp'});
+  }
   function blobBase64(blob){return new Promise((resolve,reject)=>{const r=new FileReader();r.onerror=reject;r.onload=()=>resolve(String(r.result).split(',')[1]);r.readAsDataURL(blob);});}
   async function uploadMedia(file,target,key){
    if(!file||!target)return;if(!['image/jpeg','image/png','image/webp'].includes(file.type)){statusText('JPG, PNG, WebP 사진만 선택해 주세요.');return;}
@@ -1472,11 +1493,12 @@ $('#ops-refresh').addEventListener('click',showOperations);
    await run(async()=>{
     const compressed=await compressPhoto(file);URL.revokeObjectURL(compressed.preview);
     if(!alive())return;
-    const image=await blobBase64(compressed.full);
+    const normalized=await stripCmsWebpMetadata(compressed.full);
+    const image=await blobBase64(normalized);
     if(!alive())return;
     const result=await request('/api/session/homepage-cms',{action:'upload-image',image,approved:true});
     if(!alive())return;
-    rememberImage(result.id,compressed.full);target[key]=result.id;mediaChanged(true);
+    rememberImage(result.id,normalized);target[key]=result.id;mediaChanged(true);
    });
   }
   heroFile.addEventListener('change',()=>{const file=heroFile.files[0];heroFile.value='';uploadMedia(file,currentMedia(),'hero');});

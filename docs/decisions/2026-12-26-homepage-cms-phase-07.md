@@ -7,3 +7,6 @@
 - 직접 영상 파일 업로드/카드 이미지 개별 교체/현장 사진 공개 복사/미사용 자산 정리/정교한 크롭 및 오버레이는 이후 검토. 버전 복원에 필요한 이미지는 삭제하지 않음. AWS 저장·요청·전송 사용량 및 미사용 파일 보관 비용은 운영 도입 전 확인.
 - 근거: AWS S3 conditional writes https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html ; HTTP API Lambda proxy 응답 https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-integrations-lambda.html ; 기존 CMS/미디어 권한 구현과 CloudFormation /api/session/* 경로.
 - 로컬 관련 테스트 51/51 통과, 생성 HTML 동일성, backend inline template 39293/51200 bytes, JS 문법 검증. 로컬 chromium 바이너리 부재로 브라우저 실행 불가, GitHub CI 별도 검증 예정. 실제 AWS, 유료 서비스, 고객 데이터, 기존 회원 권한 변경 없음.
+
+## 2026-12-26 08:55 KST — 브라우저 검증 중 수정
+- CI 51866926081 및 51867119989: 전체 단위 159개 통과, Chrome 이미지 업로드 400으로 브라우저 검수 실패. 실제 생성 WebP의 VP8X ICCP(0x20) 색상 프로필 확인. 브라우저에서 ICCP/EXIF/XMP 제거, VP8X 플래그 및 RIFF 길이 정정 후 기존의 서버 메타데이터/형식/용량 제한을 그대로 유지. 실제 이미지 파일 기반 재검증으로 변경.
