@@ -54,17 +54,28 @@ test('public cleaning catalog retains four approved categories, no photos or dra
  assert.match(script,/card\.classList\.toggle\('jz-price-expanded',expanded\)/);
  assert.equal((shell.match(/<symbol id="jz-icon-/g)||[]).length,4);
  assert.doesNotMatch(shell.slice(shell.indexOf('id="jz-catalog"'),shell.indexOf('</section>',shell.indexOf('id="jz-catalog"'))),/<img|<image|<script|<foreignObject/i);
- assert.match(read('scripts/build-test-page.mjs'),/test-page\.css\?v=9-cleaning-intro/);
+ assert.match(read('scripts/build-test-page.mjs'),/test-page\.css\?v=10-immersive-landing/);
 });
 
-test('public introduction, exact portal palette, shared head CI and persistent hero background',()=>{
+test('immersive cleaning introduction, official fonts and CI, exact portal palette and persistent hero background',()=>{
  const shell=read('scripts/test-page-shell.html'),css=read('public/test-page.css'),portal=read('public/style.css'),html=read('public/test_page'),script=read('public/test-page.js');
  assert.ok(shell.indexOf('id="jz-home-photo"')<shell.indexOf('id="jz-home"'));
  assert.match(html,/<link[^>]*rel="preload"[^>]*href="\/test-page-hero.webp"/);
  assert.match(shell,/id="jz-home-photo"[^>]*fetchpriority="high"/);
- assert.equal((shell.match(/src="\/assets\/brand\/dolhareubang-head.svg"/g)||[]).length,2);
- for(const name of ['jz-cleaning-intro','jz-intro-groups','jz-case-photos','jz-case-videos'])assert.ok(shell.includes('id="'+name+'"'));
- assert.doesNotMatch(shell,/id="jz-company"|회사소개/);
+ assert.equal((shell.match(/src="\/assets\/brand\/dolhareubang-head.svg"/g)||[]).length,1);
+ assert.match(shell,/class="jz-brand-mark"><img src="\/test-page-ci.svg"/);
+ assert.match(shell,/class="jz-header-wordmark ci-wordmark">JEJUZIPSA/);
+ assert.match(shell,/class="jz-brand-copy"><div class="jz-eyebrow">JEJU PROPERTY &amp; FACILITY CARE<\/div><h1 class="ci-wordmark">제주집사<\/h1><p>/);
+ assert.match(css,/\.jz-brand h1\{font-family:'Jeju Hallasan','Jeju Gothic',sans-serif;[^}]*font-weight:400;font-synthesis:none/);
+ assert.match(css,/\.jz-eyebrow\{font:12px Arial/);
+ for(const name of ['jz-cleaning-intro','jz-intro-groups','jz-cleaning-story'])assert.ok(shell.includes('id="'+name+'"'));
+ assert.doesNotMatch(shell,/id="jz-company"|회사소개|실제 청소 사례|jz-case-photos|jz-case-videos/);
+ const intro=shell.slice(shell.indexOf('id="jz-cleaning-intro"'),shell.indexOf('id="jz-catalog"'));
+ assert.ok(intro.indexOf('id="jz-intro-groups"')<intro.indexOf('id="jz-cleaning-story"'));
+ assert.doesNotMatch(intro.slice(intro.indexOf('id="jz-cleaning-story"')),/<a |<button/);
+ assert.match(intro,/src="\/test-page-cleaning.webp\?v=2"/);
+ assert.match(intro,/src="\/test-page-hero.webp"/);
+ assert.match(script,/detail.classList.toggle\('jz-immersive-mode',inIntro\)/);
  assert.match(script,/cleaningIntro.hidden=!inIntro/);
  assert.match(script,/preview.classList.toggle\('jz-on-detail',publicDetail\)/);
  for(const color of ['#e8edf3','#dfe8f1','#71849c']){assert.ok(portal.includes(color));assert.ok(css.includes(color));}

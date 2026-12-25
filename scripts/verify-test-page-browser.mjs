@@ -106,8 +106,18 @@ try{
   assert.deepEqual(homeStyle.cardOpacity,['1','1','1']);
   for(const name of ['management','property','cleaning'])assert.ok(homeStyle.cardImages.some(s=>s.includes('test-page-'+name+'.webp')));
   assert.ok(await run('(async()=>{const img=document.getElementById("jz-home-photo");await img.decode();window.__jzHomePhoto=img;return img.naturalWidth>0&&img.naturalHeight>0})()'),'Original persistent hero image decodes');
-  const heroRequests=await run('performance.getEntriesByName(document.getElementById("jz-home-photo").src).length');
-  assert.ok(await run('document.querySelector(".jz-brand img").src.endsWith("/dolhareubang-head.svg")'));
+  assert.ok(await run('performance.getEntriesByName(document.getElementById("jz-home-photo").src).length>0'));
+  assert.ok(await run('document.querySelector(".jz-brand img").src.endsWith("/test-page-ci.svg")'));
+  assert.ok(await run('(async()=>{await document.fonts.load(\'400 20px "Jeju Hallasan"\',"JEJUZIPSA 제주집사");await document.fonts.ready;return [...document.fonts].some(f=>f.family.includes("Jeju Hallasan")&&f.status==="loaded")})()'));
+  await cdp('DOM.enable');await cdp('CSS.enable');
+  const nodeRoot=(await cdp('DOM.getDocument')).root.nodeId;
+  for(const selector of ['.jz-header-wordmark','.jz-brand h1']){
+   const nodeId=(await cdp('DOM.querySelector',{nodeId:nodeRoot,selector})).nodeId;
+   const fonts=(await cdp('CSS.getPlatformFontsForNode',{nodeId})).fonts.filter(f=>f.glyphCount>0);
+   assert.ok(fonts.length>0&&fonts.every(f=>f.isCustomFont&&/Jeju\s*Hallasan|제주한라산/i.test(f.familyName+' '+f.postScriptName)),selector+' uses actual Hallasan glyphs: '+JSON.stringify(fonts));
+  }
+  assert.ok(await run('(()=>{const brand=document.querySelector(".jz-brand"),mark=brand.querySelector(".jz-brand-mark").getBoundingClientRect(),copy=brand.querySelector(".jz-brand-copy").getBoundingClientRect();return mark.right<=copy.left&&Math.abs(mark.height-copy.height)<2&&getComputedStyle(brand.querySelector(".jz-eyebrow")).fontFamily==="Arial"&&getComputedStyle(brand.querySelector("h1")).fontWeight==="400"&&document.querySelector(".jz-header-wordmark").textContent==="JEJUZIPSA"&&document.documentElement.scrollWidth<=innerWidth})()'));
+  console.log('FULL CI + HALLASAN GLYPHS PASS '+width+'x'+height);
   assert.ok(homeStyle.cardImages[2].includes('test-page-property.webp?v=2'),'Facility card uses updated photo');
   assert.ok(await run('(async()=>{const img=new Image();img.src="/test-page-property.webp?v=2";await img.decode();return img.naturalWidth===1000&&img.naturalHeight===563})()'),'Facility photo decodes at intended dimensions');
   assert.ok(homeStyle.cardImages[1].includes('test-page-cleaning.webp?v=2'),'Cleaning card uses updated photo');
@@ -130,11 +140,24 @@ try{
   // Customer catalog: category history, photos excluded, prices provisional and responsive disclosure.
   await run('document.querySelector(".jz-card.jz-bg-2").click()');
   await until('!document.getElementById("jz-cleaning-intro").hidden && document.querySelectorAll(".jz-intro-price-link").length===4');
-  assert.ok(await run('document.getElementById("jz-catalog").hidden && document.getElementById("jz-case-photos").hidden && document.getElementById("jz-case-videos").hidden'));
-  assert.equal(await run('getComputedStyle(document.getElementById("jz-intro-groups")).gridTemplateColumns.split(" ").length'),width<980?2:4);
+  assert.ok(await run('document.getElementById("jz-catalog").hidden && document.getElementById("jz-detail").classList.contains("jz-immersive-mode") && !document.querySelector("#jz-cleaning-story a,#jz-cleaning-story button") && !document.getElementById("jz-cleaning-intro").textContent.includes("실제 청소 사례")'));
+  assert.equal(await run('getComputedStyle(document.getElementById("jz-intro-groups")).gridTemplateColumns.split(" ").length'),1);
+  assert.ok(await run('(async()=>{const photo=document.querySelector(".jz-cleaning-photo");await photo.decode();return photo.naturalWidth===1000&&getComputedStyle(photo).objectFit==="cover"})()'));
+  assert.ok(await run('(()=>{const first=document.querySelector(".jz-cleaning-first").getBoundingClientRect(),links=[...document.querySelectorAll(".jz-intro-price-link")];return first.height>=innerHeight-1&&links.every(a=>a.getBoundingClientRect().bottom<=innerHeight+1&&a.getBoundingClientRect().top>=0)})()'),'Four price links fit initial viewport');
+  await run('window.scrollTo(0,document.querySelector(".jz-landing-slide").offsetTop)');
+  await until('window.scrollY>0 && document.querySelector(".jz-landing-slide").getBoundingClientRect().top<innerHeight/2');
+  assert.ok(await run('(async()=>{const img=document.querySelector(".jz-landing-slide img");await img.decode();return img.naturalWidth>0&&[...document.querySelectorAll(".jz-intro-price-link")].every(a=>a.getBoundingClientRect().bottom<=1)})()'),'Existing photo story scrolls beyond all price links');
+  await run('window.scrollTo(0,0)');
+  await until('window.scrollY===0');
+  console.log('IMMERSIVE LANDING SCROLL PASS '+width+'x'+height);
   assert.ok(await run('document.documentElement.scrollWidth<=innerWidth && [...document.querySelectorAll(".jz-intro-icon use")].every(el=>el.getBBox().width>0)'));
   assert.equal(await run('document.querySelectorAll("#jz-service-nav a").length'),3);
   assert.ok(await run('document.querySelector(".jz-detail-brand img").src.endsWith("/dolhareubang-head.svg")'));
+  for(const [i,count] of [[1,11],[2,12],[3,14]]){
+   await run('document.querySelectorAll(".jz-intro-price-link")['+i+'].click()');
+   await until('!document.getElementById("jz-catalog").hidden && document.querySelectorAll(".jz-price-card").length==='+count);
+   await back();await until('!document.getElementById("jz-cleaning-intro").hidden');
+  }
   await run('document.querySelector(".jz-intro-price-link").click()');
   await until('!document.getElementById("jz-catalog").hidden && document.querySelectorAll(".jz-price-card").length===9');
   assert.equal(await run('getComputedStyle(document.querySelector(".jz-category-button[aria-current=true]")).backgroundColor'),'rgb(223, 232, 241)');
@@ -178,10 +201,11 @@ try{
   if(width<740)await run('document.getElementById("jz-menu-toggle").click()');
   await run('document.querySelectorAll("#jz-service-nav a")[1].click()');
   await until('!document.getElementById("jz-cleaning-intro").hidden');
+  const heroBeforeReturn=await run('performance.getEntriesByName(window.__jzHomePhoto.src).length');
   await run('document.querySelector(".jz-detail-brand").click()');
   await until('!document.getElementById("jz-home").hidden');
   assert.ok(await run('document.getElementById("jz-home-photo")===window.__jzHomePhoto && window.__jzHomePhoto.complete && window.__jzHomePhoto.naturalWidth>0'));
-  assert.equal(await run('performance.getEntriesByName(window.__jzHomePhoto.src).length'),heroRequests,'No hero refetch on home return');
+  assert.equal(await run('performance.getEntriesByName(window.__jzHomePhoto.src).length'),heroBeforeReturn,'No hero refetch on home return');
   console.log('INTRO + HERO REUSE PASS '+width+'x'+height);
   assert.deepEqual([restoreRequests,sessionRequests],guestCounts,'Catalog navigation does not call auth APIs for guests');
   console.log('CLEANING CATALOG PASS '+width+'x'+height+': 46 items, category icons, prices, disclosure, navigation, login dialog, history');

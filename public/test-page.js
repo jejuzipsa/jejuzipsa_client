@@ -97,12 +97,13 @@
   svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');svg.setAttribute('viewBox','0 0 480 480');svg.classList.add(cls);
   const use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href','#jz-icon-'+group.id);svg.append(use);return svg;
  }
- // One icon/description and an explicit price link for each approved group.
+ // Price links appear only in the first immersive cleaning screen.
  for(const group of cleaningGroups){
-  const card=make('article',null,'jz-intro-card');
-  const link=make('a','가격 보기 →','jz-intro-price-link');link.href=groupHash(group);link.setAttribute('aria-label',group.name+' 가격 보기');
-  card.append(categoryIcon(group,'jz-intro-icon'),make('h3',group.name),make('p',group.description),link);
-  by('jz-intro-groups').append(card);
+  const link=make('a',null,'jz-intro-price-link');link.href=groupHash(group);link.setAttribute('aria-label',group.name+' 가격 보기');
+  const copy=make('div',null,'jz-intro-link-copy');copy.append(make('b',group.name),make('small','가격 보기'));
+  const arrow=make('span','↗','jz-intro-arrow');arrow.setAttribute('aria-hidden','true');
+  link.append(categoryIcon(group,'jz-intro-icon'),copy,arrow);
+  by('jz-intro-groups').append(link);
  }
  function priceBox(label,price,cls){
   const box=make('div',null,'jz-price '+cls);box.append(make('span',label),make('strong',price||'협의'));return box;
@@ -154,7 +155,8 @@
   const changed=lastPublicHash!==location.hash;lastPublicHash=location.hash;
   home.hidden=publicDetail;detail.hidden=!publicDetail;
   preview.classList.toggle('jz-on-detail',publicDetail);
-  detail.classList.toggle('jz-catalog-mode',inCatalog||inIntro);
+  detail.classList.toggle('jz-catalog-mode',inCatalog);
+  detail.classList.toggle('jz-immersive-mode',inIntro);
   catalog.hidden=!inCatalog;cleaningIntro.hidden=!inIntro;banner.hidden=legacy.hidden=inCatalog||inIntro;
   serviceNav.hidden=menuToggle.hidden=!publicDetail;
   if(changed){closeMenu();window.scrollTo(0,0);}
