@@ -61,7 +61,7 @@ jobs:
             case "$object" in map.html|map.js|map.css|map-config.js|roadview.html|roadview.js|roadview.css|roadview-config.js) continue;; esac
             test -f "public/$object" && test ! -L "public/$object"
             cache_args=()
-            case "$object" in app.js|style.css|index.html|test_page|test-page.css|test-page.js|test-page-property.webp) cache_args=(--cache-control 'no-cache, must-revalidate');; esac
+            case "$object" in app.js|style.css|index.html|test_page|test-page.css|test-page.js|test-page-property.webp|test-page-cleaning.webp) cache_args=(--cache-control 'no-cache, must-revalidate');; esac
             if [[ "$object" == test_page ]]; then cache_args+=(--content-type 'text/html; charset=utf-8'); fi
             aws s3 cp "public/$object" "s3://$BUCKET/$object" "${cache_args[@]}" --only-show-errors >/dev/null 2>&1 || {
               echo "Website asset upload failed: $object"
@@ -86,12 +86,14 @@ jobs:
           done
           curl --fail --silent --retry 3 --dump-header "$RUNNER_TEMP/test-page-headers.txt" --output /dev/null "${SITE_URL%/}/test_page"
           grep -Eiq "^content-type:[[:space:]]*text/html" "$RUNNER_TEMP/test-page-headers.txt"
-          # Verify the versioned facility image actually requested by browsers.
-          asset=$(node -e 'const css=require("fs").readFileSync("public/test-page.css","utf8");const match=css.match(/test-page-property\.webp\?v=\d+/);if(!match)process.exit(1);process.stdout.write(match[0])')
-          curl --fail --silent --retry 3 --header 'Cache-Control: no-cache' --dump-header "$RUNNER_TEMP/facility-photo-headers.txt" --output "$RUNNER_TEMP/facility-photo.webp" "${SITE_URL%/}/$asset"
-          cmp --silent public/test-page-property.webp "$RUNNER_TEMP/facility-photo.webp"
-          grep -Eiq "^content-type:[[:space:]]*image/webp" "$RUNNER_TEMP/facility-photo-headers.txt"
-          echo "Facility photo versioned HTTPS content and WebP type verified."
+          # Verify versioned service images actually requested by browsers.
+          for object in test-page-property.webp test-page-cleaning.webp; do
+            asset=$(node -e 'const css=require("fs").readFileSync("public/test-page.css","utf8");const start=css.indexOf(process.argv[1]+"?v=");if(start<0)process.exit(1);process.stdout.write(css.slice(start).split(String.fromCharCode(39))[0])' "$object")
+            curl --fail --silent --retry 3 --header 'Cache-Control: no-cache' --dump-header "$RUNNER_TEMP/photo-headers.txt" --output "$RUNNER_TEMP/$object" "${SITE_URL%/}/$asset"
+            cmp --silent "public/$object" "$RUNNER_TEMP/$object"
+            grep -Eiq "^content-type:[[:space:]]*image/webp" "$RUNNER_TEMP/photo-headers.txt"
+            echo "Versioned service photo HTTPS content and WebP type verified: $object"
+          done
           echo "Website and test page uploaded and HTTPS content verified."
       - name: Configure and publish optional map viewers
         env:
