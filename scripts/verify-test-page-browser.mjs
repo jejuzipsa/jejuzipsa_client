@@ -98,14 +98,16 @@ try{
   await until('document.querySelector(".jz-brand img").complete && document.querySelector(".jz-brand img").naturalWidth>0');
   const homeStyle=await run('({background:getComputedStyle(document.getElementById("jz-home")).backgroundImage,homeOpacity:getComputedStyle(document.getElementById("jz-home")).opacity,brandOpacity:getComputedStyle(document.querySelector(".jz-brand")).opacity,cardOpacity:[...document.querySelectorAll(".jz-card")].map(c=>getComputedStyle(c).opacity),cardImages:[...document.querySelectorAll(".jz-card")].map(c=>getComputedStyle(c,c.classList.contains("jz-bg-2")?"::before":null).backgroundImage)})');
   // CSSOM omits the default 180deg (to bottom) angle when serializing.
-  if(width<650)assert.match(homeStyle.background,/^linear-gradient\((?:180deg, )?rgba\(23, 43, 43, 0\.5\), rgba\(23, 43, 43, 0\.35\) 42%/);
-  else assert.match(homeStyle.background,/^linear-gradient\(90deg, rgba\(23, 43, 43, 0\.5\), rgba\(23, 43, 43, 0\.34\) 45%/);
+  if(width<650)assert.match(homeStyle.background,/^linear-gradient\((?:180deg, )?rgba\(41, 49, 61, 0\.5\), rgba\(41, 49, 61, 0\.35\) 42%/);
+  else assert.match(homeStyle.background,/^linear-gradient\(90deg, rgba\(41, 49, 61, 0\.5\), rgba\(41, 49, 61, 0\.34\) 45%/);
   assert.equal((homeStyle.background.match(/rgba\(255, 255, 255, 0\.2\)/g)||[]).length,2,'Exact 20% white photo layer');
-  assert.match(homeStyle.background,/test-page-hero\.webp/);
+  assert.ok(await run('document.getElementById("jz-home-photo").src.endsWith("/test-page-hero.webp")'));
   assert.equal(homeStyle.homeOpacity,'1');assert.equal(homeStyle.brandOpacity,'1');
   assert.deepEqual(homeStyle.cardOpacity,['1','1','1']);
   for(const name of ['management','property','cleaning'])assert.ok(homeStyle.cardImages.some(s=>s.includes('test-page-'+name+'.webp')));
-  assert.ok(await run('(async()=>{const img=new Image();img.src="/test-page-hero.webp";await img.decode();return img.naturalWidth>0&&img.naturalHeight>0})()'),'Original hero image decodes');
+  assert.ok(await run('(async()=>{const img=document.getElementById("jz-home-photo");await img.decode();window.__jzHomePhoto=img;return img.naturalWidth>0&&img.naturalHeight>0})()'),'Original persistent hero image decodes');
+  const heroRequests=await run('performance.getEntriesByName(document.getElementById("jz-home-photo").src).length');
+  assert.ok(await run('document.querySelector(".jz-brand img").src.endsWith("/dolhareubang-head.svg")'));
   assert.ok(homeStyle.cardImages[2].includes('test-page-property.webp?v=2'),'Facility card uses updated photo');
   assert.ok(await run('(async()=>{const img=new Image();img.src="/test-page-property.webp?v=2";await img.decode();return img.naturalWidth===1000&&img.naturalHeight===563})()'),'Facility photo decodes at intended dimensions');
   assert.ok(homeStyle.cardImages[1].includes('test-page-cleaning.webp?v=2'),'Cleaning card uses updated photo');
@@ -127,7 +129,18 @@ try{
   console.log('OVERLAY PASS '+width+'x'+height+': white 20%, original photo, opaque brand/cards, responsive gradient');
   // Customer catalog: category history, photos excluded, prices provisional and responsive disclosure.
   await run('document.querySelector(".jz-card.jz-bg-2").click()');
+  await until('!document.getElementById("jz-cleaning-intro").hidden && document.querySelectorAll(".jz-intro-price-link").length===4');
+  assert.ok(await run('document.getElementById("jz-catalog").hidden && document.getElementById("jz-case-photos").hidden && document.getElementById("jz-case-videos").hidden'));
+  assert.equal(await run('getComputedStyle(document.getElementById("jz-intro-groups")).gridTemplateColumns.split(" ").length'),width<980?2:4);
+  assert.ok(await run('document.documentElement.scrollWidth<=innerWidth && [...document.querySelectorAll(".jz-intro-icon use")].every(el=>el.getBBox().width>0)'));
+  assert.equal(await run('document.querySelectorAll("#jz-service-nav a").length'),3);
+  assert.ok(await run('document.querySelector(".jz-detail-brand img").src.endsWith("/dolhareubang-head.svg")'));
+  await run('document.querySelector(".jz-intro-price-link").click()');
   await until('!document.getElementById("jz-catalog").hidden && document.querySelectorAll(".jz-price-card").length===9');
+  assert.equal(await run('getComputedStyle(document.querySelector(".jz-category-button[aria-current=true]")).backgroundColor'),'rgb(223, 232, 241)');
+  await back();await until('!document.getElementById("jz-cleaning-intro").hidden');
+  await forward();await until('!document.getElementById("jz-catalog").hidden');
+
   assert.ok(await run('document.getElementById("jz-banner").hidden && document.getElementById("jz-legacy-content").hidden'));
   assert.deepEqual(await run('[...document.querySelectorAll(".jz-category-button")].map(a=>a.textContent)'),['공용부 정기청소','공용부 특별청소','건물 외부청소','호실별 청소']);
   assert.equal(await run('getComputedStyle(document.getElementById("jz-price-grid")).gridTemplateColumns.split(" ").length'),width<740?1:3);
@@ -163,10 +176,13 @@ try{
   await run('document.getElementById("jz-login-close").click()');
   await until('!document.getElementById("jz-login-dialog").open && location.hash==="#division-2-category-room" && !history.state?.jzLogin');
   if(width<740)await run('document.getElementById("jz-menu-toggle").click()');
-  await run('document.querySelectorAll("#jz-service-nav a")[3].click()');
-  await until('!document.getElementById("jz-company").hidden');
+  await run('document.querySelectorAll("#jz-service-nav a")[1].click()');
+  await until('!document.getElementById("jz-cleaning-intro").hidden');
   await run('document.querySelector(".jz-detail-brand").click()');
   await until('!document.getElementById("jz-home").hidden');
+  assert.ok(await run('document.getElementById("jz-home-photo")===window.__jzHomePhoto && window.__jzHomePhoto.complete && window.__jzHomePhoto.naturalWidth>0'));
+  assert.equal(await run('performance.getEntriesByName(window.__jzHomePhoto.src).length'),heroRequests,'No hero refetch on home return');
+  console.log('INTRO + HERO REUSE PASS '+width+'x'+height);
   assert.deepEqual([restoreRequests,sessionRequests],guestCounts,'Catalog navigation does not call auth APIs for guests');
   console.log('CLEANING CATALOG PASS '+width+'x'+height+': 46 items, category icons, prices, disclosure, navigation, login dialog, history');
   await run('document.querySelector(".jz-card").click()');

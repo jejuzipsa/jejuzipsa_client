@@ -50,9 +50,23 @@ test('public cleaning catalog retains four approved categories, no photos or dra
  assert.equal((groupSource.match(/^   \['/gm)||[]).length,46);
  assert.doesNotMatch(groupSource,/에어컨|세탁기|고독사|독극물|병원|\d{4,}/);
  assert.match(script,/price\|\|'협의'/);
- assert.match(script,/groupHash=group=>group===cleaningGroups\[0\]\?'#division-2'/);
+ assert.match(script,/groupHash=group=>'#division-2-category-'\+group.id/);
  assert.match(script,/card\.classList\.toggle\('jz-price-expanded',expanded\)/);
  assert.equal((shell.match(/<symbol id="jz-icon-/g)||[]).length,4);
- assert.doesNotMatch(shell.slice(shell.indexOf('id="jz-catalog"'),shell.indexOf('id="jz-company"')),/<img|<image|<script|<foreignObject/i);
- assert.match(read('scripts/build-test-page.mjs'),/test-page\.css\?v=8-cleaning-catalog/);
+ assert.doesNotMatch(shell.slice(shell.indexOf('id="jz-catalog"'),shell.indexOf('</section>',shell.indexOf('id="jz-catalog"'))),/<img|<image|<script|<foreignObject/i);
+ assert.match(read('scripts/build-test-page.mjs'),/test-page\.css\?v=9-cleaning-intro/);
+});
+
+test('public introduction, exact portal palette, shared head CI and persistent hero background',()=>{
+ const shell=read('scripts/test-page-shell.html'),css=read('public/test-page.css'),portal=read('public/style.css'),html=read('public/test_page'),script=read('public/test-page.js');
+ assert.ok(shell.indexOf('id="jz-home-photo"')<shell.indexOf('id="jz-home"'));
+ assert.match(html,/<link[^>]*rel="preload"[^>]*href="\/test-page-hero.webp"/);
+ assert.match(shell,/id="jz-home-photo"[^>]*fetchpriority="high"/);
+ assert.equal((shell.match(/src="\/assets\/brand\/dolhareubang-head.svg"/g)||[]).length,2);
+ for(const name of ['jz-cleaning-intro','jz-intro-groups','jz-case-photos','jz-case-videos'])assert.ok(shell.includes('id="'+name+'"'));
+ assert.doesNotMatch(shell,/id="jz-company"|회사소개/);
+ assert.match(script,/cleaningIntro.hidden=!inIntro/);
+ assert.match(script,/preview.classList.toggle\('jz-on-detail',publicDetail\)/);
+ for(const color of ['#e8edf3','#dfe8f1','#71849c']){assert.ok(portal.includes(color));assert.ok(css.includes(color));}
+ assert.doesNotMatch(css,/#263b35|#f8f7f2|#f6f3ed/i);
 });

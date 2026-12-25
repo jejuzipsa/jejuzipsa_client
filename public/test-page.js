@@ -24,7 +24,7 @@
   setSessionState('ready');
   if(dialog.open)enterManagement();
  });
- // Keep existing cleaning deep link (#division-2); public card order is independent of route ID.
+ // Cleaning public card opens introduction; category routes remain directly linkable.
  for(const i of [0,2,1]){
   const d=data[i];
   const button=make('button',null,'jz-card jz-bg-'+i);button.type='button';
@@ -90,12 +90,19 @@
    ['붙박이장·수납장 청소','수납장 내부와 외부 표면의 먼지를 정리합니다.','수납 물품 이동과 재질, 수량에 따라 범위를 협의합니다.']
   ]}
  ];
- const catalog=by('jz-catalog'),legacy=by('jz-legacy-content'),company=by('jz-company'),serviceNav=by('jz-service-nav'),menuToggle=by('jz-menu-toggle');
- const groupHash=group=>group===cleaningGroups[0]?'#division-2':'#division-2-category-'+group.id;
+ const catalog=by('jz-catalog'),legacy=by('jz-legacy-content'),cleaningIntro=by('jz-cleaning-intro'),serviceNav=by('jz-service-nav'),menuToggle=by('jz-menu-toggle');
+ const groupHash=group=>'#division-2-category-'+group.id;
  function categoryIcon(group,cls){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');svg.setAttribute('viewBox','0 0 480 480');svg.classList.add(cls);
   const use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href','#jz-icon-'+group.id);svg.append(use);return svg;
+ }
+ // One icon/description and an explicit price link for each approved group.
+ for(const group of cleaningGroups){
+  const card=make('article',null,'jz-intro-card');
+  const link=make('a','가격 보기 →','jz-intro-price-link');link.href=groupHash(group);link.setAttribute('aria-label',group.name+' 가격 보기');
+  card.append(categoryIcon(group,'jz-intro-icon'),make('h3',group.name),make('p',group.description),link);
+  by('jz-intro-groups').append(card);
  }
  function priceBox(label,price,cls){
   const box=make('div',null,'jz-price '+cls);box.append(make('span',label),make('strong',price||'협의'));return box;
@@ -139,24 +146,24 @@
   if(entered)return;
   const match=/^#division-([0-2])(?:-tab-([0-4]))?$/.exec(location.hash);
   const category=cleaningGroups.find(group=>location.hash===groupHash(group));
-  const selectedGroup=category||(match&&Number(match[1])===2?cleaningGroups[0]:null);
-  const about=location.hash==='#company';
-  const inCatalog=Boolean(selectedGroup),publicDetail=Boolean(match||selectedGroup||about);
+  // Version 1 linked #division-2-tab-1 to the first price list; retain that old deep link.
+  const selectedGroup=category||(location.hash==='#division-2-tab-1'?cleaningGroups[0]:null);
+  const inCatalog=Boolean(selectedGroup);
+  const inIntro=!inCatalog&&Boolean(match&&Number(match[1])===2);
+  const publicDetail=Boolean(match||inCatalog);
   const changed=lastPublicHash!==location.hash;lastPublicHash=location.hash;
   home.hidden=publicDetail;detail.hidden=!publicDetail;
-  detail.classList.toggle('jz-catalog-mode',inCatalog||about);
-  catalog.hidden=!inCatalog;company.hidden=!about;banner.hidden=legacy.hidden=inCatalog||about;
-  serviceNav.hidden=menuToggle.hidden=!(inCatalog||about);
-  detail.querySelector('.jz-detail-brand img').hidden=!(inCatalog||about);
+  preview.classList.toggle('jz-on-detail',publicDetail);
+  detail.classList.toggle('jz-catalog-mode',inCatalog||inIntro);
+  catalog.hidden=!inCatalog;cleaningIntro.hidden=!inIntro;banner.hidden=legacy.hidden=inCatalog||inIntro;
+  serviceNav.hidden=menuToggle.hidden=!publicDetail;
   if(changed){closeMenu();window.scrollTo(0,0);}
-  if(inCatalog||about){
-   for(const link of serviceNav.querySelectorAll('a')){
-    if(link.getAttribute('href')===(about?'#company':'#division-2'))link.setAttribute('aria-current','true');else link.removeAttribute('aria-current');
-   }
-   if(inCatalog)renderCatalog(selectedGroup);
-   return;
+  const activeDivision=inCatalog||inIntro?2:match?Number(match[1]):-1;
+  for(const link of serviceNav.querySelectorAll('a')){
+   if(link.getAttribute('href')==='#division-'+activeDivision)link.setAttribute('aria-current','true');else link.removeAttribute('aria-current');
   }
-  if(!match)return;
+  if(inCatalog){renderCatalog(selectedGroup);return;}
+  if(inIntro||!match)return;
   const i=Number(match[1]),d=data[i];
   banner.className='jz-banner jz-bg-'+i;banner.replaceChildren(make('h2',d[0]),make('p',d[1]));
   tabs.replaceChildren();
