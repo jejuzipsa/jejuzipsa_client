@@ -1324,11 +1324,15 @@ $('#ops-refresh').addEventListener('click',showOperations);
   for(const [key,label,max] of [['title','제목',120],['headline','대표 문구',240],['description','상세 설명',2000]]){
    const wrapper=make('label','',label),field=make(key==='description'?'textarea':'input');field.maxLength=max;field.style.width='100%';wrapper.append(field);dialog.append(wrapper);fields[key]=field;
   }
-  const preview=make('div','panel');preview.style.marginTop='16px';const heading=make('h2'),headline=make('p'),description=make('p');description.style.whiteSpace='pre-wrap';preview.append(heading,headline,description);
+  const preview=make('div','panel');preview.style.marginTop='16px';const heading=make('h2'),headline=make('p'),description=make('p');description.style.whiteSpace='pre-wrap';const photo=make('img');photo.alt='현재 홈페이지 배경 이미지';photo.style.width='100%';photo.style.aspectRatio='16 / 9';photo.style.objectFit='cover';preview.append(photo,heading,headline,description);
   const device=make('select');device.setAttribute('aria-label','미리보기 폭');
   for(const [value,label] of [['100%','PC 미리보기'],['390px','모바일 미리보기']]){const o=make('option','',label);o.value=value;device.append(o);}
   device.addEventListener('change',()=>{preview.style.maxWidth=device.value;});dialog.append(device,preview);
-  function render(){const p=cmsDraft[select.value];heading.textContent=p.title;headline.textContent=p.headline;description.textContent=p.description;}
+  function render(){const p=cmsDraft[select.value];heading.textContent=p.title;headline.textContent=p.headline;description.textContent=p.description;
+   const id={trust:'jz-management-title',cleaning:'jz-cleaning-title',facility:'jz-facility-title'}[select.value];
+   const source=id?document.getElementById(id)?.closest('.jz-cleaning-first')?.querySelector('.jz-landing-photo'):document.getElementById('jz-home-photo');
+   const src=source?.getAttribute('src');photo.hidden=!src;if(src&&photo.getAttribute('src')!==src)photo.src=src;
+  }
   function load(){for(const key of Object.keys(fields))fields[key].value=cmsDraft[select.value][key];render();}
   select.addEventListener('change',load);
   for(const [key,field] of Object.entries(fields))field.addEventListener('input',()=>{cmsDraft[select.value][key]=field.value;render();});
