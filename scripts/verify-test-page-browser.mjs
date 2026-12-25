@@ -7,7 +7,8 @@ import {join} from 'node:path';
 import assert from 'node:assert/strict';
 const publicDir=new URL('../public/',import.meta.url);
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
-const account={username:'fixture',role:'owner',roleLabel:'건물주'};
+let account={username:'fixture',role:'owner',roleLabel:'건물주'};
+const buildings=Array.from({length:6},(_,i)=>({id:i?'fixture'+i:'fixture',building_name:i?'검수용 건물 '+i:'검수용 건물',source:'aws',service_mask:4,total_units:1,vacant_units:0,unpaid:0,location:{source:'juso',e:910010+i*30,n:1501279}}));
 let sessionValid=false,buildingRequests=0,restoreRequests=0,sessionRequests=0,restoreGate=null,release;
 const fixture=http.createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
@@ -34,12 +35,24 @@ const fixture=http.createServer(async(req,res)=>{
  if(path==='/api/session'){
   sessionRequests++;
   if(req.headers.authorization!=='Bearer fixture.token.signature')return json({error:'LOGIN_REQUIRED'},401);
-  return json({account,sessionFeatures:{persistent:true}});
+  const view=new URL(req.url,'http://localhost').searchParams.get('view');
+  if(view==='operations')return json({asOf:'2026-12-25T00:00:00Z',assets:[]});
+  if(view==='members')return json({users:[],buildings:[]});
+  return json({account,sessionFeatures:{persistent:true,members:account.role==='site_admin'}});
  }
  if(path==='/api/buildings'){
   if(req.headers.authorization!=='Bearer fixture.token.signature')return json({error:'LOGIN_REQUIRED'},401);
-  buildingRequests++;return json({account,buildings:[{id:'fixture',building_name:'검수용 건물',source:'aws',service_mask:4,total_units:1,vacant_units:0,unpaid:0}]});}
- if(path==='/map.html'){res.writeHead(200,{'Content-Type':'text/html'});return res.end('Map fixture');}
+  buildingRequests++;return json({account,buildings});}
+ if(path==='/api/building'){
+  if(req.headers.authorization!=='Bearer fixture.token.signature')return json({error:'LOGIN_REQUIRED'},401);
+  const building=buildings.find(b=>b.id===new URL(req.url,'http://localhost').searchParams.get('id'));
+  if(!building)return json({error:'NOT_FOUND'},404);
+  return json({building:{...building,updated_at:'2026-12-25T00:00:00Z',units:[],monthly:[0],cleaning:[{day:'2026-12-25',category:'계단',status:'예정',memo:'fixture'}],rent_received:0,fee_received:0,rent_unpaid:0,fee_unpaid:0}});
+ }
+ if(path.endsWith('/records/facility-reports'))return json({schemaVersion:1,revision:1,payload:{posts:[{id:'fixture-report',day:'2026-12-25',kind:'청소',status:'완료',title:'검수 보고서',body:'테스트',room:'',writer:'fixture',created:'2026-12-25T00:00:00Z',video:''}]}});
+ if(path==='/roadview.html'){res.writeHead(200,{'Content-Type':'text/html'});return res.end('Roadview fixture');}
+ if(path==='/map.html'){res.writeHead(200,{'Content-Type':'text/html'});return res.end('<button id="navigate">길찾기</button><div id="menu" hidden></div><script src="/fixture-map.js"></script>');}
+ if(path==='/fixture-map.js'){res.writeHead(200,{'Content-Type':'text/javascript'});return res.end(`const menu=document.getElementById('menu');document.getElementById('navigate').onclick=()=>{menu.hidden=false;parent.postMessage({type:'JZ_MAP_MENU_OPEN',menu:{kind:'navigation',id:null}},location.origin)};addEventListener('message',e=>{if(e.origin===location.origin&&e.source===parent&&e.data.type==='JZ_MAP_MENU_RESTORE')menu.hidden=!e.data.menu;});parent.postMessage({type:'JZ_MAP_STATUS',state:'ready'},location.origin);`);}
  try{
   const name=path==='/'?'index.html':path.slice(1);
   if(name.includes('..'))throw Error('invalid path');
@@ -66,8 +79,11 @@ try{
  let id=0;const pending=new Map();
  socket.addEventListener('message',e=>{const result=JSON.parse(e.data);const callback=pending.get(result.id);if(callback){pending.delete(result.id);result.error?callback.reject(Error(JSON.stringify(result.error))):callback.resolve(result.result);}});
  function cdp(method,params={}){return new Promise((resolve,reject)=>{const key=++id;pending.set(key,{resolve,reject});socket.send(JSON.stringify({id:key,method,params}));});}
- async function run(expression){const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
+ async function run(expression){const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
  async function until(expression){for(let i=0;i<100;i++){try{if(await run(expression))return;}catch{}await wait(100);}throw Error('Timed out: '+expression);}
+ async function back(){await run('history.back()');}
+ async function forward(){await run('history.forward()');}
+ const visible=id=>'!document.getElementById('+JSON.stringify(id)+').hidden';
  await cdp('Page.enable');
  for(const [width,height] of [[1440,900],[390,844]]){
   await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<650});
@@ -81,7 +97,7 @@ try{
   await run('document.querySelector(".jz-card").click()');
   await until('!document.getElementById("jz-detail").hidden');
   await run('[...document.querySelectorAll("#jz-tabs button")].find(b=>b.textContent==="가격표").click()');
-  assert.match(await run('document.getElementById("jz-panel").textContent'),/실제 단가표/);
+  await until('document.getElementById("jz-panel").textContent.includes("실제 단가표")');
   await run('document.querySelector("#jz-detail [data-jz-login]").click()');
   await until('document.getElementById("jz-login-dialog").open && !document.getElementById("login").hidden');
   assert.ok(await run('document.getElementById("jz-login-dialog").getBoundingClientRect().width<=innerWidth'));
@@ -92,6 +108,43 @@ try{
   await run('document.getElementById("auth-otp").value="123456";document.getElementById("auth-submit").click()');
   await until('location.pathname==="/" && !document.getElementById("building-list").hidden && document.getElementById("building-grid").textContent.includes("검수용 건물")');
   assert.ok(await run('document.getElementById("jz-preview").hidden && !document.getElementById("jz-login-dialog").open'));
+  // Exercise native same-document traversals in both viewport configurations.
+  await back();await until('location.pathname==="/test_page" && !document.getElementById("jz-detail").hidden && !document.getElementById("jz-login-dialog").open');
+  await forward();await until('location.pathname==="/" && '+visible('building-list'));
+  await run('[...document.querySelectorAll(".building-page-button")].find(b=>b.textContent==="2").click()');
+  await until('document.querySelector("[aria-current=page]").textContent==="2"');
+  await run('document.querySelector(".building-card").click()');
+  await until(visible('dashboard')+' && '+visible('overview'));
+  await until('document.querySelector("#detail-location-map iframe") && document.querySelector("#detail-location-roadview iframe")');
+  const mapMenu='document.querySelector("#detail-location-map iframe").contentDocument.getElementById("menu")';
+  await until(mapMenu);
+  await run('document.querySelector("#detail-location-map iframe").contentDocument.getElementById("navigate").click()');
+  await until('history.state?.mapMenu?.kind==="navigation" && !'+mapMenu+'.hidden');
+  await back();await until(mapMenu+'.hidden');
+  await forward();await until('!'+mapMenu+'.hidden');
+  await back();await until(mapMenu+'.hidden');
+  await run('document.querySelector("[data-tab=cleaning]").click()');
+  await until('document.querySelector(".facility-post")');
+  await run('document.querySelector(".facility-post").click()');
+  await until('document.querySelector("#facility-board article")');
+  await back();await until('!document.querySelector("#facility-board article") && '+visible('cleaning'));
+  await forward();await until('document.querySelector("#facility-board article")');
+  await back();await until('!document.querySelector("#facility-board article")');
+  await run('document.querySelector(".clean-item").click()');
+  await until('document.getElementById("clean-dialog").open');
+  await back();await until('!document.getElementById("clean-dialog").open');
+  await forward();await until('document.getElementById("clean-dialog").open');
+  await back();await until('!document.getElementById("clean-dialog").open');
+  await back();await until(visible('overview'));
+  await back();await until(visible('building-list')+' && document.querySelector("[aria-current=page]").textContent==="2"');
+  await forward();await until(visible('dashboard')+' && '+visible('overview'));
+  await run('document.getElementById("profile-open").click()');
+  await until(visible('profile'));
+  await back();await until(visible('dashboard'));
+  await forward();await until(visible('profile'));
+  await back();await until(visible('dashboard'));
+  await back();await until(visible('building-list'));
+  console.log('NAV PASS '+width+'x'+height+': brochure/portal, list pagination, detail, facility, report, task dialog, profile back and forward');
   const baseline=buildingRequests;
   const beforeRestore=restoreRequests,beforeSession=sessionRequests;
   restoreGate=new Promise(r=>release=r);
@@ -134,12 +187,36 @@ try{
   assert.deepEqual([restoreRequests,sessionRequests],earlyBefore.map(n=>n+1),'Early click shares the one restore and session lookup');
   await run('document.getElementById("list-logout").click()');
   await until('!document.getElementById("login").hidden');
+  await back();await until('location.pathname==="/test_page"');
+  await forward();await until('location.pathname==="/" && '+visible('login'));
+  assert.ok(await run('document.getElementById("building-list").hidden && document.getElementById("dashboard").hidden'));
   await cdp('Page.navigate',{url:origin+'/test_page'});
   await until('location.pathname==="/test_page" && document.querySelectorAll("[data-jz-login]").length===2 && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("로그인"))');
   // A marker is never authentication: simulate a stale marker and revoked server session.
   await run('localStorage.setItem("jz-session-present","1")');
   await cdp('Page.reload');
   await until('document.querySelectorAll("[data-jz-login]").length===2 && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("로그인")) && localStorage.getItem("jz-session-present")===null');
+  account={username:'fixture',role:'site_admin',roleLabel:'사이트 관리자'};
+  await cdp('Page.navigate',{url:origin+'/'});
+  await until(visible('login'));
+  await run('document.getElementById("user").value="fixture";document.getElementById("password").value="fixture-password";document.querySelector("#login-form button").click()');
+  await until('!document.getElementById("auth-otp").hidden');
+  await run('document.getElementById("auth-otp").value="123456";document.getElementById("auth-submit").click()');
+  await until(visible('operations'));
+  await run('document.getElementById("ops-members").click()');
+  await until(visible('members-view'));
+  await back();await until(visible('operations'));
+  await forward();await until(visible('members-view'));
+  await back();await until(visible('operations'));
+  await run('document.getElementById("ops-buildings").click()');
+  await until(visible('building-list'));
+  await back();await until(visible('operations'));
+  await forward();await until(visible('building-list'));
+  await run('document.getElementById("list-logout").click()');
+  await until(visible('login'));
+  await back();await until('document.getElementById("operations").hidden && '+visible('login'));
+  account={username:'fixture',role:'owner',roleLabel:'건물주'};
+  console.log('ADMIN NAV PASS '+width+'x'+height+': operations, members, list, logout stale history');
   console.log('PASS: '+width+'x'+height+' — homepage, brochure, login error, OTP, session restore, reload, management, logout, revoked marker');
  }
 }finally{release?.();socket?.close();chrome.kill();fixture.close();await wait(200);await rm(profile,{recursive:true,force:true,maxRetries:3}).catch(()=>{});}

@@ -12,7 +12,8 @@ test('test homepage preserves portal markup and restores existing authentication
  assert.match(html,/data-auth-script="\.\/app\.js\?v=/);
  assert.doesNotMatch(html,/onclick=|<script>/);
  assert.match(script,/script\.src=dialog\.dataset\.authScript/);
- assert.match(script,/history\.replaceState\(history\.state,'','\/'\)/);
+ assert.match(script,/history\.pushState\(\{jzLogin:true\}/);
+ assert.match(script,/jz-leave-management/);
  assert.doesNotMatch(script,/fetch\(|localStorage|sessionStorage|Authorization|AccessToken/);
  assert.match(script,/authorizedView\(\)&&dialog\.open/);
  assert.match(script,/route\(\);initializeAuth\(\)/);

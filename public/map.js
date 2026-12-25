@@ -99,18 +99,20 @@ function navigationIcon(label){
  const tileAt=(e,n)=>Math.floor((e-origin[0])/res()/256)+':'+Math.floor((origin[1]-n)/res()/256);
  const safeRows=(items,web=false)=>Array.isArray(items)?items.filter(p=>(web?typeof p?.id==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(p.id):Number.isSafeInteger(p?.id)&&p.id>0)&&inRange(p.e,p.n)).map(p=>({id:p.id,e:p.e,n:p.n,name:String(p.name||'').slice(0,60),kind:String(p.kind||'').slice(0,40),owner:web?'':String(p.owner||'').slice(0,60),address:String(p.address||'').slice(0,250)})):[];
  const chooser=document.createElement('div');chooser.className='pin-chooser';chooser.hidden=true;map.append(chooser);
+ const menuSignal=(type,menu)=>{if(!nonce&&webPinsReceived&&window.parent!==window)window.parent.postMessage({type,menu},location.origin);};
  const closeChooser=()=>{chooser.hidden=true;chooser.replaceChildren();};
+ const dismissChooser=()=>{closeChooser();menuSignal('JZ_MAP_MENU_CLOSE');};
  const openPin=p=>{closeChooser();if(nonce)signal('open',String(p.id));else if(webPinsReceived&&window.parent!==window)window.parent.postMessage({type:'JZ_MAP_OPEN',id:p.id},location.origin);};
- function choosePin(p){
+ function choosePin(p,restore=false){
   if(p.members.length===1){openPin(p);return;}
   chooser.replaceChildren();const head=document.createElement('div');head.className='pin-chooser-head';
   const title=document.createElement('strong');title.textContent='같은 주소의 관리 물건 '+p.members.length+'개';
-  const close=document.createElement('button');close.type='button';close.textContent='닫기';close.onclick=closeChooser;head.append(title,close);chooser.append(head);
+  const close=document.createElement('button');close.type='button';close.textContent='닫기';close.onclick=dismissChooser;head.append(title,close);chooser.append(head);
   for(const member of p.members){const button=document.createElement('button');button.type='button';button.className='pin-choice';button.textContent=member.name+(member.kind?' '+member.kind:'');button.onclick=()=>openPin(member);chooser.append(button);}
-  chooser.hidden=false;close.focus();
+  chooser.hidden=false;close.focus();if(!restore)menuSignal('JZ_MAP_MENU_OPEN',{kind:'group',id:p.members[0].id});
  }
  for(const type of ['pointerdown','pointerup','pointermove','wheel'])chooser.addEventListener(type,e=>e.stopPropagation());
- chooser.addEventListener('keydown',e=>{if(e.key==='Escape')closeChooser();});
+ chooser.addEventListener('keydown',e=>{if(e.key==='Escape')dismissChooser();});
  function drawPins(){
   pins.replaceChildren();
   for(const p of groupAddressPins(rows)){
@@ -209,15 +211,23 @@ function navigationIcon(label){
   window.jzMap=Object.freeze({setPins:setDesktopPins,setAssign,fit,zoom(delta){if(delta===1||delta===-1)change(delta);}});
  }
  if(!nonce&&window.parent!==window)window.addEventListener('message',event=>{
-  if(event.origin!==location.origin||event.source!==window.parent||event.data?.type!=='JZ_MAP_PINS')return;
+  if(event.origin!==location.origin||event.source!==window.parent)return;
+  if(event.data?.type==='JZ_MAP_MENU_RESTORE'){
+   const menu=event.data.menu;closeChooser();
+   if(menu?.kind==='navigation')navigation(true,menu.id);
+   else if(menu?.kind==='group'){const group=groupAddressPins(rows).find(p=>p.members.length>1&&p.members.some(m=>m.id===menu.id));if(group)choosePin(group,true);}
+   return;
+  }
+  if(event.data?.type!=='JZ_MAP_PINS')return;
   closeChooser();rows=safeRows(event.data.pins,true);webPinsReceived=true;fit();
  });
- function navigation(){
-  closeChooser();
+ function navigation(restore=false,selected=null){
+  restore=restore===true;closeChooser();
   const heading=document.createElement('strong');heading.textContent='길찾기 · 목적지 선택';
-  const close=document.createElement('button');close.type='button';close.textContent='닫기';close.onclick=closeChooser;
+  const close=document.createElement('button');close.type='button';close.textContent='닫기';close.onclick=dismissChooser;
   const head=document.createElement('div');head.className='pin-chooser-head';head.append(heading,close);chooser.append(head);
   function show(p){
+   if(!restore)menuSignal('JZ_MAP_MENU_OPEN',{kind:'navigation',id:p.id});
    chooser.replaceChildren(head);heading.textContent=p.name+' · 길찾기';
    for(const [label,url] of navigationLinks(p)){
     if(label==='Apple 지도'&&!isAppleMobileDevice(navigator))continue;
@@ -238,7 +248,9 @@ function navigationIcon(label){
    const note=document.createElement('small');note.textContent='앱이 열리지 않으면 설치 후 다시 시도하거나 카카오맵·Google 지도 웹 링크를 이용하세요.';chooser.append(note);
    if(rows.length>1){const back=document.createElement('button');back.type='button';back.textContent='다른 건물 선택';back.onclick=navigation;chooser.append(back);}
   }
-  if(rows.length===1)show(rows[0]);else if(rows.length){for(const p of rows){const b=document.createElement('button');b.type='button';b.className='pin-choice';b.textContent=p.name+(p.address?' · '+p.address:'');b.onclick=()=>show(p);chooser.append(b);}}
+  if(!restore&&rows.length!==1)menuSignal('JZ_MAP_MENU_OPEN',{kind:'navigation',id:null});
+  const selection=rows.find(p=>p.id===selected);
+  if(selection)show(selection);else if(rows.length===1)show(rows[0]);else if(rows.length){for(const p of rows){const b=document.createElement('button');b.type='button';b.className='pin-choice';b.textContent=p.name+(p.address?' · '+p.address:'');b.onclick=()=>{restore=false;show(p);};chooser.append(b);}}
   else {const note=document.createElement('p');note.textContent='길찾기 가능한 건물 위치가 없습니다.';chooser.append(note);}
   chooser.hidden=false;close.focus();
  }

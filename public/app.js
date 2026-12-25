@@ -188,23 +188,88 @@ async function completeAwsLogin() {
 }
 const $=s=>document.querySelector(s), won=n=>Number(n).toLocaleString('ko-KR')+'원';
 let current=null,account=null,epoch=0,cleanView=null;
+// Navigation entries carry opaque view identifiers only; no credentials, report bodies or personal data.
 let navSession='',navBuilding='',navRestore=0;
+let navMapFrame=null;
 function portalHistory(view,extra={},replace=false){
  if(!account)return;
- if(!navSession){navSession=Date.now().toString(36)+Math.random().toString(36).slice(2);replace=true;}
+ const preview=document.body.classList.contains('jz-preview-mode');
+ if(preview&&!$('#jz-login-dialog')?.open)return;
+ if(!navSession){navSession=Date.now().toString(36)+Math.random().toString(36).slice(2);replace=!preview;}
  const state={jz:navSession,view,...extra};
  if(JSON.stringify(history.state)===JSON.stringify(state))return;
- history[replace?'replaceState':'pushState'](state,'',location.pathname+location.search);
+ ++navRestore;
+ // The preview login dialog is a real history entry; convert it to the portal without removing the brochure.
+ if(preview)replace=true;
+ history[replace?'replaceState':'pushState'](state,'',preview?'/':location.pathname+location.search);
 }
-window.addEventListener('popstate',async event=>{
- if(document.body.classList.contains('jz-preview-mode'))return;
- const state=event.state,token=++navRestore;
- if(!account||!navSession||state?.jz!==navSession){if(account)await showBuildings(true);return;}
- if(state.view==='list'){await showBuildings(true);return;}
- if(state.view==='building'){
-  if(navBuilding!==state.id||$('#dashboard').hidden){await openBuilding(state.id,true);if(token!==navRestore||navBuilding!==state.id||$('#dashboard').hidden)return;}
-  tab(state.tab||'overview',true);
+function portalState(){const state=history.state;return account&&navSession&&state?.jz===navSession?state:null;}
+function portalOverlay(extra,replace=false){
+ const state=portalState();if(!state)return;
+ const {jz,view,reportId,taskIndex,mapMenu,...base}=state;
+ portalHistory(view,{...base,...extra},replace);
+}
+function receiveMapMenu(event,pins){
+ const state=portalState();if(!state||!['building','list'].includes(state.view))return;
+ if(event.data?.type==='JZ_MAP_MENU_CLOSE'){if(state.mapMenu)history.back();return;}
+ const menu=event.data?.menu;
+ if(event.data?.type!=='JZ_MAP_MENU_OPEN'||!menu||!['navigation','group'].includes(menu.kind))return;
+ if(menu.id!=null&&!pins.some(p=>p.id===menu.id))return;
+ if(menu.kind==='group'&&menu.id==null)return;
+ portalOverlay({mapMenu:{kind:menu.kind,id:menu.id??null}},Boolean(state.mapMenu));
+}
+function restoreMapMenu(state){
+ if(navMapFrame)navMapFrame.contentWindow?.postMessage({type:'JZ_MAP_MENU_RESTORE',menu:state?.mapMenu||null},location.origin);
+}
+function restoreReport(state){
+ const s=facilityBoard;
+ if(!s||!facilityActive(s)||s.editor)return;
+ s.detail=state?.reportId?s.posts.find(p=>p.id===state.reportId)||null:null;
+ drawFacilityBoard(s);
+}
+function restoreOverlay(state){
+ restoreMapMenu(state);
+ if(state?.view==='building'&&state.tab==='cleaning'){
+  restoreReport(state);
+  const task=Number.isSafeInteger(state.taskIndex)&&cleanView?.items[state.taskIndex];
+  if(task)showTask(task,true);
  }
+}
+function leavePortalPreview(){
+ ++epoch;++navRestore;navBuilding='';unmountBuildingMap();unmountDetailLocation();clearCleaningDetail();clearMembers();
+ for(const id of ['#dashboard','#building-list','#operations','#profile'])$(id).hidden=true;
+ current=null;cleanView=null;buildingRows=[];buildingPage=1;
+ if(account){$('#login').hidden=true;$('#auth-loading').hidden=true;}
+}
+document.addEventListener('jz-leave-management',leavePortalPreview);
+window.addEventListener('popstate',async event=>{
+ const state=event.state,token=++navRestore;
+ if(document.body.classList.contains('jz-preview-mode'))return;
+ if(!account)return;
+ // Never replay entries from a different login. Old entries contain no authorization.
+ if(!navSession||state?.jz!==navSession){
+  if(account.role==='site_admin'&&awsPortalConfig)await showOperations(true);else await showBuildings(true);
+  return;
+ }
+ ++epoch;clearCleaningDetail();
+ if(state.view==='list'){
+  if($('#building-list').hidden)await showBuildings(true,state.page);
+  else renderBuildingPage(state.page);
+ }else if(state.view==='operations'&&account.role==='site_admin'&&awsPortalConfig){
+  if($('#operations').hidden)await showOperations(true);
+ }else if(state.view==='members'&&canManageMembers()){
+  if($('#members-view').hidden)await showMemberDirectory(true);
+ }else if(state.view==='profile'){
+  if($('#profile').hidden)await showProfile(true);
+ }else if(state.view==='building'){
+  if(navBuilding!==state.id||$('#dashboard').hidden){if(!buildingRows.length){await showBuildings(true);if(token!==navRestore||!account)return;}await openBuilding(state.id,true);}
+  if(token!==navRestore||navBuilding!==state.id||$('#dashboard').hidden)return;
+  const name=['overview','units','cleaning','reports'].includes(state.tab)?state.tab:'overview';
+  if($('#'+name)?.hidden!==false)tab(name,true);
+ }else{
+  if(account.role==='site_admin'&&awsPortalConfig)await showOperations(true);else await showBuildings(true);
+ }
+ if(token===navRestore)restoreOverlay(state);
 });
 function make(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
 // Selected-property location, using the authorized list projection only.
@@ -268,9 +333,10 @@ function mountDetailLocation(data){
  function roadFailure(){roadStatus.replaceChildren(make('p','','내장 로드뷰를 확인할 수 없습니다.'),fallback);roadStatus.hidden=false;}
  let mt,rt;
  const receive=event=>{
+  if(event.source===map.contentWindow&&event.origin===location.origin&&['JZ_MAP_MENU_OPEN','JZ_MAP_MENU_CLOSE'].includes(event.data?.type)){receiveMapMenu(event,[pin]);return;}
   if(event.source===map.contentWindow&&event.origin===location.origin&&event.data?.type==='JZ_MAP_STATUS'){
    const state=event.data.state;
-   if(state==='ready')map.contentWindow.postMessage({type:'JZ_MAP_PINS',pins:[pin]},location.origin);
+   if(state==='ready'){map.contentWindow.postMessage({type:'JZ_MAP_PINS',pins:[pin]},location.origin);restoreMapMenu(portalState());}
    const messages={ready:'지도 타일 연결 중…',ok:'',missing:'지도 인증 설정 확인 필요',failed:'지도 타일 수신 실패'};
    if(!Object.hasOwn(messages,state))return;
    if(state!=='ready')clearTimeout(mt);map.classList.add('is-ready');mapStatus.textContent=messages[state];
@@ -281,8 +347,8 @@ function mountDetailLocation(data){
   }
  };
  window.addEventListener('message',receive);
- detailLocationCleanup=()=>{window.removeEventListener('message',receive);clearTimeout(mt);clearTimeout(rt);map.remove();road.remove();};
- map.src='/map.html';road.src=url;
+ detailLocationCleanup=()=>{window.removeEventListener('message',receive);clearTimeout(mt);clearTimeout(rt);if(navMapFrame===map)navMapFrame=null;map.remove();road.remove();};
+ navMapFrame=map;map.src='/map.html';road.src=url;
  mapHost.append(map,mapStatus);roadHost.append(road,roadStatus);
  mt=setTimeout(()=>{mapStatus.textContent='지도 연결 실패';},12000);
  rt=setTimeout(roadFailure,22000);
@@ -679,7 +745,7 @@ function mountFacilityBoard(data){
  const s={id:data.id,account,posts:[],revision:0,editableIds:[],loaded:false,busy:false,filter:'전체',search:'',page:1,editor:null,detail:null,message:''};
  facilityBoard=s;$('#facility-board').hidden=false;
  const cached=facilityCache(s).get(s.id);
- if(cached&&Date.now()-cached.at<15000){Object.assign(s,cached,{loaded:true});drawFacilityBoard(s);return;}
+ if(cached&&Date.now()-cached.at<15000){Object.assign(s,cached,{loaded:true});const state=portalState();if(state?.reportId)s.detail=s.posts.find(p=>p.id===state.reportId)||null;drawFacilityBoard(s);return;}
  void loadFacilityBoard(s);
 }
 async function loadFacilityBoard(s){
@@ -689,7 +755,7 @@ async function loadFacilityBoard(s){
   let record;
   try{record=facilityRecord(await request(facilityPath(s.id)));}catch(e){if(e.status===404&&e.code==='RECORD_NOT_FOUND')record={revision:0,posts:[],editableIds:[]};else throw e;}
   if(!facilityActive(s))return;
-  s.posts=record.posts;s.revision=record.revision;s.editableIds=record.editableIds;s.loaded=true;s.message='';rememberFacility(s);
+  s.posts=record.posts;s.revision=record.revision;s.editableIds=record.editableIds;s.loaded=true;s.message='';const state=portalState();if(state?.reportId)s.detail=s.posts.find(p=>p.id===state.reportId)||null;rememberFacility(s);
  }catch{if(facilityActive(s)){facilityCache(s).delete(s.id);s.posts=[];s.editableIds=[];s.detail=null;s.message='보고서 조회 실패 · 다시 불러와 주세요.';}}
  finally{if(facilityActive(s)){s.busy=false;drawFacilityBoard(s);}}
 }
@@ -718,7 +784,7 @@ function drawFacilityBoard(s){
   const item=make('button','facility-post');item.type='button';
   const meta=make('div','facility-meta');meta.append(make('span','',facilityWorkDate(post.day)+' · '+post.kind+(facilityPlace(post)?' · '+facilityPlace(post):'')),make('span','facility-state',post.status));
   item.append(meta,make('strong','',facilityDisplayTitle(post)),make('small','muted',facilityWriterDate(post)+(post.photos?.length?' · 사진 '+post.photos.length+'장':'')));
-  item.disabled=s.busy;item.addEventListener('click',()=>{s.detail=post;s.editor=null;drawFacilityBoard(s);});
+  item.disabled=s.busy;item.addEventListener('click',()=>{portalOverlay({reportId:post.id});s.detail=post;s.editor=null;drawFacilityBoard(s);});
   list.append(item);
  }
  if(s.loaded&&!rows.length)list.append(make('p','muted','등록된 보고서가 없습니다.'));
@@ -731,7 +797,7 @@ function drawFacilityBoard(s){
   if(p.video){const a=make('a','','YouTube 영상 보기');a.href=p.video;a.target='_blank';a.rel='noopener noreferrer';box.append(a);}
   if(p.edited_at)box.append(make('p','muted','수정 '+new Date(p.edited_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})));
   if(s.loaded&&!s.busy&&facilityWritable()&&s.editableIds.includes(p.id))box.append(workButton('수정',()=>{s.editor={...p,photos:[...(p.photos||[])],edit:true,original:JSON.stringify(p),place:p.room?'호실':facilityPlaces.includes(p.location)?p.location:'기타',other:p.room?'':p.location||'',autoTitle:false};s.detail=null;drawFacilityBoard(s);host.scrollIntoView({block:'start'});}));
-  box.append(workButton('닫기',()=>{s.detail=null;drawFacilityBoard(s);}));host.append(box);
+  box.append(workButton('닫기',()=>{if(portalState()?.reportId)history.back();else{s.detail=null;drawFacilityBoard(s);}}));host.append(box);
  }
  if(s.editor)drawFacilityEditor(s,host);
 }
@@ -863,7 +929,7 @@ function restoreSignedOutHome(){
 }
 
 function resetLogin(message='',preserveMarker=false){
- navSession='';navBuilding='';navRestore++;history.replaceState(null,'',location.pathname+location.search+(document.body.classList.contains('jz-preview-mode')?location.hash:''));
+ navSession='';navBuilding='';navRestore++;if(!document.body.classList.contains('jz-preview-mode'))history.replaceState(null,'',location.pathname+location.search);document.dispatchEvent(new Event('jz-session-ended'));
  clearMembers();
  $('#myinfo-form').reset();$('#myinfo-panel').hidden=true;$('#myinfo-message').textContent='';
  $('#auth-loading').hidden=true;
@@ -967,9 +1033,10 @@ function renderMembers(){
  if(!memberPage.length&&!groups.size)title('현재 조회 결과에 회원이 없습니다.');
  $('#member-next').hidden=!memberCursor;
 }
-async function showMemberDirectory(){
+async function showMemberDirectory(restore=false){
  if(!awsPortalConfig||!canManageMembers())return;
- ++epoch;unmountDetailLocation();clearCleaningDetail();clearMembers();
+ if(restore!==true)portalHistory('members');
+ ++epoch;unmountBuildingMap();unmountDetailLocation();clearCleaningDetail();clearMembers();
  for(const id of ['#login','#dashboard','#profile','#building-list','#operations','#auth-loading'])$(id).hidden=true;
  $('#members-view').hidden=false;$('#member-panel').hidden=false;updateFooterAccount();
  $('#member-add').textContent=account.role==='site_admin'?'+ 메인관리자 발급':'+ 부관리자 / 건물주 발급';
@@ -1003,8 +1070,10 @@ async function changeMember(body,ask=false){
  if(done&&ticket===epoch){await loadMembers();$('#member-message').textContent=body.action==='create'?'회원 발급 완료. 등록한 비밀번호로 로그인하세요.':'회원 정보 처리 완료.';}
 }
 
-async function showOperations(){
- if(!awsPortalConfig||account?.role!=='site_admin')return showBuildings();
+async function showOperations(restore=false){
+ if(!awsPortalConfig||account?.role!=='site_admin')return showBuildings(restore);
+ if(restore!==true)portalHistory('operations');
+ unmountBuildingMap();
  const ticket=++epoch;
  unmountDetailLocation();clearCleaningDetail();
  for(const id of ['#login','#dashboard','#profile','#building-list'])$(id).hidden=true;
@@ -1057,7 +1126,7 @@ function renderBuildingPage(requested){
   const button=make('button','building-page-button'+(arrow?' building-page-arrow':''),label);button.type='button';button.disabled=disabled;
   button.setAttribute('aria-label',description);
   if(current)button.setAttribute('aria-current','page');
-  button.addEventListener('click',()=>renderBuildingPage(target));nav.append(button);
+  button.addEventListener('click',()=>{portalHistory('list',{page:target});renderBuildingPage(target);});nav.append(button);
  };
  add('«',1,'첫 페이지',page.page===1,false,true);
  add('‹',page.page-1,'이전 페이지',page.page===1,false,true);
@@ -1082,22 +1151,25 @@ function mountBuildingMap(){
  const pins=buildingRows.filter(b=>b.location?.source==='juso'&&Number.isFinite(b.location.e)&&Number.isFinite(b.location.n)).map(b=>({id:b.id,e:b.location.e,n:b.location.n,name:b.building_name,kind:pinServiceType(b.service_mask),address:b.address||''}));
  const receive=event=>{
   if(event.origin!==location.origin||event.source!==frame.contentWindow)return;
+  if(['JZ_MAP_MENU_OPEN','JZ_MAP_MENU_CLOSE'].includes(event.data?.type)){receiveMapMenu(event,pins);return;}
   if(event.data?.type==='JZ_MAP_OPEN'){if(!$('#building-list').hidden&&pins.some(p=>p.id===event.data.id))void openBuilding(event.data.id);return;}
   if(event.data?.type!=='JZ_MAP_STATUS')return;
   const state=event.data.state;
-  if(state==='ready')frame.contentWindow.postMessage({type:'JZ_MAP_PINS',pins},location.origin);
+  if(state==='ready'){frame.contentWindow.postMessage({type:'JZ_MAP_PINS',pins},location.origin);restoreMapMenu(portalState());}
   const messages={ready:'지도 타일 연결 중…',ok:pins.length===buildingRows.length?'':('주소·좌표 확인 필요 '+(buildingRows.length-pins.length)+'개'),missing:'서비스 지도 인증 설정 미완료',failed:'지도 타일 수신 실패 · 서비스 인증 또는 네트워크 확인'};
   if(!Object.hasOwn(messages,state))return;
   if(state!=='ready')clearTimeout(timer);frame.classList.add('is-ready');status.textContent=messages[state];
  };
  const unavailable=()=>{status.textContent='공용 지도 연결 실패 · 서비스 배포 및 인증 설정 확인';};
  window.addEventListener('message',receive);
- buildingMapCleanup=()=>{clearTimeout(timer);window.removeEventListener('message',receive);frame.remove();};
- frame.src='/map.html';host.append(frame);timer=setTimeout(unavailable,12000);
+ buildingMapCleanup=()=>{clearTimeout(timer);window.removeEventListener('message',receive);if(navMapFrame===frame)navMapFrame=null;frame.remove();};
+ navMapFrame=frame;frame.src='/map.html';host.append(frame);timer=setTimeout(unavailable,12000);
 }
 
 async function showBuildings(restore=false){
+ const requested=arguments[1]||1;
  restore=restore===true;
+ if(!restore)portalHistory('list',{page:1});
  unmountDetailLocation();clearMembers();$('#operations').hidden=true;
  clearCleaningDetail();
  const ticket=++epoch;$('#list-error').textContent='';
@@ -1109,13 +1181,14 @@ async function showBuildings(restore=false){
   }
   account=account&&account.username===data.account.username&&account.role===data.account.role?account:data.account;$('#members-open').hidden=!(awsPortalConfig&&account.role==='company_admin'&&sessionFeatures?.members);$('#operations-open').hidden=!(awsPortalConfig&&account.role==='site_admin');current=null;cleanView=null;$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#header-role').textContent=account.roleLabel;$('#header-role').hidden=false;$('#profile-open').hidden=false;$('#profile').hidden=true;$('#password-form').reset();$('#list-role').textContent=account.roleLabel;
   $('#auth-loading').hidden=true;$('#login').hidden=true;$('#dashboard').hidden=true;$('#building-list').hidden=false;updateFooterAccount();
-  buildingRows=data.buildings.slice();renderBuildingPage(1);mountBuildingMap();navBuilding='';if(!restore)portalHistory('list');
+  buildingRows=data.buildings.slice();renderBuildingPage(requested);mountBuildingMap();navBuilding='';if(!restore&&!portalState())portalHistory('list',{page:buildingPage});
  }catch(e){if(ticket!==epoch)return;resetLogin(e.message);}
 }
 async function openBuilding(id,restore=false){
+ if(!restore)portalHistory('building',{id,tab:'overview'});
  const ticket=++epoch;$('#list-error').textContent='';
- try{const data=await request('/api/building?id='+encodeURIComponent(id));if(ticket!==epoch)return;$('#mode').textContent=account.roleLabel+(data.building.source==='aws'?'':data.building.source==='pc-test'?' / PC 수신 테스트':' / 가상 데이터');$('#back-buildings').hidden=false;$('#logout').textContent='로그아웃';navBuilding=id;renderBuilding(data.building);if(!restore)portalHistory('building',{id,tab:data.building.source==='pc-test'?'cleaning':'overview'});}
- catch(e){if(ticket!==epoch)return;if(e.status===401)resetLogin(e.message);else $('#list-error').textContent=e.message;}
+ try{const data=await request('/api/building?id='+encodeURIComponent(id));if(ticket!==epoch)return;$('#mode').textContent=account.roleLabel+(data.building.source==='aws'?'':data.building.source==='pc-test'?' / PC 수신 테스트':' / 가상 데이터');$('#back-buildings').hidden=false;$('#logout').textContent='로그아웃';navBuilding=id;renderBuilding(data.building);if(!restore&&data.building.source==='pc-test')portalHistory('building',{id,tab:'cleaning'},true);}
+ catch(e){if(ticket!==epoch)return;if(e.status===401)resetLogin(e.message);else{if(!restore)portalHistory('list',{page:buildingPage},true);await showBuildings(true,buildingPage);$('#list-error').textContent=e.message;}}
 }
 $('#login-form').addEventListener('submit',async e=>{
  e.preventDefault();const btn=e.currentTarget.querySelector('button[type=submit]');if(btn.disabled)return;btn.disabled=true;$('#error').textContent='';
@@ -1243,13 +1316,16 @@ $('#ops-logout-all').addEventListener('click',async()=>{
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkActiveSession();});
 window.addEventListener('focus',()=>void checkActiveSession());
 setInterval(()=>void checkActiveSession(),60000);
-$('#profile-open').addEventListener('click',async()=>{
- clearMembers();
+async function showProfile(restore=false){
+ if(!account)return;
+ if(restore!==true)portalHistory('profile');
+ unmountBuildingMap();clearMembers();
  clearCleaningDetail();
  const ticket=++epoch;
  try{const data=await request('/api/session');if(ticket!==epoch)return;account=data.account;if(awsPortalConfig)sessionFeatures=data.sessionFeatures||null;$('#password-form').hidden=!!awsPortalConfig&&!sessionFeatures?.changePassword;$('#profile-user').textContent=account.username;$('#profile-role').textContent=account.roleLabel;$('#password-form').reset();$('#profile-error').textContent='';unmountDetailLocation();$('#login').hidden=true;$('#building-list').hidden=true;$('#dashboard').hidden=true;$('#operations').hidden=true;$('#profile').hidden=false;updateFooterAccount();$('#myinfo-panel').hidden=!(awsPortalConfig&&sessionFeatures?.myInfo);$('#myinfo-form').reset();$('#myinfo-message').textContent='';if(!$('#myinfo-panel').hidden){try{const result=await request('/api/session?view=myinfo');if(ticket===epoch)fillMyInfo(result.info);}catch(err){if(ticket===epoch)$('#myinfo-message').textContent='내 정보를 불러오지 못했습니다.';}}}
  catch(e){if(ticket===epoch)resetLogin(e.message);}
-});
+}
+$('#profile-open').addEventListener('click',()=>showProfile());
 function fillMyInfo(info){for(const key of ['contact','email','address'])$('#myinfo-'+key).value=info?.[key]||'';}
 $('#myinfo-form').addEventListener('submit',async event=>{
  event.preventDefault();if(!awsPortalConfig||!account||!sessionFeatures?.myInfo)return;
@@ -1310,7 +1386,8 @@ function taskTimeLabel(t){const start=taskTime(t),end=taskEnd(t);return start?(e
 function workTimeLabel(r){return r.time?(r.end?r.time+' – '+r.end:r.time):'종일';}
 function orderTasks(a,b){return a.day.localeCompare(b.day)||taskTime(a).localeCompare(taskTime(b))||cleanTitle(a).localeCompare(cleanTitle(b),'ko');}
 function clearCleaningDetail(){const dialog=$('#clean-dialog');if(dialog?.open)dialog.close();$('#clean-dialog-content')?.replaceChildren();}
-function showTask(t){
+function showTask(t,restore=false){
+ const index=cleanView?.items.indexOf(t);if(!restore&&index>=0)portalOverlay({taskIndex:index});
  const dialog=$('#clean-dialog'),body=$('#clean-dialog-content');
  body.replaceChildren(make('h3','',cleanTitle(t)),make('p','muted',t.day+' · '+taskTimeLabel(t)),make('span','clean-state '+(cleanStatus[t.status]||''),t.status));
  if(t.completed_at)body.append(make('p','muted','완료 '+String(t.completed_at).replace('T',' ').slice(0,16)));
@@ -1378,5 +1455,7 @@ $('#clean-all').addEventListener('click',()=>selectCleaningDay(todayKey()));
 $('#clean-span').addEventListener('change',()=>{if(cleanView){cleanView.span=Number($('#clean-span').value)||4;drawCleaning();}});
 $('#clean-back-days').addEventListener('click',()=>{if(cleanView)selectCleaningDay(shiftDay(cleanView.day,-cleanView.span));});
 $('#clean-forward-days').addEventListener('click',()=>{if(cleanView)selectCleaningDay(shiftDay(cleanView.day,cleanView.span));});
-$('#clean-dialog-close').addEventListener('click',clearCleaningDetail);
+function dismissCleaningDetail(){if(Number.isSafeInteger(portalState()?.taskIndex))history.back();else clearCleaningDetail();}
+$('#clean-dialog-close').addEventListener('click',dismissCleaningDetail);
+$('#clean-dialog').addEventListener('cancel',event=>{event.preventDefault();dismissCleaningDetail();});
 $('#clean-dialog').addEventListener('close',()=>$('#clean-dialog-content').replaceChildren());

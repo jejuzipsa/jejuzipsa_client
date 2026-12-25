@@ -17,7 +17,7 @@ function calendar(){
   scrollIntoView(){}
  }
  const $=id=>{if(!elements.has(id))elements.set(id,new El());return elements.get(id);};
- const ctx=vm.createContext({$,make:(...args)=>new El(...args),cleanView:null,Intl,Date,Map});
+ const ctx=vm.createContext({$,make:(...args)=>new El(...args),cleanView:null,Intl,Date,Map,portalOverlay:()=>{},portalState:()=>null});
  vm.runInContext(source.slice(source.indexOf('// Calendar is a read-only view')),ctx);
  return {ctx,$,run:code=>vm.runInContext(code,ctx)};
 }
