@@ -16,7 +16,7 @@ const criticalPreloads=[
 ].join('');
 const output=index.replace('<title>제주집사 | 건물주 전용 관리 서비스</title>','<title>제주집사 | 위탁관리 · 청소관리 · 시설물관리</title>')
  .replace('<link rel="stylesheet"',criticalPreloads+'<link rel="stylesheet"')
- .replace('</head>','<link rel="stylesheet" href="/test-page.css?v=12-first-paint"></head>')
+ .replace('</head>','<link rel="stylesheet" href="/test-page.css?v=13-cleaning-copy"></head>')
  .replace('<body>','<body class="jz-preview-mode">'+preview.replace('AUTH_SCRIPT_URL',authScript))
  .replace(script,'<script src="/test-page.js?v=12-first-paint" defer></script>');
 // The public root and legacy test URL are the same generated application.

@@ -148,6 +148,11 @@ try{
   await until('!document.getElementById("jz-cleaning-intro").hidden && document.querySelectorAll(".jz-intro-price-link").length===4');
   assert.ok(await run('document.getElementById("jz-catalog").hidden && document.getElementById("jz-detail").classList.contains("jz-immersive-mode") && !document.querySelector("#jz-cleaning-story a,#jz-cleaning-story button") && !document.getElementById("jz-cleaning-intro").textContent.includes("실제 청소 사례")'));
   assert.equal(await run('getComputedStyle(document.getElementById("jz-intro-groups")).gridTemplateColumns.split(" ").length'),1);
+  assert.equal(await run('document.querySelector(".jz-cleaning-lead").textContent'),'건물과 주택의 깨끗함을 위한 모든 관리.');
+  assert.equal(await run('document.querySelector(".jz-cleaning-description").textContent'),'공간의 특성을 파악하여 오염을 제거하는 맞춤 청소 서비스를 제공합니다.');
+  assert.ok(await run('(()=>{const a=document.querySelector(".jz-cleaning-lead"),b=document.querySelector(".jz-cleaning-description"),r=b.getBoundingClientRect();return parseFloat(getComputedStyle(a).fontSize)>parseFloat(getComputedStyle(b).fontSize)&&getComputedStyle(a).fontWeight==="700"&&getComputedStyle(b).fontWeight==="400"&&r.right<=innerWidth&&r.left>=0&&r.bottom<=innerHeight})()'),'Copy hierarchy and viewport fit');
+  console.log('CLEANING INTRO COPY PASS '+width+'x'+height);
+
   assert.deepEqual(await run('[...document.querySelectorAll(".jz-intro-price-link b")].map(a=>a.textContent)'),["건물 정기청소","건물 특별청소","건물 외부청소","주택 청소"]);
   assert.ok(await run('(async()=>{const photo=document.querySelector(".jz-cleaning-photo");await photo.decode();return photo.naturalWidth===1000&&getComputedStyle(photo).objectFit==="cover"})()'));
   assert.ok(await run('(()=>{const first=document.querySelector(".jz-cleaning-first").getBoundingClientRect(),links=[...document.querySelectorAll(".jz-intro-price-link")];return first.height>=innerHeight-1&&links.every(a=>a.getBoundingClientRect().bottom<=innerHeight+1&&a.getBoundingClientRect().top>=0)})()'),'Four price links fit initial viewport');

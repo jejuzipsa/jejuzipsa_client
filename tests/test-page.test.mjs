@@ -54,7 +54,7 @@ test('public cleaning catalog retains four approved categories, no photos or dra
  assert.match(script,/card\.classList\.toggle\('jz-price-expanded',expanded\)/);
  assert.equal((shell.match(/<symbol id="jz-icon-/g)||[]).length,4);
  assert.doesNotMatch(shell.slice(shell.indexOf('id="jz-catalog"'),shell.indexOf('</section>',shell.indexOf('id="jz-catalog"'))),/<img|<image|<script|<foreignObject/i);
- assert.match(read('scripts/build-test-page.mjs'),/test-page\.css\?v=12-first-paint/);
+ assert.match(read('scripts/build-test-page.mjs'),/test-page\.css\?v=13-cleaning-copy/);
 });
 
 test('immersive cleaning introduction, official fonts and CI, exact portal palette and persistent hero background',()=>{
@@ -142,4 +142,15 @@ test('public static browser cache is restricted to exact non-sensitive assets; H
   }
  }
  assert.equal(c.CacheBehaviors['Fn::If'][1].find(b=>b.PathPattern==='/api/session/*').ResponseHeadersPolicyId.Ref,'Headers');
+});
+
+test('approved cleaning introduction copy replaces only the old detail slogan',()=>{
+ const shell=read('scripts/test-page-shell.html'),css=read('public/test-page.css');
+ const intro=shell.slice(shell.indexOf('id="jz-cleaning-intro"'),shell.indexOf('id="jz-catalog"'));
+ assert.match(intro,/<p class="jz-cleaning-lead">건물과 주택의 깨끗함을 위한 모든 관리\.<\/p>/);
+ assert.match(intro,/<p class="jz-cleaning-description">공간의 특성을 파악하여 오염을 제거하는 맞춤 청소 서비스를 제공합니다\.<\/p>/);
+ assert.doesNotMatch(intro,/깨끗한 공간, 세심한 관리/);
+ assert.match(shell,/<small>깨끗한 공간, 세심한 관리<\/small>/);
+ assert.match(css,/jz-cleaning-lead\{[^}]*font-weight:700/);
+ assert.match(css,/jz-cleaning-description\{[^}]*font-weight:400/);
 });
