@@ -48,3 +48,7 @@ body.jz-preview-mode>header,body.jz-preview-mode>main,body.jz-preview-mode>foote
 
 /* Mobile cleaning card: retain the floor and cleaning head in the wide crop. */
 @media(max-width:650px){#jz-preview .jz-card.jz-bg-2{background-position:center bottom}}
+
+/* Mirror only the cleaning photo; reverse its overlay before mirroring so text remains readable. */
+#jz-preview .jz-card.jz-bg-2{isolation:isolate;background-image:none}
+#jz-preview .jz-card.jz-bg-2::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:linear-gradient(270deg,#142b25bb,#142b2533),url('/test-page-cleaning.webp?v=2');background-size:cover;background-position:inherit;transform:scaleX(-1)}
