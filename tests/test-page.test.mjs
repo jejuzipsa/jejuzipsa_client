@@ -54,7 +54,7 @@ test('public cleaning catalog retains four approved categories, no photos or dra
  assert.match(script,/card\.classList\.toggle\('jz-price-expanded',expanded\)/);
  assert.equal((shell.match(/<symbol id="jz-icon-/g)||[]).length,4);
  assert.doesNotMatch(shell.slice(shell.indexOf('id="jz-catalog"'),shell.indexOf('</section>',shell.indexOf('id="jz-catalog"'))),/<img|<image|<script|<foreignObject/i);
- assert.match(read('scripts/build-test-page.mjs'),/test-page\.css\?v=10-immersive-landing/);
+ assert.match(read('scripts/build-test-page.mjs'),/test-page\.css\?v=11-immersive-landing/);
 });
 
 test('immersive cleaning introduction, official fonts and CI, exact portal palette and persistent hero background',()=>{
@@ -67,6 +67,7 @@ test('immersive cleaning introduction, official fonts and CI, exact portal palet
  assert.match(shell,/class="jz-header-wordmark ci-wordmark">JEJUZIPSA/);
  assert.match(shell,/class="jz-brand-copy"><div class="jz-eyebrow">JEJU PROPERTY &amp; FACILITY CARE<\/div><h1 class="ci-wordmark">제주집사<\/h1><p>/);
  assert.match(css,/\.jz-brand h1\{font-family:'Jeju Hallasan','Jeju Gothic',sans-serif;[^}]*font-weight:400;font-synthesis:none/);
+ assert.match(css,/\.jz-header-wordmark\{font-family:'Jeju Hallasan','Jeju Gothic',sans-serif;[^}]*font-weight:400;font-synthesis:none/);
  assert.match(css,/\.jz-eyebrow\{font:12px Arial/);
  for(const name of ['jz-cleaning-intro','jz-intro-groups','jz-cleaning-story'])assert.ok(shell.includes('id="'+name+'"'));
  assert.doesNotMatch(shell,/id="jz-company"|회사소개|실제 청소 사례|jz-case-photos|jz-case-videos/);
