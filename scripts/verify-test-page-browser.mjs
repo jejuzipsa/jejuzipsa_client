@@ -110,6 +110,9 @@ try{
   assert.ok(await run('(async()=>{const img=new Image();img.src="/test-page-property.webp?v=2";await img.decode();return img.naturalWidth===1000&&img.naturalHeight===563})()'),'Facility photo decodes at intended dimensions');
   assert.ok(homeStyle.cardImages[1].includes('test-page-cleaning.webp?v=2'),'Cleaning card uses updated photo');
   assert.ok(await run('(async()=>{const img=new Image();img.src="/test-page-cleaning.webp?v=2";await img.decode();return img.naturalWidth===1000&&img.naturalHeight===563})()'),'Cleaning photo decodes at intended dimensions');
+  assert.ok(homeStyle.cardImages[0].includes('test-page-management.webp?v=2'),'Management card uses updated photo');
+  assert.ok(await run('(async()=>{const img=new Image();img.src="/test-page-management.webp?v=2";await img.decode();return img.naturalWidth===1000&&img.naturalHeight===563})()'),'Management photo decodes at intended dimensions');
+  console.log('MANAGEMENT PHOTO PASS '+width+'x'+height+': user-selected management image loaded');
   console.log('CLEANING PHOTO PASS '+width+'x'+height+': user-selected cleaning image loaded');
   console.log('FACILITY PHOTO PASS '+width+'x'+height+': tile replacement image loaded');
   console.log('OVERLAY PASS '+width+'x'+height+': white 20%, original photo, opaque brand/cards, responsive gradient');
