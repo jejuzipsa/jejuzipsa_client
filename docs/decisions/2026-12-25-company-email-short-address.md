@@ -3,3 +3,9 @@
 - 기존 jejuzipsa@jejuzipsa.kr 대신 zipsa@jejuzipsa.kr 사용 제안. 사용자 최종 확정 전.
 - 기존 Gmail 수신 연동 및 SMTP 발신 주소 유지 계획. 도메인 DNS의 MX, SPF, DKIM, DMARC 확인 및 웹 서비스 레코드 보존.
 - 이메일 개설 및 DNS 변경은 아직 미실시.
+
+## 2026-12-25 12:55:43 KST — 대표 이메일 확정 및 공개 DNS 검수
+- 사용자 명시 확정: zipsa@jejuzipsa.kr, 기존 Gmail 연결, 무료/저비용 우선, 유료 결제 전 승인. 연결 Gmail 계정 확인(개인 주소/자격증명 Git 미기록).
+- 공개 DNS read-only workflow 51720393655: AWS Route 53 NS 4개, A/AAAA 정상, MX·SPF ENODATA, _dmarc TXT ENOTFOUND. DKIM은 발신 업체가 제공할 selector 미발급 상태로 확인 불가. Route 53 private hosted-zone 목록·실제 설정 권한은 AWS 콘솔 HTTP 403, 현 환경 AWS CLI 미설치로 미확인. DNS 변경 없음, 기존 사이트 레코드 유지.
+- 무료 수신 ImprovMX(500건/일, SMTP 0), 무료 발신 SMTP2GO(1,000건/월, 200건/일; 가입시 회사 이메일 필요, 수신부터 연결 후 가입). 대안 AWS SES 사용량 과금(별도 승인 및 생산 접근 확인), ImprovMX 유료 SMTP(별도 승인). Gmail Send-as 외부 SMTP 지원 유지 확인. 참고: https://www.improvmx.com/pricing/ ; https://improvmx.com/guides/generic-dns-configuration/ ; https://www.smtp2go.com/pricing/ ; https://support.smtp2go.com/hc/en-gb/articles/12922807451289-Migrating-to-SMTP2GO-FAQ ; https://support.google.com/mail/answer/22370 ; https://support.google.com/mail/answer/17101213 .
+- 권장 무료 경로: 수신 공급사에서 alias 생성·전달 주소 검증 → Route 53 정확한 MX/TXT 추가(SPF 단일 레코드 유지, 기존 A/AAAA/NS/CNAME 유지) → SMTP2GO 가입 및 업체 발급 DKIM/Return-Path CNAME 검증 → DMARC p=none 초기 모니터링 후 강화 → Gmail Send-as/회신 주소 검증, 외부 송수신 및 SPF/DKIM/DMARC 확인. 실제 계정 생성, DNS 추가, SMTP/Gmail 연동 및 송수신은 미완료. 유료 결제 없음.
