@@ -651,11 +651,81 @@ function memberDirectory(){
  };
 }
 
+// Homepage CMS uses an isolated partition; never accepts account IDs from a request.
+const cmsKey=sk=>key('CMS#HOMEPAGE',sk);
+const cmsPages=['home','trust','cleaning','facility'];
+const cmsRevision=v=>Number.isSafeInteger(v)&&v>=0;
+function cmsValidate(input){
+  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length!==cmsPages.length)return null;
+  const content={};
+  for(const page of cmsPages){
+    const value=input[page];
+    if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==3)return null;
+    content[page]={};
+    for(const [field,max] of [['title',120],['headline',240],['description',2000]]){
+      const text=value[field];
+      if(typeof text!=='string'||text.length>max||(field!=='description'&&!text.trim()))return null;
+      content[page][field]=text;
+    }
+  }
+  return content;
+}
+function cmsPublic(active){
+  if(!active)return {version:0,content:null};
+  const content=cmsValidate(active.content);
+  if(!content||!cmsRevision(active.revision)||active.revision===0)throw Error('CMS_STORAGE_INVALID');
+  return {version:active.revision,content};
+}
+async function cmsAdmin(store,event,sub,now){
+  const activeKey=cmsKey('ACTIVE'),draftKey=cmsKey('DRAFT');
+  if(event.routeKey==='GET /api/session/homepage-cms'){
+    const [active,draft]=await Promise.all([store.get(activeKey),store.get(draftKey)]);
+    return reply(200,{published:cmsPublic(active),draft:draft?{revision:draft.revision,content:cmsValidate(draft.content),updatedAt:draft.updated_at}:null});
+  }
+  if(!originOK(event))return error(403,'ORIGIN_DENIED');
+  const body=decodeBody(event);
+  if(!body||!cmsRevision(body.expectedVersion)||body.expectedVersion===Number.MAX_SAFE_INTEGER)return error(400,'INVALID_CMS_REQUEST');
+  const active=await store.get(activeKey);
+  if((active?.revision??0)!==body.expectedVersion)return error(409,'VERSION_CONFLICT');
+  const timestamp=now();
+  if(body.action==='save-draft'){
+    const content=cmsValidate(body.content);
+    if(!content||!cmsRevision(body.draftRevision)||body.draftRevision===Number.MAX_SAFE_INTEGER)return error(400,'INVALID_CMS_CONTENT');
+    const revision=body.draftRevision+1;
+    const item={...draftKey,revision,content,actor:sub,updated_at:timestamp};
+    const audit={...cmsKey('DRAFT_AUDIT#'+revision),actor:sub,updated_at:timestamp};
+    // Check the active version as part of the transaction, not just the prior read.
+    if(!await store.writeSchedule([{item,previous:body.draftRevision}],audit,[{key:activeKey,revision:body.expectedVersion}]))return error(409,'VERSION_CONFLICT');
+    return reply(200,{revision,content,updatedAt:timestamp});
+  }
+  if(!['publish','restore'].includes(body.action)||body.confirm!==true)return error(400,'CONFIRM_REQUIRED');
+  let content,restoredFrom=null,checks=[];
+  if(body.action==='publish'){
+    if(!cmsRevision(body.draftRevision)||body.draftRevision===0)return error(400,'INVALID_CMS_REQUEST');
+    const draft=await store.get(draftKey);
+    if(draft?.revision!==body.draftRevision)return error(409,'VERSION_CONFLICT');
+    content=cmsValidate(draft.content);
+    checks=[{key:draftKey,revision:body.draftRevision}];
+  }else{
+    if(!cmsRevision(body.version)||body.version===0||body.version>body.expectedVersion)return error(400,'INVALID_RESTORE');
+    const previous=await store.get(cmsKey('VERSION#'+body.version));
+    if(!previous||previous.revision!==body.version)return error(404,'VERSION_NOT_FOUND');
+    content=cmsValidate(previous.content);restoredFrom=body.version;
+  }
+  if(!content)return error(400,'INVALID_CMS_CONTENT');
+  const revision=body.expectedVersion+1;
+  const publication={revision,content,actor:sub,updated_at:timestamp,restoredFrom};
+  const saved=await store.writeSchedule([{item:{...activeKey,...publication},previous:body.expectedVersion}],{...cmsKey('VERSION#'+revision),...publication},checks);
+  if(!saved)return error(409,'VERSION_CONFLICT');
+  return reply(200,cmsPublic(publication));
+}
+
 function createHandler(store, now = () => new Date().toISOString(), operations = null, sessions = null, members = null, resolveAddress = createAddressResolver(), searchAddress = createAddressSearch(), media = null) {
   return async event => {
     try {
       if(event.routeKey==='POST /api/session/restore')return sessions?await sessions.restore(event):error(503,'AUTH_STORAGE_UNAVAILABLE');
       if(event.routeKey==='POST /api/session/end')return sessions?await sessions.end(event):error(503,'AUTH_STORAGE_UNAVAILABLE');
+      if(event.routeKey==='GET /api/session/homepage-content')return reply(200,cmsPublic(await store.get(cmsKey('ACTIVE'))));
       const claims = event.requestContext?.authorizer?.jwt?.claims;
       if (claims?.token_use !== 'access' || !idIsValid(claims.sub)) return error(401,'LOGIN_REQUIRED');
       if(await isRevoked(store,claims))return error(401,'SESSION_REVOKED');
@@ -664,6 +734,10 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
       if(profileRevoked(profile,claims))return error(401,'SESSION_REVOKED');
       if(profile.parentSub){const parent=await parentFor(store,profile);if(!parent)return error(403,'FORBIDDEN');if(profileRevoked(parent,claims))return error(401,'SESSION_REVOKED');profile={...profile,parentCompanyIds:parent.companyIds||[]};}
       const account = accountView(profile, claims);
+      if(['GET /api/session/homepage-cms','POST /api/session/homepage-cms'].includes(event.routeKey)){
+        if(profile.role!=='site_admin')return error(403,'FORBIDDEN');
+        return await cmsAdmin(store,event,claims.sub,now);
+      }
       if(event.routeKey==='POST /api/address/search'){
         if(profile.role!=='company_admin')return error(403,'FORBIDDEN');
         const input=addressSearchInput(decodeBody(event));
@@ -909,3 +983,4 @@ module.exports.handler = async event => {
   }
   return handler(event);
 };
+
