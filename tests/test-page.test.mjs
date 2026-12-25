@@ -14,7 +14,11 @@ test('test homepage preserves portal markup and restores existing authentication
  assert.match(script,/script\.src=dialog\.dataset\.authScript/);
  assert.match(script,/history\.pushState\(\{jzLogin:true\}/);
  assert.match(script,/jz-leave-management/);
- assert.doesNotMatch(script,/fetch\(|localStorage|sessionStorage|Authorization|AccessToken/);
+ // The only network request in the brochure is the anonymous, read-only CMS projection.
+ assert.doesNotMatch(script,/localStorage|sessionStorage|Authorization|AccessToken/);
+ assert.equal((script.match(/\bfetch\(/g)||[]).length,1);
+ assert.match(script,/fetch\('\/api\/session\/homepage-content',\{credentials:'omit',cache:'no-store',signal:controller\.signal\}\)/);
+ assert.match(script,/node\.textContent=value/);
  assert.match(script,/authorizedView\(\)&&dialog\.open/);
  assert.match(script,/if\(isManagementEntry\(\)\)showManagementShell\(\);else route\(\);initializeAuth\(\)/);
  assert.match(script,/jz-session-ready/);
