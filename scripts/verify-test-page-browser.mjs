@@ -113,7 +113,8 @@ try{
   assert.ok(homeStyle.cardImages[0].includes('test-page-management.webp?v=2'),'Management card uses updated photo');
   assert.ok(await run('(async()=>{const img=new Image();img.src="/test-page-management.webp?v=2";await img.decode();return img.naturalWidth===1000&&img.naturalHeight===563})()'),'Management photo decodes at intended dimensions');
   const cropY=await run('[...document.querySelectorAll(".jz-card")].map(c=>getComputedStyle(c).backgroundPositionY.split(",").map(p=>p.trim()))');
-  assert.deepEqual(cropY,[['50%','50%'],width<=650?['100%','100%']:['50%','50%'],['50%','50%']],'Only mobile cleaning card is bottom-aligned');
+  // CSSOM may serialize identical positions for all background layers as a single value.
+  assert.ok(cropY.length===3&&cropY.every((layers,i)=>layers.length>0&&layers.every(p=>width<=650&&i===1?['100%','bottom'].includes(p):['50%','center'].includes(p))),'Only mobile cleaning card is bottom-aligned: '+JSON.stringify(cropY));
   console.log('CLEANING CROP PASS '+width+'x'+height+': '+JSON.stringify(cropY));
   console.log('MANAGEMENT PHOTO PASS '+width+'x'+height+': user-selected management image loaded');
   console.log('CLEANING PHOTO PASS '+width+'x'+height+': user-selected cleaning image loaded');
