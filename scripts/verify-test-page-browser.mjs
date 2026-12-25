@@ -52,7 +52,7 @@ const fixture=http.createServer(async(req,res)=>{
  if(path.endsWith('/records/facility-reports'))return json({schemaVersion:1,revision:1,payload:{posts:[{id:'fixture-report',day:'2026-12-25',kind:'청소',status:'완료',title:'검수 보고서',body:'테스트',room:'',writer:'fixture',created:'2026-12-25T00:00:00Z',video:''}]}});
  if(path==='/roadview.html'){res.writeHead(200,{'Content-Type':'text/html'});return res.end('Roadview fixture');}
  if(path==='/map.html'){res.writeHead(200,{'Content-Type':'text/html'});return res.end('<button id="navigate">길찾기</button><div id="menu" hidden></div><script src="/fixture-map.js"></script>');}
- if(path==='/fixture-map.js'){res.writeHead(200,{'Content-Type':'text/javascript'});return res.end(`const menu=document.getElementById('menu');document.getElementById('navigate').onclick=()=>{menu.hidden=false;parent.postMessage({type:'JZ_MAP_MENU_OPEN',menu:{kind:'navigation',id:null}},location.origin)};addEventListener('message',e=>{if(e.origin===location.origin&&e.source===parent&&e.data.type==='JZ_MAP_MENU_RESTORE')menu.hidden=!e.data.menu;});parent.postMessage({type:'JZ_MAP_STATUS',state:'ready'},location.origin);`);}
+ if(path==='/fixture-map.js'){res.writeHead(200,{'Content-Type':'text/javascript'});return res.end(`const menu=document.getElementById('menu');document.getElementById('navigate').onclick=()=>{menu.hidden=false;parent.postMessage({type:'JZ_MAP_MENU_OPEN',menu:{kind:'navigation',id:null}},location.origin)};addEventListener('message',e=>{if(e.origin===location.origin&&e.source===parent&&e.data.type==='JZ_MAP_MENU_RESTORE'){menu.hidden=!e.data.menu;document.body.dataset.restored='1';}});parent.postMessage({type:'JZ_MAP_STATUS',state:'ready'},location.origin);`);}
  try{
   const name=path==='/'?'index.html':path.slice(1);
   if(name.includes('..'))throw Error('invalid path');
@@ -192,7 +192,9 @@ try{
   await until(visible('dashboard')+' && '+visible('overview'));
   await until('document.querySelector("#detail-location-map iframe") && document.querySelector("#detail-location-roadview iframe")');
   const mapMenu='document.querySelector("#detail-location-map iframe").contentDocument.getElementById("menu")';
-  await until(mapMenu);
+  // The fixture posts ready on load, after which the parent queues its initial menu restore.
+  // Wait until the iframe has received that restore before simulating a user opening it.
+  await until('document.querySelector("#detail-location-map iframe")?.classList.contains("is-ready") && document.querySelector("#detail-location-map iframe").contentDocument.body.dataset.restored==="1" && '+mapMenu);
   await run('document.querySelector("#detail-location-map iframe").contentDocument.getElementById("navigate").click()');
   await until('history.state?.mapMenu?.kind==="navigation" && !'+mapMenu+'.hidden');
   await back();await until(mapMenu+'.hidden');
