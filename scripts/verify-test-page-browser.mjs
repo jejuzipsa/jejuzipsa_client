@@ -95,8 +95,9 @@ try{
   assert.deepEqual([restoreRequests,sessionRequests],guestCounts,'Guest startup needs no authentication API');
   await until('document.querySelector(".jz-brand img").complete && document.querySelector(".jz-brand img").naturalWidth>0');
   const homeStyle=await run('({background:getComputedStyle(document.getElementById("jz-home")).backgroundImage,homeOpacity:getComputedStyle(document.getElementById("jz-home")).opacity,brandOpacity:getComputedStyle(document.querySelector(".jz-brand")).opacity,cardOpacity:[...document.querySelectorAll(".jz-card")].map(c=>getComputedStyle(c).opacity),cardImages:[...document.querySelectorAll(".jz-card")].map(c=>getComputedStyle(c).backgroundImage)})');
-  assert.match(homeStyle.background,/linear-gradient\((?:90|180)deg,/);
-  assert.ok(homeStyle.background.includes(width<650?'180deg':'90deg'));
+  // CSSOM omits the default 180deg (to bottom) angle when serializing.
+  if(width<650)assert.match(homeStyle.background,/^linear-gradient\((?:180deg, )?rgba\(23, 43, 43, 0\.5\), rgba\(23, 43, 43, 0\.35\) 42%/);
+  else assert.match(homeStyle.background,/^linear-gradient\(90deg, rgba\(23, 43, 43, 0\.5\), rgba\(23, 43, 43, 0\.34\) 45%/);
   assert.equal((homeStyle.background.match(/rgba\(255, 255, 255, 0\.2\)/g)||[]).length,2,'Exact 20% white photo layer');
   assert.match(homeStyle.background,/test-page-hero\.webp/);
   assert.equal(homeStyle.homeOpacity,'1');assert.equal(homeStyle.brandOpacity,'1');
