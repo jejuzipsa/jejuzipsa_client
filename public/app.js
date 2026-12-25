@@ -172,7 +172,7 @@ async function completeAwsLogin() {
  if(!params.has('code')&&!params.has('error'))return false;
  const pending=JSON.parse(sessionStorage.getItem('jz-pkce')||'null');
  sessionStorage.removeItem('jz-pkce');
- history.replaceState(null,'',location.pathname);
+ history.replaceState(null,'','/?manage=1');
  if(!pending||params.get('state')!==pending.state||Date.now()-pending.at>600000||!params.get('code'))throw Error('로그인 요청을 확인할 수 없습니다. 다시 로그인해 주세요.');
  const endpoint=new URL('/oauth2/token',awsPortalConfig.loginOrigin);
  const body=new URLSearchParams({grant_type:'authorization_code',client_id:awsPortalConfig.clientId,
@@ -201,7 +201,7 @@ function portalHistory(view,extra={},replace=false){
  ++navRestore;
  // The preview login dialog is a real history entry; convert it to the portal without removing the brochure.
  if(preview)replace=true;
- history[replace?'replaceState':'pushState'](state,'',preview?'/':location.pathname+location.search);
+ history[replace?'replaceState':'pushState'](state,'',preview?'/?manage=1':location.pathname+location.search);
 }
 function portalState(){const state=history.state;return account&&navSession&&state?.jz===navSession?state:null;}
 function portalOverlay(extra,replace=false){

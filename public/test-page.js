@@ -10,6 +10,13 @@
  const home=by('jz-home'),detail=by('jz-detail'),banner=by('jz-banner'),tabs=by('jz-tabs'),panel=by('jz-panel');
  const preview=by('jz-preview'),dialog=by('jz-login-dialog'),host=by('jz-login-host'),status=by('jz-login-status');
  const loading=by('auth-loading'),login=by('login'),portalMain=login.parentElement,close=by('jz-login-close');
+ const publicTitle='제주집사 | 위탁관리 · 청소관리 · 시설물관리';
+ const managementUrl='/?manage=1';
+ // URL only chooses presentation. Authentication and role checks remain in app.js.
+ function isManagementEntry(){
+  const params=new URLSearchParams(location.search);
+  return params.get('manage')==='1'||params.get('site-admin')==='1'||params.has('code')||params.has('error');
+ }
  let entered=false,entering=false,sessionState='checking';
  const buttons=[...document.querySelectorAll('[data-jz-login]')];
  function setSessionState(state){
@@ -192,7 +199,7 @@
    document.title='제주집사 | 건물주 전용 관리 서비스';
    // Keep the very same authenticated app instance; do not copy or persist tokens.
    // The app converts the reserved dialog entry to the authenticated portal URL.
-   if(location.pathname!=='/')history.replaceState(history.state,'','/');
+   if(!isManagementEntry())history.replaceState(history.state,'',managementUrl);
    window.dispatchEvent(new Event('resize'));return;
   }
   if(authorizedView())setSessionState('ready');
@@ -212,16 +219,16 @@
  }
  function open(record=true){
   if(entered)return;
-  if(sessionState==='unavailable'){location.assign('/');return;}
-  if(!dialog.open){if(record!==false&&location.pathname==='/test_page'&&!history.state?.jzLogin)history.pushState({jzLogin:true},'',location.href);dialog.showModal();}
+  if(sessionState==='unavailable'){location.assign(managementUrl);return;}
+  if(!dialog.open){if(record!==false&&!isManagementEntry()&&!history.state?.jzLogin)history.pushState({jzLogin:true},'',location.href);dialog.showModal();}
   if(sessionState==='ready'){enterManagement();return;}
   // During restoration the existing loading panel is inside the dialog, not the page header.
   sync();
  }
  function initializeAuth(){
-  host.append(loading,login);
+  if(!entered)host.append(loading,login);
   const script=document.createElement('script');script.src=dialog.dataset.authScript;
-  script.addEventListener('error',()=>{setSessionState('unavailable');status.hidden=false;status.textContent='로그인 화면을 불러오지 못했습니다. 기존 로그인 페이지를 이용해 주세요.';});
+  script.addEventListener('error',()=>{setSessionState('unavailable');status.hidden=false;status.textContent='로그인 화면을 불러오지 못했습니다. 다시 시도해 주세요.';if(entered){by('auth-loading-message').textContent='로그인 화면을 불러오지 못했습니다. 새로고침해 주세요.';}});
   document.head.append(script);
  }
  function busy(){return Boolean(by('login-form').querySelector('button[type=submit]').disabled||by('auth-submit').disabled);}
@@ -241,20 +248,21 @@
  });
  window.addEventListener('pageshow',event=>{if(event.persisted&&!entered)location.reload();});
  document.addEventListener('jz-session-ended',()=>setSessionState('signed-out'));
+ function showManagementShell(){
+  entered=true;preview.hidden=true;document.body.classList.remove('jz-preview-mode');dialog.close();
+  portalMain.prepend(login);portalMain.prepend(loading);document.title='제주집사 | 건물주 전용 관리 서비스';
+ }
  window.addEventListener('popstate',event=>{
-  if(location.pathname==='/test_page'){
+  if(!isManagementEntry()){
    if(entered){
     entered=false;entering=false;preview.hidden=false;document.body.classList.add('jz-preview-mode');
-    document.title='제주집사 | 홈페이지 테스트';host.append(loading,login);
+    document.title=publicTitle;host.append(loading,login);
     document.dispatchEvent(new Event('jz-leave-management'));
    }
    if(event.state?.jzLogin){if(!dialog.open)dialog.showModal();}
    else if(dialog.open){dialog.close();if(!busy()){by('password').value='';by('auth-otp').value='';by('auth-new-password').value='';by('auth-confirm-password').value='';if(!by('auth-challenge').hidden)by('auth-cancel').click();}}
    route();
-  }else if(entered===false&&location.pathname==='/'){
-   entered=true;preview.hidden=true;document.body.classList.remove('jz-preview-mode');dialog.close();
-   portalMain.prepend(login);portalMain.prepend(loading);document.title='제주집사 | 건물주 전용 관리 서비스';
-  }
+  }else if(!entered){showManagementShell();}
  });
- window.addEventListener('hashchange',route);route();initializeAuth();
+ window.addEventListener('hashchange',route);if(isManagementEntry())showManagementShell();else route();initializeAuth();
 })();

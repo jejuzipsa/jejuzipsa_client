@@ -16,10 +16,10 @@ test('test homepage preserves portal markup and restores existing authentication
  assert.match(script,/jz-leave-management/);
  assert.doesNotMatch(script,/fetch\(|localStorage|sessionStorage|Authorization|AccessToken/);
  assert.match(script,/authorizedView\(\)&&dialog\.open/);
- assert.match(script,/route\(\);initializeAuth\(\)/);
+ assert.match(script,/if\(isManagementEntry\(\)\)showManagementShell\(\);else route\(\);initializeAuth\(\)/);
  assert.match(script,/jz-session-ready/);
  assert.match(script,/관리페이지 ↗/);
- assert.match(script,/location\.assign\('\/'\)/);
+ assert.match(script,/location\.assign\(managementUrl\)/);
  assert.equal((html.match(/data-jz-login>로그인 ↗/g)||[]).length,2);
  assert.doesNotMatch(html,/data-jz-login disabled/);
  assert.match(script,/jz-enter-management/);
@@ -81,4 +81,19 @@ test('immersive cleaning introduction, official fonts and CI, exact portal palet
  assert.match(script,/preview.classList.toggle\('jz-on-detail',publicDetail\)/);
  for(const color of ['#e8edf3','#dfe8f1','#71849c']){assert.ok(portal.includes(color));assert.ok(css.includes(color));}
  assert.doesNotMatch(css,/#263b35|#f8f7f2|#f6f3ed/i);
+});
+
+test('public root and test alias are identical; direct portal and OAuth callback remain explicit',()=>{
+ const html=read('public/index.html'),script=read('public/test-page.js'),app=read('public/app.js'),generator=read('scripts/build-test-page.mjs'),workflow=read('.github/workflows/aws-website.yml');
+ assert.equal(html,read('public/test_page'));
+ assert.match(generator,/portal-shell.html/);
+ assert.match(generator,/\['index.html','test_page'\]/);
+ assert.match(html,/<title>제주집사 \| 위탁관리 · 청소관리 · 시설물관리<\/title>/);
+ assert.doesNotMatch(html,/홈페이지 테스트/);
+ assert.match(script,/params.get\('manage'\)==='1'\|\|params.get\('site-admin'\)==='1'\|\|params.has\('code'\)\|\|params.has\('error'\)/);
+ assert.match(script,/if\(!isManagementEntry\(\)\)\{/);
+ assert.match(app,/preview\?'\/\?manage=1'/);
+ assert.match(app,/history.replaceState\(null,'','\/\?manage=1'\)/);
+ assert.match(app,/redirectUri=location.origin\+'\/'/);
+ assert.match(workflow,/\/\?manage=1/);
 });

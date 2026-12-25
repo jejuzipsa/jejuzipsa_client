@@ -88,8 +88,8 @@ try{
  for(const [width,height] of [[1440,900],[390,844]]){
   await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<650});
   const guestCounts=[restoreRequests,sessionRequests];
-  await cdp('Page.navigate',{url:origin+'/test_page'});
-  await until('location.pathname==="/test_page" && document.querySelectorAll(".jz-card").length===3');
+  await cdp('Page.navigate',{url:origin+'/'});
+  await until('location.pathname==="/" && location.search==="" && document.querySelectorAll(".jz-card").length===3 && !document.getElementById("jz-preview").hidden');
   assert.ok(await run('document.documentElement.scrollWidth<=innerWidth'));
   assert.deepEqual(await run('[...document.querySelectorAll(".jz-card b")].map(el=>el.textContent)'),['위탁관리','청소관리','시설물관리']);
   assert.ok(await run('!document.getElementById("jz-home").innerText.includes("내 물건 관리")'),'Internal property management not available without an implemented entitlement');
@@ -221,11 +221,11 @@ try{
   await run('document.getElementById("password").value="fixture-password";document.querySelector("#login-form button").click()');
   await until('!document.getElementById("auth-otp").hidden');
   await run('document.getElementById("auth-otp").value="123456";document.getElementById("auth-submit").click()');
-  await until('location.pathname==="/" && !document.getElementById("building-list").hidden && document.getElementById("building-grid").textContent.includes("검수용 건물")');
+  await until('location.pathname==="/" && location.search==="?manage=1" && !document.getElementById("building-list").hidden && document.getElementById("building-grid").textContent.includes("검수용 건물")');
   assert.ok(await run('document.getElementById("jz-preview").hidden && !document.getElementById("jz-login-dialog").open'));
   // Exercise native same-document traversals in both viewport configurations.
-  await back();await until('location.pathname==="/test_page" && !document.getElementById("jz-detail").hidden && !document.getElementById("jz-login-dialog").open');
-  await forward();await until('location.pathname==="/" && '+visible('building-list'));
+  await back();await until('location.pathname==="/" && location.search==="" && !document.getElementById("jz-detail").hidden && !document.getElementById("jz-login-dialog").open');
+  await forward();await until('location.pathname==="/" && location.search==="?manage=1" && '+visible('building-list'));
   await run('[...document.querySelectorAll(".building-page-button")].find(b=>b.textContent==="2").click()');
   await until('document.querySelector("[aria-current=page]").textContent==="2"');
   await run('document.querySelector(".building-card").click()');
@@ -291,7 +291,7 @@ try{
   await until('!document.getElementById("jz-home").hidden');
   const countsAfterReload=[restoreRequests,sessionRequests];
   await run('document.querySelector("#jz-home [data-jz-login]").click()');
-  await until('location.pathname==="/" && !document.getElementById("building-list").hidden && document.getElementById("building-grid").textContent.includes("검수용 건물")');
+  await until('location.pathname==="/" && location.search==="?manage=1" && !document.getElementById("building-list").hidden && document.getElementById("building-grid").textContent.includes("검수용 건물")');
   assert.deepEqual([restoreRequests,sessionRequests],countsAfterReload,'Management entry does not restore or check the session again');
   // A click during the slow restore opens the dialog immediately and cannot enter until verified.
   const earlyBefore=[restoreRequests,sessionRequests];
@@ -302,12 +302,12 @@ try{
   await until('document.getElementById("jz-login-dialog").open && document.getElementById("login").hidden');
   assert.ok(await run('document.getElementById("building-list").hidden'));
   release();restoreGate=null;
-  await until('location.pathname==="/" && !document.getElementById("building-list").hidden && document.getElementById("building-grid").textContent.includes("검수용 건물")');
+  await until('location.pathname==="/" && location.search==="?manage=1" && !document.getElementById("building-list").hidden && document.getElementById("building-grid").textContent.includes("검수용 건물")');
   assert.deepEqual([restoreRequests,sessionRequests],earlyBefore.map(n=>n+1),'Early click shares the one restore and session lookup');
   await run('document.getElementById("list-logout").click()');
   await until('!document.getElementById("login").hidden');
   await back();await until('location.pathname==="/test_page"');
-  await forward();await until('location.pathname==="/" && '+visible('login'));
+  await forward();await until('location.pathname==="/" && location.search==="?manage=1" && '+visible('login'));
   assert.ok(await run('document.getElementById("building-list").hidden && document.getElementById("dashboard").hidden'));
   await cdp('Page.navigate',{url:origin+'/test_page'});
   await until('location.pathname==="/test_page" && document.querySelectorAll("[data-jz-login]").length===2 && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("로그인"))');
@@ -316,12 +316,22 @@ try{
   await cdp('Page.reload');
   await until('document.querySelectorAll("[data-jz-login]").length===2 && [...document.querySelectorAll("[data-jz-login]")].every(b=>!b.disabled&&b.textContent.includes("로그인")) && localStorage.getItem("jz-session-present")===null');
   account={username:'fixture',role:'site_admin',roleLabel:'사이트 관리자'};
-  await cdp('Page.navigate',{url:origin+'/'});
-  await until(visible('login'));
+  await cdp('Page.navigate',{url:origin+'/?manage=1'});
+  await until(visible('login')+' && document.getElementById("jz-preview").hidden');
+  assert.ok(await run('document.getElementById("building-list").hidden&&document.getElementById("operations").hidden'));
+  await cdp('Page.navigate',{url:origin+'/?site-admin=1'});
+  await until(visible('login')+' && document.getElementById("jz-preview").hidden');
+  assert.ok(await run('document.getElementById("login-title").textContent==="사이트 관리자 로그인"'));
   await run('document.getElementById("user").value="fixture";document.getElementById("password").value="fixture-password";document.querySelector("#login-form button").click()');
   await until('!document.getElementById("auth-otp").hidden');
   await run('document.getElementById("auth-otp").value="123456";document.getElementById("auth-submit").click()');
   await until(visible('operations'));
+  await cdp('Page.navigate',{url:origin+'/?manage=1'});
+  await until(visible('operations')+' && document.getElementById("jz-preview").hidden');
+  await run('window.__beforePortalReload=true');
+  await cdp('Page.reload');
+  await until('!window.__beforePortalReload && '+visible('operations')+' && document.getElementById("jz-preview").hidden');
+  console.log('ROOT PROMOTION + DIRECT MANAGEMENT PASS '+width+'x'+height);
   await run('document.getElementById("ops-members").click()');
   await until(visible('members-view'));
   await back();await until(visible('operations'));
