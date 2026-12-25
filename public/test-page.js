@@ -31,10 +31,7 @@
   setSessionState('ready');
   if(dialog.open)enterManagement();
  });
- // Render the cards in initial HTML; only attach navigation on startup.
- for(const button of by('jz-cards').querySelectorAll('[data-jz-division]')){
-  button.addEventListener('click',()=>location.hash='division-'+button.dataset.jzDivision);
- }
+ // Public cards are native hash links, usable before JavaScript initializes.
  // The public catalog follows rows 1–46 of 제주집사_청소서비스_단가표_조정용(1).xlsx.
  // Item fields: name, brief description, scope note, optional one-time price, optional regular price.
  // No provisional spreadsheet prices are published; populate optional prices only after approval.
@@ -261,5 +258,5 @@
    route();
   }else if(!entered){showManagementShell();}
  });
- window.addEventListener('hashchange',route);if(isManagementEntry())showManagementShell();else route();initializeAuth();
+ window.addEventListener('hashchange',route);if(isManagementEntry())showManagementShell();else route();initializeAuth();preview.dataset.jzReady="1";
 })();

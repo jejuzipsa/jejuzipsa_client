@@ -54,7 +54,7 @@ test('public cleaning catalog retains four approved categories, no photos or dra
  assert.match(script,/card\.classList\.toggle\('jz-price-expanded',expanded\)/);
  assert.equal((shell.match(/<symbol id="jz-icon-/g)||[]).length,4);
  assert.doesNotMatch(shell.slice(shell.indexOf('id="jz-catalog"'),shell.indexOf('</section>',shell.indexOf('id="jz-catalog"'))),/<img|<image|<script|<foreignObject/i);
- assert.match(read('scripts/build-test-page.mjs'),/test-page\.css\?v=11-immersive-landing/);
+ assert.match(read('scripts/build-test-page.mjs'),/test-page\.css\?v=12-first-paint/);
 });
 
 test('immersive cleaning introduction, official fonts and CI, exact portal palette and persistent hero background',()=>{
@@ -121,7 +121,8 @@ test('first paint discovers fonts and photos before stylesheets and cards before
   assert.ok(beforeStyles.includes('as="image" href="/test-page-'+image+'"'));
  }
  assert.deepEqual([...shell.matchAll(/data-jz-division="(\d+)"><b>([^<]+)<\/b>/g)].map(m=>[m[1],m[2]]),[['0','위탁관리'],['2','청소관리'],['1','시설물관리']]);
- assert.match(js,/querySelectorAll\('\[data-jz-division\]'\)/);
+ assert.match(shell,/<a href="#division-0" class="jz-card jz-bg-0"/);
+ assert.match(js,/preview\.dataset\.jzReady="1"/);
  assert.doesNotMatch(js,/by\('jz-cards'\)\.append/);
 });
 
