@@ -1,0 +1,2 @@
+# 2026-12-25 10:38:19 KST — 길찾기 앱 아이콘 배포 검증 완료
+배포 커밋 f273c8930216da564bb7ceb504fd7d8cab7cf49a. Client portal CI 51702879342, AWS website deploy 51702879449 성공. 전체 자동 테스트 124/124, map-viewer 11/11(공식 artwork JPEG 디코딩, 5개 아이콘, 기존 링크와 Apple 모바일 분기 포함). 운영 홈페이지 및 지도/로드뷰 HTTPS 본문/헤더 검증 완료. 실제 고객 계정의 지도에서 아이콘 표시 및 기기별 앱 실행은 사용자 확인 필요. IAM/DNS/인증/고객 데이터 변경 없음. 참고 https://github.com/jejuzipsa/jejuzipsa_client/actions/runs/51702879449 . 기존 기록 보존.
