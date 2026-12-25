@@ -25,3 +25,13 @@
 
 ## 2026-12-25 12:30:34 KST — 위탁관리 이미지 교체 및 3종 확정
 - 사용자 지정 AI 생성 사진: 제주 돌담·한라산 풍경의 건물 앞에서 태블릿을 든 관리 담당자. 우측 하단 별 모양 표시 부분만 AI 보정·국소 합성, 나머지 사진 내용 및 구도 보존. 1000×563 WebP 87,830바이트. 기존 test-page-management.webp 키, 카드 및 상세 배너 재사용, 이미지 v=2·CSS v=5. 위탁관리/청소관리/시설물관리 세 대표 사진 모두 사용자 선택으로 확정; 실제 고객 건물이나 시공 사례의 증빙 사진이 아님. 기존 전체 배경 및 CI·메뉴 순서·로그인/OTP·권한 유지. 기존 자산 배포 허용 범위와 IAM 변경 없음. PC/모바일 이미지 URL·디코딩 회귀 및 버전 URL의 운영 HTTPS 바이트·Content-Type 검증. 검증 결과 별도 누적.
+
+## 2026-12-25 12:32:54 KST — 최종 3종 사진 AWS 검증 완료
+- 커밋 c52a6aea0b0bc58eba644150c252224cec35d0dd, AWS run 51717463120 및 Client portal CI 51717463035 성공. 128/128 테스트. PC 1440×900, 모바일 390×844 MANAGEMENT/CLEANING/FACILITY PHOTO PASS; 기존 인증 fixture 및 내비게이션 회귀 포함. 운영 로그:
+- 2026-12-25T03:32:26.6536378Z Versioned service photo HTTPS content and WebP type verified: test-page-management.webp
+- 2026-12-25T03:32:27.3551175Z Versioned service photo HTTPS content and WebP type verified: test-page-property.webp
+- 2026-12-25T03:32:28.0076090Z Versioned service photo HTTPS content and WebP type verified: test-page-cleaning.webp
+- 2026-12-25T03:32:28.0076923Z Website and test page uploaded and HTTPS content verified.
+- 2026-12-25T03:32:35.0308255Z Map same-origin embedding headers verified.
+- 2026-12-25T03:32:41.2061257Z Roadview same-origin embedding headers verified.
+- 실제 운영 HTTPS에서 세 versioned WebP 파일의 바이트 및 Content-Type 확인. 실제 스마트폰/운영 계정 직접 로그인 시각 검증은 미실시. 대표 이미지 합계 198,348바이트. 기존 메인 사진, 메뉴 기능, IAM 및 인증 변경 없음.
