@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {validateContent,createPublication,publicContent} from '../lib/homepage-cms.mjs';
+const content=()=>Object.fromEntries(['home','trust','cleaning','facility'].map(key=>[key,{title:key,headline:'제주집사',description:'설명'}]));
+const args=()=>({content:content(),expectedVersion:0,actor:'fixture',timestamp:'2026-12-25T00:00:00Z'});
+test('publication copies input and excludes audit from public payload',()=>{
+ const input=args(), p=createPublication(input);input.content.home.title='changed';
+ assert.equal(p.version,1);assert.equal(p.content.home.title,'home');
+ assert.deepEqual(Object.keys(publicContent(p)),['version','content']);
+});
+test('stale versions are rejected',()=>assert.throws(()=>createPublication({...args(),previousVersion:2}),/VERSION_CONFLICT/));
+test('restore creates a new version',()=>assert.equal(createPublication({...args(),previousVersion:3,expectedVersion:3,restoredFrom:1}).version,4));
+test('unknown fields and missing pages rejected',()=>{
+ const c=content();c.home.html='<script>';assert.throws(()=>validateContent(c),/UNKNOWN_FIELD/);
+ delete c.home;assert.throws(()=>validateContent(c),/MISSING_PAGE/);
+});
+test('oversized text and invalid audit rejected',()=>{
+ const c=content();c.home.title='x'.repeat(121);assert.throws(()=>validateContent(c),/INVALID_TEXT/);
+ assert.throws(()=>createPublication({...args(),actor:''}),/INVALID_AUDIT/);
+});
