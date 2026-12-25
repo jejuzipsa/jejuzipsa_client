@@ -138,9 +138,41 @@
  menuToggle.addEventListener('click',()=>{const expanded=menuToggle.getAttribute('aria-expanded')!=='true';menuToggle.setAttribute('aria-expanded',String(expanded));serviceNav.classList.toggle('jz-menu-open',expanded);});
  serviceNav.addEventListener('click',closeMenu);
  detail.addEventListener('keydown',event=>{if(event.key==='Escape'&&menuToggle.getAttribute('aria-expanded')==='true'){closeMenu();menuToggle.focus();}});
+ // The static approved brochure is the fallback, including when AWS is offline.
+ // Only the public projection is requested; no login cookie or token travels with it.
+ let cmsLoaded=false,cmsPending=null,cmsGeneration=0;
+ function applyCmsContent(content){
+  const roots={home:home.querySelector('.jz-brand-copy')};
+  for(const [key,id] of Object.entries({trust:'jz-management-title',cleaning:'jz-cleaning-title',facility:'jz-facility-title'}))roots[key]=by(id)?.closest('.jz-cleaning-title');
+  const updates=[];
+  for(const key of Object.keys(roots)){
+   const page=content?.[key],root=roots[key];
+   if(!page||!root)return false;
+   const selectors=key==='home'?['h1','.jz-eyebrow','p']:['h2','.jz-cleaning-lead','.jz-cleaning-description'];
+   for(const [i,field] of ['title','headline','description'].entries()){
+    const value=page[field],node=root.querySelector(selectors[i]);
+    if(!node||typeof value!=='string'||value.length>[120,240,2000][i]||(i<2&&!value.trim()))return false;
+    updates.push([node,value]);
+   }
+  }
+  for(const [node,value] of updates)node.textContent=value;
+  return true;
+ }
+ function loadPublishedCms(){
+  if(cmsLoaded||cmsPending)return;
+  const generation=cmsGeneration;
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),4000);
+  cmsPending=fetch('/api/session/homepage-content',{credentials:'omit',cache:'no-store',signal:controller.signal})
+   .then(res=>res.ok?res.json():null)
+   .then(data=>{if(generation===cmsGeneration&&data&&(data.version===0&&data.content===null||Number.isSafeInteger(data.version)&&data.version>0&&applyCmsContent(data.content)))cmsLoaded=true;})
+   .catch(()=>{/* keep approved static text */})
+   .finally(()=>{clearTimeout(timeout);cmsPending=null;if(generation!==cmsGeneration&&!entered)loadPublishedCms();});
+ }
+ document.addEventListener('jz-homepage-published',()=>{cmsGeneration++;cmsLoaded=false;if(!entered)loadPublishedCms();});
  let lastPublicHash=null;
  function route(){
   if(entered)return;
+  loadPublishedCms();
   const match=/^#division-([0-2])(?:-tab-([0-4]))?$/.exec(location.hash);
   const category=cleaningGroups.find(group=>location.hash===groupHash(group));
   // Version 1 linked #division-2-tab-1 to the first price list; retain that old deep link.
@@ -242,3 +274,4 @@
  });
  window.addEventListener('hashchange',route);if(isManagementEntry())showManagementShell();else route();initializeAuth();preview.dataset.jzReady="1";
 })();
+
