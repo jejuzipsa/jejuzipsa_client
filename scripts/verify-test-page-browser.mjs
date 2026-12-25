@@ -112,6 +112,9 @@ try{
   assert.ok(await run('(async()=>{const img=new Image();img.src="/test-page-cleaning.webp?v=2";await img.decode();return img.naturalWidth===1000&&img.naturalHeight===563})()'),'Cleaning photo decodes at intended dimensions');
   assert.ok(homeStyle.cardImages[0].includes('test-page-management.webp?v=2'),'Management card uses updated photo');
   assert.ok(await run('(async()=>{const img=new Image();img.src="/test-page-management.webp?v=2";await img.decode();return img.naturalWidth===1000&&img.naturalHeight===563})()'),'Management photo decodes at intended dimensions');
+  const cropY=await run('[...document.querySelectorAll(".jz-card")].map(c=>getComputedStyle(c).backgroundPositionY.split(",").map(p=>p.trim()))');
+  assert.deepEqual(cropY,[['50%','50%'],width<=650?['100%','100%']:['50%','50%'],['50%','50%']],'Only mobile cleaning card is bottom-aligned');
+  console.log('CLEANING CROP PASS '+width+'x'+height+': '+JSON.stringify(cropY));
   console.log('MANAGEMENT PHOTO PASS '+width+'x'+height+': user-selected management image loaded');
   console.log('CLEANING PHOTO PASS '+width+'x'+height+': user-selected cleaning image loaded');
   console.log('FACILITY PHOTO PASS '+width+'x'+height+': tile replacement image loaded');

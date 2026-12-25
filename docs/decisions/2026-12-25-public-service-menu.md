@@ -35,3 +35,6 @@
 - 2026-12-25T03:32:35.0308255Z Map same-origin embedding headers verified.
 - 2026-12-25T03:32:41.2061257Z Roadview same-origin embedding headers verified.
 - 실제 운영 HTTPS에서 세 versioned WebP 파일의 바이트 및 Content-Type 확인. 실제 스마트폰/운영 계정 직접 로그인 시각 검증은 미실시. 대표 이미지 합계 198,348바이트. 기존 메인 사진, 메뉴 기능, IAM 및 인증 변경 없음.
+
+## 2026-12-25 12:34:21 KST — 모바일 청소관리 카드 이미지 초점 조정
+- 사용자 모바일 캡처 확인: 가운데 기준 cover로 청소 헤드 및 바닥 하단이 잘림. 기존 650px 이하 반응형 구간에서 청소관리 카드(.jz-card.jz-bg-2)만 background-position:center bottom 지정, 원본 이미지의 아래쪽을 보존하고 위쪽을 더 잘라 청소 작업 동작을 강조. 위탁·시설 카드, PC 전체, 상세 배너, 원본 이미지, CI, 인증/OTP/권한 및 메뉴 순서 변경 없음. CSS URL v=6. PC/모바일 실제 CSS 계산값 회귀 검사 추가. 기존 AWS IAM 변경 없음. 검증 결과 별도 누적.

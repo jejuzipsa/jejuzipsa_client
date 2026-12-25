@@ -45,3 +45,6 @@ body.jz-preview-mode>header,body.jz-preview-mode>main,body.jz-preview-mode>foote
 #jz-login-dialog .jz-login-actions a{font-size:12px;color:#52645b}
 #jz-login-dialog input[type=password]{font-family:Arial,system-ui,sans-serif}
 @media(max-width:650px){#jz-home{--jz-home-shade:linear-gradient(180deg,rgba(23,43,43,.50),rgba(23,43,43,.35) 42%,rgba(23,43,43,.08))}#jz-preview .jz-header{padding:18px 6vw}#jz-preview .jz-hero{grid-template-columns:1fr;gap:24px;padding:3vh 6vw 4vh;align-content:center}#jz-preview .jz-brand img{width:64px;height:65px}#jz-preview h1{font-size:54px}#jz-preview .jz-brand p{font-size:15px}#jz-preview .jz-cards{gap:10px}#jz-preview .jz-card{min-height:100px;padding:16px}#jz-preview .jz-card b{font-size:22px}#jz-preview .jz-card small{font-size:12px}#jz-detail .jz-banner{padding:50px 6vw}#jz-detail .jz-banner h2{font-size:36px}}
+
+/* Mobile cleaning card: retain the floor and cleaning head in the wide crop. */
+@media(max-width:650px){#jz-preview .jz-card.jz-bg-2{background-position:center bottom}}
