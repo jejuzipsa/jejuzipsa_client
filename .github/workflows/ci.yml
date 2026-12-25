@@ -15,3 +15,10 @@ jobs:
       - run: node --check public/app.js
       - run: node --check server.mjs
       - run: npm test
+      - name: Verify CMS deployment template without deploying
+        if: github.ref == 'refs/heads/feature/homepage-cms'
+        run: node scripts/build-backend.mjs "$RUNNER_TEMP/cms-backend.json" && node scripts/build-test-page.mjs --check
+      - name: Verify CMS desktop and mobile with isolated browser fixtures
+        if: github.ref == 'refs/heads/feature/homepage-cms'
+        timeout-minutes: 5
+        run: node scripts/verify-test-page-browser.mjs
