@@ -1409,6 +1409,76 @@ $('#ops-refresh').addEventListener('click',showOperations);
   sectionPhoto.id='cms-section-file';sectionPhoto.type='file';sectionPhoto.accept=heroFile.accept;
   sectionImage.alt='콘텐츠 사진 미리보기';sectionImage.style.width='100%';sectionImage.style.maxHeight='180px';sectionImage.style.objectFit='contain';
   sectionFields.append(sectionImage,sectionPhoto);
+  const importOpen=make('button','secondary','현장 보고서 사진 불러오기');importOpen.type='button';
+  const importPanel=make('div','panel');importPanel.hidden=true;
+  const importBuilding=make('select'),importReport=make('select'),importPhoto=make('select');
+  for(const [el,id,label] of [[importBuilding,'cms-source-building','현장·건물'],[importReport,'cms-source-report','작업 보고서'],[importPhoto,'cms-source-photo','첨부 사진']]){
+   el.id=id;el.setAttribute('aria-label',label);el.style.width='100%';const field=make('label','',label);field.append(el);importPanel.append(field);
+  }
+  const importPreview=make('img');importPreview.alt='선택한 비공개 현장 사진';importPreview.style.width='100%';importPreview.style.maxHeight='240px';importPreview.style.objectFit='contain';importPreview.referrerPolicy='no-referrer';importPreview.hidden=true;
+  const importStage=make('select');importStage.id='cms-source-stage';importStage.setAttribute('aria-label','공개 사진 구분');
+  for(const [value,label] of [['','구분 없음'],['작업 전','작업 전'],['작업 후','작업 후']]){const option=make('option','',label);option.value=value;importStage.append(option);}
+  const importStatus=make('p','muted','보고서 제목·주소·작성자는 공개 페이지에 복사되지 않습니다.');importStatus.setAttribute('aria-live','polite');
+  const importButton=make('button','secondary','선택 사진을 초안에 복사');importButton.type='button';
+  const importClose=make('button','secondary','사진 선택 닫기');importClose.type='button';
+  importPanel.append(importPreview,importStage,importStatus,importButton,importClose);sectionFields.append(importOpen,importPanel);
+  let importTarget='',sourceRecord=null,sourcePhotos=[];
+  function sourceOptions(el,placeholder,rows=[]){el.replaceChildren();const empty=make('option','',placeholder);empty.value='';el.append(empty);for(const [id,label] of rows){const o=make('option','',label);o.value=id;el.append(o);}}
+  function clearSourcePhoto(){sourcePhotos=[];sourceOptions(importPhoto,'사진 선택');importPreview.hidden=true;importPreview.removeAttribute('src');}
+  function resetImport(){importPanel.hidden=true;importTarget='';sourceRecord=null;clearSourcePhoto();sourceOptions(importBuilding,'현장 선택');sourceOptions(importReport,'보고서 선택');importStage.value='';}
+  resetImport();
+  function importControls(){
+   const stopped=busy||!ready||importPanel.hidden;
+   importOpen.disabled=busy||!ready||currentSection()?.type!=='photo';
+   importBuilding.disabled=stopped;importReport.disabled=stopped||!sourceRecord;importPhoto.disabled=stopped||!sourcePhotos.length;importStage.disabled=stopped;
+   importClose.disabled=busy;
+   importButton.disabled=stopped||!importPhoto.value||importPreview.hidden||!importPreview.complete||!importPreview.naturalWidth||currentSection()?.id!==importTarget;
+  }
+  importPreview.addEventListener('load',()=>{if(!importPanel.hidden){importStatus.textContent='공개해도 되는 사진인지 직접 확인해 주세요.';importControls();}});
+  importPreview.addEventListener('error',()=>{if(!importPanel.hidden){importStatus.textContent='미리보기 실패 · 보고서를 다시 선택해 주세요.';importPreview.hidden=true;importControls();}});
+  importOpen.addEventListener('click',()=>run(async()=>{
+   if(currentSection()?.type!=='photo')return;
+   resetImport();importTarget=currentSection().id;importPanel.hidden=false;importStatus.textContent='현장 목록을 불러오는 중…';
+   const rows=[],seen=new Set();let next=null;
+   do{
+    const data=await request('/api/buildings'+(next?'?after='+encodeURIComponent(next):''));if(!alive()||importPanel.hidden)return;
+    if(!Array.isArray(data.buildings))throw Error('현장 목록을 불러오지 못했습니다.');
+    rows.push(...data.buildings);next=data.next;if(next){if(seen.has(next))throw Error('현장 목록을 불러오지 못했습니다.');seen.add(next);}
+   }while(next);
+   sourceOptions(importBuilding,'현장 선택',rows.map(b=>[b.id,b.building_name]));importStatus.textContent=rows.length?'현장을 선택해 주세요.':'등록된 현장이 없습니다.';
+  }));
+  importBuilding.addEventListener('change',()=>run(async()=>{
+   sourceRecord=null;sourceOptions(importReport,'보고서 선택');clearSourcePhoto();if(!importBuilding.value)return;
+   let record;
+   try{record=facilityRecord(await request(facilityPath(importBuilding.value)));}catch(e){if(e.status===404){importStatus.textContent='등록된 보고서가 없습니다.';return;}throw e;}
+   if(!alive()||importPanel.hidden)return;sourceRecord=record;
+   const rows=record.posts.filter(p=>p.photos?.length).sort((a,b)=>b.day.localeCompare(a.day));
+   sourceOptions(importReport,'보고서 선택',rows.map(p=>[p.id,p.day+' · '+p.title]));importStatus.textContent=rows.length?'사진이 있는 보고서를 선택해 주세요.':'첨부 사진이 있는 보고서가 없습니다.';
+  }));
+  importReport.addEventListener('change',()=>run(async()=>{
+   clearSourcePhoto();const post=sourceRecord?.posts.find(p=>p.id===importReport.value);if(!post)return;
+   const data=await request(mediaPath(importBuilding.value)+'?postId='+encodeURIComponent(post.id));
+   if(!alive()||importPanel.hidden)return;
+   if(!Array.isArray(data.photos))throw Error('사진을 불러오지 못했습니다.');
+   sourcePhotos=data.photos.filter(p=>post.photos.includes(p.id)&&typeof p.full==='string');sourceOptions(importPhoto,'사진 선택',sourcePhotos.map((p,i)=>[p.id,'사진 '+(i+1)]));importStatus.textContent='미리 볼 사진을 선택해 주세요.';
+  }));
+  importPhoto.addEventListener('change',()=>{
+   const photo=sourcePhotos.find(p=>p.id===importPhoto.value);importPreview.hidden=true;importPreview.removeAttribute('src');
+   if(photo){importPreview.hidden=false;importPreview.src=photo.full;importStatus.textContent='미리보기 로딩 중…';}importControls();
+  });
+  importClose.addEventListener('click',()=>{resetImport();importControls();});
+  dialog.addEventListener('close',()=>{resetImport();importControls();});
+  importButton.addEventListener('click',()=>{
+   const row=currentSection(),photo=sourcePhotos.find(p=>p.id===importPhoto.value);
+   if(!row||row.id!==importTarget||!photo||!sourceRecord||importButton.disabled)return;
+   if(!confirm('사진 속 얼굴, 차량번호, 집주소 등 개인정보와 공개 권한을 확인했나요? 선택 사진만 홍보용으로 별도 복사되며 게시 전에는 공개되지 않습니다. 원본을 삭제해도 공개 복사본은 홈페이지 관리에서 따로 제거해야 합니다.'))return;
+   run(async()=>{
+    const result=await request('/api/session/homepage-cms',{action:'import-report-image',approved:true,buildingId:importBuilding.value,postId:importReport.value,photoId:photo.id,reportRevision:sourceRecord.revision});
+    if(!alive()||currentSection()!==row)return;
+    row.asset=result.id;if(importStage.value&&!row.title)row.title=importStage.value;resetImport();mediaChanged(true);statusText('사진을 초안에 복사했습니다. 초안 저장 후 게시해야 공개됩니다.');
+   });
+  });
+
   const currentMedia=()=>cmsDraft.media[mediaPage.value];
   const currentSection=()=>currentMedia().sections.find(row=>row.id===sectionList.value);
   const defaultHero=page=>page==='home'?document.getElementById('jz-home-photo'):document.getElementById({trust:'jz-management-title',cleaning:'jz-cleaning-title',facility:'jz-facility-title'}[page])?.closest('.jz-cleaning-first')?.querySelector('.jz-landing-photo');
@@ -1437,7 +1507,8 @@ $('#ops-refresh').addEventListener('click',showOperations);
   }
   function loadSection(){
    const row=currentSection();sectionFields.hidden=!row;
-   if(!row)return;
+   if(!row){resetImport();return;}
+   if(row.id!==importTarget||row.type!=='photo')resetImport();importOpen.hidden=row.type!=='photo';
    sectionTitle.value=row.title;sectionCaption.value=row.caption;
    sectionVideo.parentElement.hidden=row.type!=='video';sectionVideo.value=row.type==='video'?(row.asset||''):'';
    sectionPhoto.hidden=row.type!=='photo';sectionImage.hidden=row.type!=='photo';
@@ -1505,6 +1576,7 @@ $('#ops-refresh').addEventListener('click',showOperations);
   sectionPhoto.addEventListener('change',()=>{const file=sectionPhoto.files[0];sectionPhoto.value='';uploadMedia(file,currentSection(),'asset');});
   function mediaControls(){
    const disabled=busy||!ready;const page=currentMedia(),row=currentSection(),i=page.sections.indexOf(row);
+   importControls();
    for(const el of [mediaPage,heroFile,heroReset,sectionList,sectionKind,sectionTitle,sectionCaption,sectionVideo,sectionPhoto])el.disabled=disabled;
    addSection.disabled=disabled||mediaPage.value==='home'||page.sections.length>=6;removeSection.disabled=disabled||!row;moveUp.disabled=disabled||i<1;moveDown.disabled=disabled||i<0||i>=page.sections.length-1;heroReset.disabled=disabled||!page.hero;
   }

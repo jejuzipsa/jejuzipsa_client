@@ -13,14 +13,16 @@ const buildings=Array.from({length:6},(_,i)=>({id:i?'fixture'+i:'fixture',buildi
 let sessionValid=false,buildingRequests=0,restoreRequests=0,sessionRequests=0,restoreGate=null,release;
 // Run CMS requests through the real AWS route handler with an isolated memory store.
 const cmsItems=new Map(),cmsImages=new Map(),cmsId=k=>k.pk+'/'+k.sk;
+const fixturePhoto='a'.repeat(32);
+const fixtureReport={schemaVersion:1,revision:1,payload:{posts:[{id:'fixture-report',day:'2026-12-25',kind:'청소',status:'완료',title:'검수 보고서',body:'테스트',room:'',writer:'fixture',created:'2026-12-25T00:00:00Z',video:'',photos:[fixturePhoto]}]}};
 const cmsHandler=portal.createHandler({
- get:k=>k.pk==='ACCOUNT'?{active:true,role:account.role}:structuredClone(cmsItems.get(cmsId(k))),
+ get:k=>k.pk==='ACCOUNT'?{active:true,role:account.role}:k.pk==='BUILDING'&&k.sk==='fixture'?buildings[0]:k.pk==='BUILDING#fixture'&&k.sk==='RECORD#facility-reports'?structuredClone(fixtureReport):structuredClone(cmsItems.get(cmsId(k))),
  async insertOnce(item){if(cmsItems.has(cmsId(item)))return false;cmsItems.set(cmsId(item),structuredClone(item));return true;},
  async writeSchedule(entries,receipt,checks){
   if(cmsItems.has(cmsId(receipt))||entries.some(e=>(cmsItems.get(cmsId(e.item))?.revision??0)!==e.previous)||checks.some(e=>(cmsItems.get(cmsId(e.key))?.revision??0)!==e.revision))return false;
   for(const {item} of entries)cmsItems.set(cmsId(item),structuredClone(item));cmsItems.set(cmsId(receipt),structuredClone(receipt));return true;
  }
-},undefined,null,null,null,undefined,undefined,{cmsUpload:async(id,bytes)=>cmsImages.set(id,bytes),cmsRead:async id=>cmsImages.get(id)});
+},undefined,null,null,null,undefined,undefined,{cmsUpload:async(id,bytes)=>cmsImages.set(id,bytes),cmsRead:async id=>cmsImages.get(id),cmsReportImage:async(b,p,id)=>b==='fixture'&&p==='fixture-report'&&id===fixturePhoto?readFile(new URL('test-page-cleaning.webp',publicDir)):null});
 const fixture=http.createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
  const json=(value,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(value));};
@@ -69,6 +71,8 @@ const fixture=http.createServer(async(req,res)=>{
   if(!building)return json({error:'NOT_FOUND'},404);
   return json({building:{...building,updated_at:'2026-12-25T00:00:00Z',units:[],monthly:[0],cleaning:[{day:'2026-12-25',category:'계단',status:'예정',memo:'fixture'}],rent_received:0,fee_received:0,rent_unpaid:0,fee_unpaid:0}});
  }
+ if(path.endsWith('/records/facility-media')&&account.role==='site_admin'&&req.headers.authorization==='Bearer fixture.token.signature')return json({photos:[{id:fixturePhoto,thumb:'/test-page-cleaning.webp',full:'/test-page-cleaning.webp'}]});
+ if(path.endsWith('/records/facility-reports')&&account.role==='site_admin'&&req.headers.authorization==='Bearer fixture.token.signature')return json(fixtureReport);
  if(path.endsWith('/records/facility-reports'))return json({schemaVersion:1,revision:1,payload:{posts:[{id:'fixture-report',day:'2026-12-25',kind:'청소',status:'완료',title:'검수 보고서',body:'테스트',room:'',writer:'fixture',created:'2026-12-25T00:00:00Z',video:''}]}});
  if(path==='/roadview.html'){res.writeHead(200,{'Content-Type':'text/html'});return res.end('Roadview fixture');}
  if(path==='/map.html'){res.writeHead(200,{'Content-Type':'text/html'});return res.end('<button id="navigate">길찾기</button><div id="menu" hidden></div><script src="/fixture-map.js"></script>');}
@@ -410,6 +414,23 @@ try{
   assert.equal(cmsImages.size,1);
   const mediaId=[...cmsImages.keys()][0];
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+mediaId)).status,404);
+  await run(cmsButton('콘텐츠 추가')+'.click()');
+  await run(cmsButton('현장 보고서 사진 불러오기')+'.click()');
+  await until('document.getElementById("cms-source-building").options.length>1&&!document.getElementById("cms-source-building").disabled');
+  const selectSource=(id,value)=>run('(()=>{const el=document.getElementById('+JSON.stringify(id)+');el.value='+JSON.stringify(value)+';el.dispatchEvent(new Event("change"));})()');
+  await selectSource('cms-source-building','fixture');
+  await until('document.getElementById("cms-source-report").options.length>1&&!document.getElementById("cms-source-report").disabled');
+  await selectSource('cms-source-report','fixture-report');
+  await until('document.getElementById("cms-source-photo").options.length>1&&!document.getElementById("cms-source-photo").disabled');
+  await selectSource('cms-source-photo',fixturePhoto);
+  await selectSource('cms-source-stage','작업 후');
+  await until(cmsButton('선택 사진을 초안에 복사')+'?.disabled===false');
+  await run('window.confirm=()=>false;'+cmsButton('선택 사진을 초안에 복사')+'.click()');assert.equal(cmsImages.size,1);
+  await run('window.confirm=()=>true;'+cmsButton('선택 사진을 초안에 복사')+'.click()');
+  try{await until(cmsButton('초안 저장')+'?.disabled===false');}catch(e){throw Error(e.message+'; import status='+await run('document.querySelector('+JSON.stringify(cmsDialog)+'+" [role=status]").textContent'));}
+  assert.equal(cmsImages.size,2);const importedId=[...cmsImages.keys()].find(id=>id!==mediaId);
+  assert.equal(await run('document.getElementById("cms-section-title").value'),'작업 후');
+  assert.equal((await fetch(origin+'/api/session/homepage-media/'+importedId)).status,404);
   await run('document.getElementById("cms-media-kind").value="video";'+cmsButton('콘텐츠 추가')+'.click()');
   await run('(()=>{const t=document.getElementById("cms-section-video");t.value="https://youtu.be/AbCdEfGhIjK";t.dispatchEvent(new Event("input"));})()');
   await until(cmsButton('초안 저장')+'?.disabled===false');
@@ -429,6 +450,10 @@ try{
   await run('location.hash="#division-2"');
   await until('document.querySelector("#jz-detail .jz-cms-video-link")?.href.endsWith("AbCdEfGhIjK")');
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+mediaId)).status,200);
+  assert.equal((await fetch(origin+'/api/session/homepage-media/'+importedId)).status,200);
+  assert.equal(await run('[...document.querySelectorAll(".jz-cms-photo h3")].some(el=>el.textContent==="작업 후")'),true);
+  const publishedImported=JSON.stringify((await (await fetch(origin+'/api/session/homepage-content')).json()).content.media);
+  assert.ok(!publishedImported.includes('fixture-report')&&!publishedImported.includes(fixturePhoto));
   await cdp('Page.navigate',{url:origin+'/?manage=1'});
   await until(visible('operations'));
   await run(cmsOpen);
@@ -439,8 +464,9 @@ try{
   assert.deepEqual((await (await fetch(origin+'/api/session/homepage-content')).json()).content.catalog,initialCatalog);
   await run(cmsButton('닫기')+'.click()');
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+mediaId)).status,404);
+  assert.equal((await fetch(origin+'/api/session/homepage-media/'+importedId)).status,404);
   cmsItems.clear();cmsImages.clear();
-  console.log('HOMEPAGE CMS PASS '+width+'x'+height+': draft, publish, public render, restore, 46 catalog rows, prices and media');
+  console.log('HOMEPAGE CMS PASS '+width+'x'+height+': draft, publish, public render, restore, 46 catalog rows, prices, media and report photo import');
 
   await run('document.getElementById("ops-members").click()');
   await until(visible('members-view'));

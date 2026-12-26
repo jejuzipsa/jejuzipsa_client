@@ -6,7 +6,7 @@ const {createHandler}=portal;
 const content=()=>Object.fromEntries(['home','trust','cleaning','facility'].map(key=>[key,{title:key,headline:'제주집사',description:'설명'}]));
 const adminRoute='/api/session/homepage-cms', publicRoute='/api/session/homepage-content';
 function fixture(){
- const items=new Map(),images=new Map(),id=({pk,sk})=>pk+'/'+sk;
+ const items=new Map(),images=new Map(),reportImages=new Map(),id=({pk,sk})=>pk+'/'+sk;
  for(const [sub,role,active] of [['root','site_admin',true],['staff','company_admin',true],['owner','owner',true],['deputy','sub_admin',true],['disabled','site_admin',false]])items.set('ACCOUNT/'+sub,{role,active});
  const store={
   get:k=>structuredClone(items.get(id(k))),
@@ -17,13 +17,13 @@ function fixture(){
    items.set(id(receipt),structuredClone(receipt));return true;
   }
  };
- const handler=createHandler(store,()=> '2026-12-25T15:35:00Z',null,null,null,undefined,undefined,{cmsUpload:async(id,bytes)=>images.set(id,bytes),cmsRead:async id=>images.get(id)});
+ const handler=createHandler(store,()=> '2026-12-25T15:35:00Z',null,null,null,undefined,undefined,{cmsUpload:async(id,bytes)=>images.set(id,bytes),cmsRead:async id=>images.get(id),cmsReportImage:async(b,p,id)=>reportImages.get(b+"/"+p+"/"+id)});
  async function call(route,sub,body,origin='https://jejuzipsa.kr',token_use='access',extra={}){
   const r=await handler({routeKey:route,...extra,headers:{origin},body:JSON.stringify(body),requestContext:sub?{authorizer:{jwt:{claims:{sub,token_use,auth_time:100}}}}:{}});
   assert.equal(r.headers['cache-control'],'no-store');
   return [r.statusCode,r.isBase64Encoded?Buffer.from(r.body,'base64'):JSON.parse(r.body)];
  }
- return {call,items,images};
+ return {call,items,images,reportImages};
 }
 const get=(f,sub='root')=>f.call('GET '+adminRoute,sub);
 const read=f=>f.call('GET '+publicRoute);
@@ -160,4 +160,47 @@ test('WebP envelope rejects truncation, unknown metadata and oversized dimension
  assert.equal(portal.cmsWebp(metadata),false);
  const oversized=Buffer.from(bytes),offset=oversized.indexOf('VP8 ');assert.ok(offset>=0);oversized.writeUInt16LE(2049,offset+14);
  assert.equal(portal.cmsWebp(oversized),false);
+});
+
+test('explicit site admin report image import stays private until publication; source audit never public',async()=>{
+ const f=fixture(),bytes=await readFile(new URL('../public/test-page-cleaning.webp',import.meta.url)),source='a'.repeat(32);
+ const input={action:'import-report-image',approved:true,buildingId:'site1',postId:'job1',photoId:source,reportRevision:2};
+ f.items.set('BUILDING/site1',{id:'site1',company_id:'c1'});
+ const record={revision:2,payload:{posts:[{id:'job1',photos:[source],title:'PRIVATE TITLE',body:'PRIVATE BODY',writer:'PRIVATE WRITER'}]}};
+ f.items.set('BUILDING#site1/RECORD#facility-reports',record);f.reportImages.set('site1/job1/'+source,bytes);
+ for(const sub of ['staff','owner','deputy','disabled'])assert.equal((await post(f,input,sub))[0],403);
+ assert.equal((await post(f,input,'root','https://untrusted.example'))[0],403);
+ assert.equal((await post(f,{...input,approved:false}))[0],400);
+ assert.equal((await post(f,{...input,buildingId:'missing'}))[0],404);
+ assert.equal((await post(f,{...input,postId:'missing'}))[0],404);
+ assert.equal((await post(f,{...input,photoId:'b'.repeat(32)}))[0],404);
+ assert.equal((await post(f,{...input,reportRevision:1}))[0],409);
+ assert.equal((await post(f,{...input,url:'https://untrusted.example'}))[0],400);
+ assert.equal(f.images.size,0);
+ const [code,created]=await post(f,input);assert.equal(code,201);assert.notEqual(created.id,source);
+ const id=created.id,fetchImage=()=>f.call('GET /api/session/homepage-media/{id}',undefined,undefined,undefined,undefined,{pathParameters:{id}});
+ assert.deepEqual(Object.keys(created),['id']);assert.deepEqual(f.images.get(id),bytes);
+ assert.deepEqual(f.items.get('CMS#HOMEPAGE/ASSET#'+id).source,{buildingId:'site1',postId:'job1',photoId:source,reportRevision:2});
+ assert.equal((await fetchImage())[0],404);assert.equal((await read(f))[1].content,null);
+ const c=content();c.media=Object.fromEntries(Object.keys(c).map(p=>[p,{hero:null,sections:[]}]));
+ c.media.facility.sections=[{id:'c'.repeat(32),type:'photo',title:'작업 전',caption:'공개 설명',asset:id}];
+ assert.equal((await post(f,save(0,0,c)))[0],200);assert.equal((await fetchImage())[0],404);
+ assert.equal((await post(f,publish()))[0],200);assert.deepEqual(await fetchImage(),[200,bytes]);
+ const result=JSON.stringify((await read(f))[1]);for(const secret of ['site1','job1',source,'PRIVATE','reportRevision'])assert.equal(result.includes(secret),false);
+ assert.deepEqual(f.items.get('BUILDING#site1/RECORD#facility-reports'),record);
+ // Removing a photo from the source does not modify the explicitly approved copy.
+ f.items.set('BUILDING#site1/RECORD#facility-reports',{revision:3,payload:{posts:[]}});
+ assert.equal((await post(f,input))[0],404);assert.equal((await fetchImage())[0],200);
+ c.media.facility.sections=[];assert.equal((await post(f,save(1,1,c)))[0],200);assert.equal((await post(f,publish(1,2)))[0],200);assert.equal((await fetchImage())[0],404);
+});
+test('private report copy reads only the selected full object and strips metadata before independent upload',async()=>{
+ const bytes=await readFile(new URL('../public/test-page-cleaning.webp',import.meta.url));
+ const meta=Buffer.concat([bytes,Buffer.from('EXIF'),Buffer.from([4,0,0,0,1,2,3,4])]);meta.writeUInt32LE(meta.length-8,4);
+ assert.equal(portal.cmsWebp(meta),false);assert.deepEqual(portal.cmsSanitizeReportWebp(meta),bytes);assert.equal(portal.cmsSanitizeReportWebp(meta.subarray(0,-1)),null);
+ const calls=[];class GetObjectCommand{constructor(input){this.input=input;}}class PutObjectCommand{constructor(input){this.input=input;}}
+ const client={async send(command){calls.push(command.input);return {ContentType:'image/webp',ContentLength:meta.length,Body:{transformToByteArray:async()=>meta}};}};
+ const media=portal.createMedia('fixture-bucket','ap-southeast-2',()=>({}),client,{GetObjectCommand,PutObjectCommand});
+ const source='a'.repeat(32),id='b'.repeat(32);const copied=await media.cmsReportImage('site1','job1',source);assert.deepEqual(copied,bytes);
+ await media.cmsUpload(id,copied);assert.deepEqual(calls.map(c=>c.Key),['buildings/site1/reports/job1/'+source+'/full.webp','homepage-media/'+id+'.webp']);
+ assert.equal(calls[1].IfNoneMatch,'*');assert.equal(calls[1].CacheControl,'private, no-store');assert.equal(await media.cmsReportImage('../private','job1',source),null);
 });

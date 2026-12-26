@@ -84,6 +84,25 @@ function cmsWebp(buf){
  }
  return image&&offset===buf.length;
 }
+// Report photos may have Chromium-generated ICCP or other metadata. Copy only
+// recognized image chunks into a new buffer; never expose the report object itself.
+function cmsSanitizeReportWebp(buf){
+ if(!Buffer.isBuffer(buf)||buf.length<30||buf.length>cmsImageLimit||buf.toString('ascii',0,4)!=='RIFF'||buf.toString('ascii',8,12)!=='WEBP'||buf.readUInt32LE(4)+8!==buf.length)return null;
+ const chunks=[];let offset=12;
+ while(offset+8<=buf.length){
+  const tag=buf.toString('ascii',offset,offset+4),size=buf.readUInt32LE(offset+4),end=offset+8+size+(size%2);
+  if(!size||end>buf.length)return null;
+  if(!['ICCP','EXIF','XMP '].includes(tag)){
+   const chunk=Buffer.from(buf.subarray(offset,end));
+   if(tag==='VP8X'&&size===10)chunk[8]&=~(0x20|0x08|0x04);
+   chunks.push(chunk);
+  }
+  offset=end;
+ }
+ if(offset!==buf.length)return null;
+ const out=Buffer.concat([buf.subarray(0,12),...chunks]);out.writeUInt32LE(out.length-8,4);
+ return cmsWebp(out)?out:null;
+}
 function createMedia(bucket,region,credentials,client,commands){
  if(!bucket)return null;
  return {
@@ -97,6 +116,14 @@ function createMedia(bucket,region,credentials,client,commands){
    if(obj.ContentType!=='image/webp'||!Number.isSafeInteger(obj.ContentLength)||obj.ContentLength>cmsImageLimit||obj.ContentLength<30)return null;
    const bytes=Buffer.from(await obj.Body.transformToByteArray());
    return bytes.length===obj.ContentLength&&cmsWebp(bytes)?bytes:null;
+  },
+  async cmsReportImage(building,post,id){
+   if(!idIsValid(building)||!idIsValid(post)||!photoId(id))return null;
+   // HEAD is unnecessary; bound the actual GET response before consuming it.
+   const obj=await client.send(new commands.GetObjectCommand({Bucket:bucket,Key:photoKey(building,post,id,'full')}));
+   if(obj.ContentType!=='image/webp'||!Number.isSafeInteger(obj.ContentLength)||obj.ContentLength>cmsImageLimit||obj.ContentLength<30)return null;
+   const bytes=Buffer.from(await obj.Body.transformToByteArray());
+   return bytes.length===obj.ContentLength?cmsSanitizeReportWebp(bytes):null;
   },
   prepare(actor,building,post,ids,at){
    const signer=mediaSign(bucket,region,credentials(),at);
@@ -803,6 +830,28 @@ async function cmsAdmin(store,event,sub,now,media){
     if(!await store.insertOnce({...cmsKey('ASSET#'+id),id,kind:'homepage-image',actor:sub,updated_at:now()}))return error(409,'IMAGE_CONFLICT');
     return reply(201,{id});
   }
+  if(body?.action==='import-report-image'){
+    if(!media?.cmsReportImage)return error(503,'MEDIA_NOT_CONFIGURED');
+    const {buildingId,postId,photoId:sourceId,reportRevision,approved}=body;
+    if(Object.keys(body).length!==6||approved!==true||!idIsValid(buildingId)||!idIsValid(postId)||!photoId(sourceId)||!cmsRevision(reportRevision)||reportRevision===0)return error(400,'INVALID_CMS_IMPORT');
+    const building=await store.get(buildingKey(buildingId));
+    if(!canAccess({role:'site_admin'},building))return error(404,'BUILDING_NOT_FOUND');
+    const reportKey=recordKey(buildingId,'facility-reports');
+    const report=await store.get(reportKey);
+    const hasPhoto=r=>Array.isArray(r?.payload?.posts)&&r.payload.posts.some(p=>p.id===postId&&Array.isArray(p.photos)&&p.photos.includes(sourceId));
+    if(!hasPhoto(report))return error(404,'IMAGE_NOT_FOUND');
+    if(report.revision!==reportRevision)return error(409,'VERSION_CONFLICT');
+    let bytes;
+    try{bytes=await media.cmsReportImage(buildingId,postId,sourceId);}catch(e){return e?.name==='NoSuchKey'||e?.name==='NotFound'?error(404,'IMAGE_NOT_FOUND'):error(503,'MEDIA_STORAGE_UNAVAILABLE');}
+    if(!cmsWebp(bytes))return error(400,'INVALID_CMS_IMAGE');
+    const latest=await store.get(reportKey);
+    if(latest?.revision!==reportRevision||!hasPhoto(latest))return error(409,'VERSION_CONFLICT');
+    const id=randomBytes(16).toString('hex');
+    await media.cmsUpload(id,bytes);
+    // Source identity is audit-only and never included in the public projection.
+    if(!await store.insertOnce({...cmsKey('ASSET#'+id),id,kind:'homepage-image',actor:sub,updated_at:now(),source:{buildingId,postId,photoId:sourceId,reportRevision}}))return error(409,'IMAGE_CONFLICT');
+    return reply(201,{id});
+  }
   if(!body||!cmsRevision(body.expectedVersion)||body.expectedVersion===Number.MAX_SAFE_INTEGER)return error(400,'INVALID_CMS_REQUEST');
   const active=await store.get(activeKey);
   if((active?.revision??0)!==body.expectedVersion)return error(409,'VERSION_CONFLICT');
@@ -1048,7 +1097,7 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
   };
 }
 
-module.exports = {createHandler, createMedia, cmsWebp, mediaSign, webpSize, photoKey, canAccess, createSessionService, createMembers, createAddressResolver, createAddressSearch, addressInput};
+module.exports = {createHandler, createMedia, cmsWebp, cmsSanitizeReportWebp, mediaSign, webpSize, photoKey, canAccess, createSessionService, createMembers, createAddressResolver, createAddressSearch, addressInput};
 
 let handler;
 module.exports.handler = async event => {
