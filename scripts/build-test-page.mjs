@@ -18,7 +18,7 @@ const output=index.replace('<title>제주집사 | 건물주 전용 관리 서비
  .replace('<link rel="stylesheet"',criticalPreloads+'<link rel="stylesheet"')
  .replace('</head>','<link rel="stylesheet" href="/test-page.css?v=17-cms-media"></head>')
  .replace('<body>','<body class="jz-preview-mode">'+preview.replace('AUTH_SCRIPT_URL',authScript))
- .replace(script,'<script src="/test-page.js?v=16-cms-media" defer></script>');
+ .replace(script,'<script src="/test-page.js?v=17-cms-workspace" defer></script>');
 // The public root and legacy test URL are the same generated application.
 for(const page of ['index.html','test_page']){
  if(process.argv.includes('--check')){

@@ -171,3 +171,60 @@ button.calendar-nav-arrow:disabled{opacity:.4;cursor:default}
 .work-repeat-days{display:flex;flex-wrap:wrap;gap:8px;grid-column:1/-1}.work-repeat-days label{display:flex;align-items:center;gap:4px;margin:0}.work-repeat-days input{width:auto;padding:0}.work-form .work-actions>button{min-height:40px;margin:0;text-align:center}
 
 .report-photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;padding:8px 0}.report-photo-grid:empty{display:none}.report-photo-tile,.report-photo-button{min-width:0;padding:4px;border:1px solid var(--line);border-radius:8px;background:white}.report-photo-grid img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:5px}.report-photo-tile{position:relative}.report-photo-tile button{position:absolute;right:7px;top:7px;width:30px;height:30px;padding:0;background:#fff;color:#29313d;box-shadow:0 1px 4px #0003}.report-photo-large{margin:10px 0}.report-photo-large img{display:block;width:100%;height:auto;max-height:75vh;object-fit:contain}.compose-body>.report-photo-grid{padding:10px}
+
+/* Website CMS: a dedicated workspace within the authenticated operations view. */
+#operations.cms-active > :not(#cms-workspace),#operations:not(.cms-active) > #cms-workspace{display:none!important}
+body:has(#operations.cms-active:not([hidden])) > main{width:min(1760px,100%);padding:24px clamp(16px,2.4vw,36px) 48px}
+#cms-workspace{min-width:0;color:#29313d}
+#cms-workspace .cms-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;position:sticky;top:0;z-index:5;background:#f1f3f6;padding:12px 0 16px;border-bottom:1px solid var(--line);margin-bottom:18px}
+#cms-workspace .cms-toolbar h1{font-size:clamp(24px,2.5vw,34px);margin:0 0 5px;letter-spacing:-.04em}
+#cms-workspace .cms-toolbar p{margin:0;line-height:1.5}
+#cms-workspace .cms-toolbar-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#cms-workspace button,#cms-workspace input,#cms-workspace select,#cms-workspace textarea{font-family:inherit;font-size:14px;line-height:1.45}
+#cms-workspace button{min-height:40px;padding:9px 13px;border-radius:8px;margin:0;width:auto}
+#cms-workspace .cms-layout{display:grid;grid-template-columns:minmax(145px,180px) minmax(250px,330px) minmax(0,1fr);gap:16px;align-items:start}
+#cms-workspace .cms-layout.cms-history-mode{grid-template-columns:minmax(145px,180px) minmax(250px,650px)}
+#cms-workspace .cms-sidebar,#cms-workspace .cms-editor,#cms-workspace .cms-preview-pane{min-width:0;background:white;border:1px solid var(--line);border-radius:12px;padding:16px}
+#cms-workspace .cms-sidebar{padding:8px;display:grid;gap:4px}
+#cms-workspace .cms-menu-button{display:flex;align-items:center;text-align:left;gap:9px;color:var(--primary);border:1px solid transparent;background:transparent;min-height:42px;font-weight:400;padding:8px 9px;white-space:nowrap}
+#cms-workspace .cms-menu-button:hover{background:#edf1f5}
+#cms-workspace .cms-menu-button[aria-current=page]{background:#dfe8f1;border-color:#d1dce7;font-weight:bold}
+#cms-workspace .cms-menu-icon{display:grid;place-items:center;width:20px;height:20px;flex:none;font-size:18px;line-height:1}
+#cms-workspace .cms-page-select,#cms-workspace .cms-mobile-tabs{display:none}
+#cms-workspace .cms-editor-heading,#cms-workspace .cms-preview-top h2{font-size:18px;margin:0;line-height:1.4}
+#cms-workspace .cms-editor-heading{margin-bottom:20px}
+#cms-workspace .cms-editor label{display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.5;margin:0 0 16px;color:var(--primary);font-weight:700}
+#cms-workspace .cms-editor input,#cms-workspace .cms-editor select,#cms-workspace .cms-editor textarea{width:100%;min-width:0;min-height:42px;padding:10px 12px;margin:0;border:1px solid var(--line);border-radius:8px;background:#f8f9fb;color:#29313d;font-weight:400}
+#cms-workspace .cms-editor textarea{min-height:100px;resize:vertical}
+#cms-workspace .cms-editor input[type=file]{padding:8px;font-size:12px}
+#cms-workspace .cms-editor .panel{padding:12px;margin:0 0 14px;border-radius:10px;min-width:0}
+#cms-workspace .cms-editor .panel h3{font-size:15px;margin:0 0 12px}
+#cms-workspace .cms-preview-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#cms-workspace .cms-preview-top select{width:auto;min-height:36px;padding:6px 9px;border-radius:8px}
+#cms-workspace .cms-preview-pane p{margin:9px 0 12px;line-height:1.5}
+#cms-workspace .cms-preview-stage{width:100%;display:flex;justify-content:center;overflow:hidden;background:#e4e8ee;border-radius:8px}
+#cms-workspace .cms-preview-frame-holder{position:relative;flex:none;overflow:hidden;background:#fff}
+#cms-live-preview{display:block;border:0;position:absolute;inset:0;transform-origin:top left;background:#f1f3f6;max-width:none;max-height:none}
+@media(max-width:900px){
+ #cms-workspace .cms-layout,#cms-workspace .cms-layout.cms-history-mode{grid-template-columns:1fr;gap:12px}
+ #cms-workspace .cms-sidebar{padding:0;border:none;background:none}
+ #cms-workspace .cms-menu-button{display:none}
+ #cms-workspace .cms-page-select{display:block;width:100%;min-height:44px;margin:0}
+ #cms-workspace .cms-mobile-tabs{display:flex;gap:6px;margin-bottom:12px}
+ #cms-workspace .cms-mobile-tabs button{flex:1}
+ #cms-workspace .cms-mobile-tabs button[aria-pressed=true]{background:#dfe8f1;color:var(--primary)}
+ #cms-workspace:not(.cms-preview-selected) .cms-preview-pane{display:none}
+ #cms-workspace.cms-preview-selected .cms-editor{display:none}
+ #cms-workspace.cms-preview-selected .cms-history-mode .cms-editor{display:block}
+ #cms-workspace .cms-toolbar-actions{width:100%;gap:6px}
+ #cms-workspace .cms-toolbar-actions button{flex:1;min-height:40px;padding:8px 5px;font-size:12px}
+ #cms-workspace .cms-toolbar{margin-bottom:12px}
+ #cms-workspace .cms-preview-pane,#cms-workspace .cms-editor{padding:12px}
+}
+#cms-workspace .cms-preview-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#cms-workspace .cms-preview-tools button{min-height:36px;font-size:12px}
+@media(min-width:901px){
+ #cms-workspace.cms-preview-expanded .cms-layout:not(.cms-history-mode){grid-template-columns:minmax(145px,180px) minmax(0,1fr)}
+ #cms-workspace.cms-preview-expanded .cms-layout:not(.cms-history-mode) .cms-editor{display:none}
+}
+@media(max-width:900px){#cms-workspace .cms-expand{display:none}}

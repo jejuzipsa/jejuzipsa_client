@@ -269,8 +269,11 @@ window.addEventListener('popstate',async event=>{
  else if(state.view==='list'){
   if($('#building-list').hidden)await showBuildings(true,state.page);
   else renderBuildingPage(state.page);
- }else if(state.view==='operations'&&account.role==='site_admin'&&awsPortalConfig){
+ }else if(state.view==='cms'&&account.role==='site_admin'&&awsPortalConfig){
   if($('#operations').hidden)await showOperations(true);
+  if(token===navRestore)openCmsPrototype(true);
+ }else if(state.view==='operations'&&account.role==='site_admin'&&awsPortalConfig){
+  if($('#operations').hidden||$('#operations').classList.contains('cms-active'))await showOperations(true);
  }else if(state.view==='members'&&canManageMembers()){
   if($('#members-view').hidden)await showMemberDirectory(true);
  }else if(state.view==='profile'){
@@ -932,7 +935,7 @@ function updateFooterAccount(){
 function navigateAccountHome(){
  if(!account||(awsPortalConfig&&!awsAccessToken))return false;
  if(awsPortalConfig&&account.role==='site_admin'){
-  if($('#operations').hidden)void showOperations();
+  if($('#operations').hidden||$('#operations').classList.contains('cms-active'))void showOperations();
  }else if($('#building-list').hidden)void showBuildings();
  return true;
 }
@@ -1087,6 +1090,7 @@ async function changeMember(body,ask=false){
 
 async function showOperations(restore=false){
  hideConstruction();
+ $('#operations').classList.remove('cms-active');
  if(!awsPortalConfig||account?.role!=='site_admin')return showBuildings(restore);
  updateConstructionEntry();
  if(restore!==true)portalHistory('operations');
@@ -1446,16 +1450,19 @@ const opsConstruction=workButton('공사 현장 관리',()=>showConstruction());
 function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed();}
 
  // CMS text editor: authenticated draft and explicit publication.
- const cmsLabels={home:'메인페이지',trust:'위탁관리',cleaning:'청소관리',facility:'시설물관리',catalog:'청소 가격표',media:'사진·영상 관리'};
+ const cmsLabels={home:'메인페이지',trust:'위탁관리',cleaning:'청소관리',facility:'시설물관리',catalog:'청소 가격표',media:'사진·영상 관리',history:'게시 이력'};
  const cmsPriceGroups=[['common-regular','건물 정기청소'],['common-special','건물 특별청소'],['exterior','건물 외부청소'],['room','주택 청소']];
  const cmsMediaPages=['home','trust','cleaning','facility'];
  const cmsEmptyMedia=()=>Object.fromEntries(cmsMediaPages.map(k=>[k,{hero:null,sections:[]}]));
  let cmsDraft=null,cmsDialog=null;const cmsImagePreviews=new Map();
- function clearCmsPrototype(){for(const url of cmsImagePreviews.values())URL.revokeObjectURL(url);cmsImagePreviews.clear();cmsDraft=null;if(cmsDialog){cmsDialog.remove();cmsDialog=null;}}
+ function clearCmsPrototype(){for(const url of cmsImagePreviews.values())URL.revokeObjectURL(url);cmsImagePreviews.clear();cmsDraft=null;$('#operations').classList.remove('cms-active');if(cmsDialog){cmsDialog.dispatchEvent(new Event('jz-cms-dispose'));cmsDialog.remove();cmsDialog=null;}}
  document.addEventListener('jz-session-ended',clearCmsPrototype);
- function openCmsPrototype(){
-  if(account?.role!=='site_admin'||$('#operations').hidden)return;
-  if(cmsDialog?.isConnected){if(!cmsDialog.open)cmsDialog.showModal();return;}
+ document.addEventListener('jz-leave-management',clearCmsPrototype);
+ function openCmsPrototype(fromHistory=false){
+  if(account?.role!=='site_admin'||!awsPortalConfig||$('#operations').hidden)return;
+  if(fromHistory!==true)portalHistory('cms');
+  $('#operations').classList.add('cms-active');
+  if(cmsDialog?.isConnected)return;
   if(!cmsDraft){
    const read=(root,selector)=>root?.querySelector(selector)?.textContent.trim()||'';
    const home=document.querySelector('.jz-hero');
@@ -1471,28 +1478,68 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
   if(!cmsDraft.catalog&&Array.isArray(defaultCatalog))cmsDraft.catalog=structuredClone(defaultCatalog);
   if(!cmsDraft.media)cmsDraft.media=cmsEmptyMedia();
   const initialDraft=structuredClone(cmsDraft);
-  const dialog=make('dialog');cmsDialog=dialog;dialog.setAttribute('aria-label','홈페이지 관리');
-  dialog.style.width='min(760px, 92vw)';dialog.style.maxHeight='85vh';dialog.style.overflow='auto';
+  const dialog=make('section','cms-workspace');cmsDialog=dialog;dialog.id='cms-workspace';dialog.setAttribute('aria-label','홈페이지 관리');
   const cmsStatus=make('p','muted','저장된 내용을 불러오는 중…');cmsStatus.setAttribute('role','status');
-  dialog.append(make('h2','','홈페이지 관리'),cmsStatus);
-  const select=make('select');select.setAttribute('aria-label','편집 페이지');
-  for(const [key,title] of Object.entries(cmsLabels)){const option=make('option','',title);option.value=key;select.append(option);}
-  dialog.append(select);
-  const landingEditor=make('div');dialog.append(landingEditor);
+  const toolbar=make('div','cms-toolbar'),titleBox=make('div','cms-toolbar-title');titleBox.append(make('h1','','홈페이지 관리'),cmsStatus);toolbar.append(titleBox);dialog.append(toolbar);
+  const mobileTabs=make('div','cms-mobile-tabs'),editTab=make('button','secondary','편집'),previewTab=make('button','secondary','미리보기');
+  for(const button of [editTab,previewTab])button.type='button';
+  function mobileView(show){dialog.classList.toggle('cms-preview-selected',show);editTab.setAttribute('aria-pressed',String(!show));previewTab.setAttribute('aria-pressed',String(show));}
+  editTab.addEventListener('click',()=>mobileView(false));previewTab.addEventListener('click',()=>mobileView(true));mobileTabs.append(editTab,previewTab);mobileView(false);dialog.append(mobileTabs);
+  const layout=make('div','cms-layout'),sidebar=make('nav','cms-sidebar'),editor=make('div','cms-editor'),previewPane=make('div','cms-preview-pane');sidebar.setAttribute('aria-label','홈페이지 편집 메뉴');layout.append(sidebar,editor,previewPane);dialog.append(layout);
+  const select=make('select','cms-page-select');select.setAttribute('aria-label','편집 페이지');
+  const icons={home:'M3 10 12 3l9 7v11h-6v-7H9v7H3z',trust:'M4 21V5h11v16M15 10h5v11M2 21h20M8 9h3m-3 4h3m-3 4h3',cleaning:'M12 3v6m-3-3h6M5 13l7-4 7 4-4 8H9zM3 3v4M1 5h4',facility:'M14 6a5 5 0 0 0-6 6l-5 5 4 4 5-5a5 5 0 0 0 6-6l-3 3-4-4z',catalog:'M5 4h14v16H5zM8 8h8m-8 4h8m-8 4h5',media:'M3 5h18v14H3zM3 16l6-6 5 5 3-3 4 4M16 8h.01',history:'M3 12a9 9 0 1 1 3 7M3 6v6h6M12 7v5l3 2'},menuButtons={};
+  for(const [key,title] of Object.entries(cmsLabels)){
+   const option=make('option','',title);option.value=key;select.append(option);
+   const button=make('button','cms-menu-button');button.type='button';
+   const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('class','cms-menu-icon');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');icon.setAttribute('fill','none');icon.setAttribute('stroke','currentColor');icon.setAttribute('stroke-width','1.6');icon.setAttribute('stroke-linejoin','round');icon.setAttribute('stroke-linecap','round');const path=document.createElementNS(icon.namespaceURI,'path');path.setAttribute('d',icons[key]);icon.append(path);button.append(icon,make('span','',title));
+   button.addEventListener('click',()=>{select.value=key;load();});sidebar.append(button);menuButtons[key]=button;
+  }
+  sidebar.prepend(select);
+  const editorHeading=make('h2','cms-editor-heading');editor.append(editorHeading);
+  const landingEditor=make('div','cms-fields');editor.append(landingEditor);
   const fields={};
   for(const [key,label,max] of [['title','제목',120],['headline','대표 문구',240],['description','상세 설명',2000]]){
-   const wrapper=make('label','',label),field=make(key==='description'?'textarea':'input');field.maxLength=max;field.style.width='100%';wrapper.append(field);landingEditor.append(wrapper);fields[key]=field;
+   const wrapper=make('label','',label),field=make(key==='description'?'textarea':'input');field.maxLength=max;wrapper.append(field);landingEditor.append(wrapper);fields[key]=field;
   }
-  const preview=make('div','panel');preview.style.marginTop='16px';const heading=make('h2'),headline=make('p'),description=make('p');description.style.whiteSpace='pre-wrap';const photo=make('img');photo.alt='현재 홈페이지 배경 이미지';photo.style.width='100%';photo.style.aspectRatio='16 / 9';photo.style.objectFit='cover';preview.append(photo,heading,headline,description);
-  const device=make('select');device.setAttribute('aria-label','미리보기 폭');
-  for(const [value,label] of [['100%','PC 미리보기'],['390px','모바일 미리보기']]){const o=make('option','',label);o.value=value;device.append(o);}
-  device.addEventListener('change',()=>{preview.style.maxWidth=device.value;});landingEditor.append(device,preview);
-  function render(){const p=cmsDraft[select.value];heading.textContent=p.title;headline.textContent=p.headline;description.textContent=p.description;
-   const id={trust:'jz-management-title',cleaning:'jz-cleaning-title',facility:'jz-facility-title'}[select.value];
-   const source=id?document.getElementById(id)?.closest('.jz-cleaning-first')?.querySelector('.jz-landing-photo'):document.getElementById('jz-home-photo');
-   const src=source?.getAttribute('src');photo.hidden=!src;if(src&&photo.getAttribute('src')!==src)photo.src=src;
+  const previewTop=make('div','cms-preview-top'),device=make('select');device.setAttribute('aria-label','미리보기 기기');
+  for(const [value,label] of [['pc','PC 미리보기'],['mobile','모바일 미리보기']]){const o=make('option','',label);o.value=value;device.append(o);}
+  const previewTools=make('div','cms-preview-tools'),expandPreview=make('button','secondary cms-expand','확대');expandPreview.type='button';expandPreview.setAttribute('aria-pressed','false');expandPreview.addEventListener('click',()=>{const expanded=dialog.classList.toggle('cms-preview-expanded');expandPreview.textContent=expanded?'편집 함께 보기':'확대';expandPreview.setAttribute('aria-pressed',String(expanded));fitPreview();});previewTools.append(device,expandPreview);previewTop.append(make('h2','','실시간 미리보기'),previewTools);
+  const previewInfo=make('p','muted','미게시 초안 · 화면 확인 전용'),stage=make('div','cms-preview-stage'),frameHolder=make('div','cms-preview-frame-holder'),frame=make('iframe');
+  frame.id='cms-live-preview';frame.title='실제 홈페이지 미리보기';frame.setAttribute('sandbox','allow-same-origin');frame.referrerPolicy='no-referrer';
+  frame.srcdoc='<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body></body></html>';
+  frameHolder.append(frame);stage.append(frameHolder);previewPane.append(previewTop,previewInfo,stage);
+  const sizes=()=>device.value==='mobile'?[390,844]:[1440,900];
+  function fitPreview(){
+   const [w,h]=sizes(),scale=Math.min(1,stage.clientWidth/w);
+   frame.style.width=w+'px';frame.style.height=h+'px';if(scale<=0)return;
+   frame.style.transform='scale('+scale+')';
+   frameHolder.style.width=w*scale+'px';frameHolder.style.height=h*scale+'px';
   }
-  const catalogEditor=make('div');catalogEditor.hidden=true;dialog.append(catalogEditor);
+  const resizeObserver=new ResizeObserver(fitPreview);resizeObserver.observe(stage);
+  dialog.addEventListener('jz-cms-dispose',()=>resizeObserver.disconnect(),{once:true});
+  if(window.matchMedia('(max-width:900px)').matches)device.value='mobile';
+  device.addEventListener('change',()=>{fitPreview();render();});
+  const pendingImages=new Set(),failedImages=new Set();
+  function previewImage(id){
+   if(!/^[a-f0-9]{32}$/.test(id))return null;
+   if(cmsImagePreviews.has(id))return cmsImagePreviews.get(id);
+   if(!pendingImages.has(id)&&!failedImages.has(id)){
+    pendingImages.add(id);
+    request('/api/session/homepage-cms?image='+encodeURIComponent(id)).then(data=>{
+     if(!alive()||typeof data.image!=='string')return;
+     const bytes=Uint8Array.from(atob(data.image),c=>c.charCodeAt(0));rememberImage(id,new Blob([bytes],{type:'image/webp'}));render();
+    }).catch(()=>{failedImages.add(id);if(alive())statusText('사진 미리보기를 불러오지 못했습니다.');}).finally(()=>pendingImages.delete(id));
+   }
+   return null;
+  }
+  function render(){
+   if(!alive()||!ready||select.value==='history')return;
+   const page=select.value==='media'?mediaPage.value:select.value;
+   document.dispatchEvent(new CustomEvent('jz-cms-render-preview',{detail:{frame,content:cmsDraft,page,groupId:groupSelect.value,imageUrl:previewImage}}));
+   fitPreview();
+  }
+  frame.addEventListener('load',render);
+  const catalogEditor=make('div');catalogEditor.hidden=true;editor.append(catalogEditor);
   const groupSelect=make('select');groupSelect.id='cms-catalog-group';groupSelect.setAttribute('aria-label','청소 대분류');
   for(const [key,label] of cmsPriceGroups){const option=make('option','',label);option.value=key;groupSelect.append(option);}
   const itemSelect=make('select');itemSelect.id='cms-catalog-item';itemSelect.setAttribute('aria-label','청소 항목');
@@ -1503,16 +1550,13 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
    if(key==='oneTime'||key==='regular'){field.inputMode='numeric';field.placeholder='공란 = 협의';}
    wrapper.append(field);catalogEditor.append(wrapper);catalogFields[key]=field;
   }
-  const catalogPreview=make('div','panel');catalogPreview.style.marginTop='12px';const catalogTitle=make('h3'),catalogSummary=make('p'),catalogNote=make('p'),catalogPrices=make('strong');
-  catalogPreview.append(catalogTitle,catalogPrices,catalogSummary,catalogNote);catalogEditor.append(catalogPreview);
   const catalogRow=()=>cmsDraft.catalog?.find(row=>row.id===itemSelect.value);
   const displayPrice=value=>value===null?'협의':Number.isSafeInteger(value)?value.toLocaleString('ko-KR')+'원':'금액 확인';
   const priceValid=value=>value===null||Number.isSafeInteger(value)&&value>=0&&value<=1000000000;
   function catalogValid(){return !cmsDraft.catalog||cmsDraft.catalog.every(row=>row.name.trim()&&priceValid(row.oneTime)&&priceValid(row.regular));}
   function renderCatalogPreview(){
    const row=catalogRow();if(!row)return;
-   catalogTitle.textContent=row.name;catalogSummary.textContent=row.summary;catalogNote.textContent=row.note;
-   catalogPrices.textContent='단발 '+displayPrice(row.oneTime)+' · 정기 '+displayPrice(row.regular);
+   render();
    if(itemSelect.selectedOptions[0])itemSelect.selectedOptions[0].textContent=row.name||'(이름 입력)';
   }
   function loadCatalogItem(){
@@ -1533,7 +1577,7 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
    row[key]=key==='oneTime'||key==='regular'?(value===''?null:/^\d+$/.test(value)&&priceValid(Number(value))?Number(value):value):field.value;
    dirty=true;renderCatalogPreview();statusText(catalogValid()?undefined:'항목명과 가격을 확인해 주세요. 가격은 0~10억 원 정수 또는 공란만 가능합니다.');controls();
   });
-  const mediaEditor=make('div');mediaEditor.hidden=true;dialog.append(mediaEditor);
+  const mediaEditor=make('div');mediaEditor.hidden=true;editor.append(mediaEditor);
   const mediaPage=make('select');mediaPage.id='cms-media-page';mediaPage.setAttribute('aria-label','미디어 페이지');
   for(const key of cmsMediaPages){const option=make('option','',cmsLabels[key]);option.value=key;mediaPage.append(option);}
   const mediaPageLabel=make('label','','페이지');mediaPageLabel.append(mediaPage);mediaEditor.append(mediaPageLabel);
@@ -1678,9 +1722,9 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
    sectionBox.hidden=mediaPage.value==='home';sectionList.replaceChildren();
    for(const [i,row] of page.sections.entries()){const opt=make('option','',(i+1)+'. '+({photo:'사진',video:'영상',text:'텍스트'}[row.type])+' · '+(row.title||'제목 없음'));opt.value=row.id;sectionList.append(opt);}
    if([...sectionList.options].some(x=>x.value===selected))sectionList.value=selected;
-   loadSection();
+   loadSection();render();
   }
-  function mediaChanged(refresh=false){dirty=true;if(refresh)loadMedia();statusText(mediaValid()?undefined:'사진, 영상 주소 또는 텍스트 내용을 입력해 주세요.');controls();}
+  function mediaChanged(refresh=false){dirty=true;if(refresh)loadMedia();else render();statusText(mediaValid()?undefined:'사진, 영상 주소 또는 텍스트 내용을 입력해 주세요.');controls();}
   mediaPage.addEventListener('change',()=>{loadMedia();controls();});sectionList.addEventListener('change',()=>{loadSection();controls();});
   addSection.addEventListener('click',()=>{
    const rows=currentMedia().sections;if(mediaPage.value==='home'||rows.length>=6)return;
@@ -1719,24 +1763,33 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
   function load(){
    const option=[...select.options].find(o=>o.value==='catalog');option.disabled=!cmsDraft.catalog;
    if(select.value==='catalog'&&!cmsDraft.catalog)select.value='home';
-   const priceMode=select.value==='catalog',mediaMode=select.value==='media';landingEditor.hidden=priceMode||mediaMode;catalogEditor.hidden=!priceMode;mediaEditor.hidden=!mediaMode;
+   const priceMode=select.value==='catalog',mediaMode=select.value==='media',historyMode=select.value==='history';
+   landingEditor.hidden=priceMode||mediaMode||historyMode;catalogEditor.hidden=!priceMode;mediaEditor.hidden=!mediaMode;historyEditor.hidden=!historyMode;
+   if(historyMode){dialog.classList.remove('cms-preview-expanded');expandPreview.textContent='확대';expandPreview.setAttribute('aria-pressed','false');}
+   previewPane.hidden=historyMode;layout.classList.toggle('cms-history-mode',historyMode);editorHeading.textContent=cmsLabels[select.value];
+   for(const [key,button] of Object.entries(menuButtons))button.setAttribute('aria-current',key===select.value?'page':'false');
+   if(historyMode)return;
    if(mediaMode){loadMedia();return;}
    if(priceMode){loadCatalog();return;}
    for(const key of Object.keys(fields))fields[key].value=cmsDraft[select.value][key];render();
   }
   select.addEventListener('change',load);
   for(const [key,field] of Object.entries(fields))field.addEventListener('input',()=>{cmsDraft[select.value][key]=field.value;render();});
-  const close=make('button','secondary','닫기');close.type='button';close.addEventListener('click',()=>dialog.close());
-  const actions=make('div');actions.style.display='flex';actions.style.flexWrap='wrap';actions.style.gap='8px';actions.style.marginTop='12px';
+  const close=make('button','secondary','운영 관리로');close.type='button';close.addEventListener('click',()=>{if(!busy)showOperations();});
+  const actions=make('div','cms-toolbar-actions');
   const save=make('button','secondary','초안 저장'),publish=make('button','primary','게시'),reload=make('button','secondary','다시 불러오기'),restore=make('button','secondary','이전 버전 복원');
-  const version=make('input');version.type='number';version.min='1';version.step='1';version.placeholder='복원 버전';version.setAttribute('aria-label','복원할 버전');version.style.width='110px';
+  const version=make('input');version.type='number';version.min='1';version.step='1';version.placeholder='복원할 버전 번호';version.setAttribute('aria-label','복원할 버전');
   for(const btn of [save,publish,reload,restore])btn.type='button';
-  actions.append(save,publish,version,restore,reload,close);dialog.append(actions);
+  actions.append(close,reload,save,publish);toolbar.append(actions);
+  const historyEditor=make('div','cms-fields');historyEditor.hidden=true;
+  const historyNote=make('p','muted','이전 게시본의 버전 번호를 입력하면 새 게시 버전으로 복원합니다. 현재 초안은 변경되지 않습니다.');
+  const versionLabel=make('label','','복원할 버전');versionLabel.append(version);historyEditor.append(historyNote,versionLabel,restore);editor.append(historyEditor);
   let publishedVersion=0,draftRevision=0,ready=false,busy=false,dirty=false;
   const alive=()=>cmsDialog===dialog&&dialog.isConnected&&account?.role==='site_admin';
   function controls(){
    for(const field of [...Object.values(fields),select,device,groupSelect,itemSelect,...Object.values(catalogFields)])field.disabled=busy||!ready;
-   mediaControls();
+   for(const [key,button] of Object.entries(menuButtons))button.disabled=busy||!ready||(key==='catalog'&&!cmsDraft.catalog);
+   mediaControls();close.disabled=busy;
    save.disabled=busy||!ready||!catalogValid()||!mediaValid()||(!dirty&&draftRevision>0);
    publish.disabled=busy||!ready||dirty||!draftRevision;
    version.disabled=restore.disabled=busy||!ready||dirty||!publishedVersion;
@@ -1752,7 +1805,7 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
     cmsDraft=structuredClone(data.draft?.content||data.published?.content||initialDraft);
     if(!cmsDraft.catalog&&Array.isArray(defaultCatalog))cmsDraft.catalog=structuredClone(defaultCatalog);
     if(!cmsDraft.media)cmsDraft.media=cmsEmptyMedia();
-    ready=true;dirty=false;load();statusText();
+    ready=true;dirty=false;failedImages.clear();load();statusText();
   });}
   for(const field of Object.values(fields))field.addEventListener('input',()=>{dirty=true;statusText();controls();});
   save.addEventListener('click',()=>run(async()=>{
@@ -1771,7 +1824,7 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
     document.dispatchEvent(new Event('jz-homepage-published'));
   });});
   reload.addEventListener('click',()=>{if(!dirty||confirm('저장하지 않은 변경을 버리고 다시 불러올까요?'))fetchAdmin();});
-  document.body.append(dialog);load();controls();dialog.showModal();fetchAdmin();
+  $('#operations').append(dialog);load();controls();fetchAdmin();
  }
  const cmsPrototypeButton=make('button','secondary small','홈페이지 관리');cmsPrototypeButton.type='button';
  $('#ops-refresh').before(cmsPrototypeButton);cmsPrototypeButton.addEventListener('click',openCmsPrototype);

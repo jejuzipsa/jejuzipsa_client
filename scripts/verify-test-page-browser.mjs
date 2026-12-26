@@ -400,11 +400,24 @@ try{
   await back();await until('document.querySelector("#construction-view .facility-post")?.textContent.includes("검수 공사 현장")');
   await back();await until(visible('operations')+'&&document.getElementById("construction-view").hidden');
   console.log('CONSTRUCTION VIEW PASS '+width+'x'+height+': private site, map, log, photos, history');
-  const cmsDialog='dialog[aria-label="홈페이지 관리"]';
+  const cmsDialog='#cms-workspace';
   const cmsOpen='[...document.querySelectorAll("#operations button")].find(b=>b.textContent==="홈페이지 관리").click()';
   const cmsButton=label=>'[...document.querySelectorAll('+JSON.stringify(cmsDialog)+'+" button")].find(b=>b.textContent==='+JSON.stringify(label)+')';
   await run(cmsOpen);
   await until(cmsButton('초안 저장')+'?.disabled===false');
+  assert.equal(await run('document.querySelector("#operations").classList.contains("cms-active")'),true);
+  assert.equal(await run('document.querySelector("#cms-workspace").tagName'),"SECTION");
+  const previewDoc='document.getElementById("cms-live-preview").contentDocument';
+  await until(previewDoc+'?.querySelector("#jz-home h1")?.textContent==="제주집사"');
+  assert.equal(await run(previewDoc+'?.querySelectorAll("script").length'),0);
+  await until('(()=>{const doc='+previewDoc+';return doc?.defaultView.getComputedStyle(doc.querySelector("#jz-home-photo")).objectFit==="cover";})()');
+  assert.equal(await run('document.getElementById("cms-live-preview").getAttribute("sandbox")'),"allow-same-origin");
+  await run('(()=>{const d=document.querySelector("#cms-workspace .cms-preview-top select");d.value="mobile";d.dispatchEvent(new Event("change"));document.querySelectorAll(".cms-mobile-tabs button")[1].click();})()');
+  await until('document.getElementById("cms-live-preview").contentWindow.innerWidth===390');
+  await run('(()=>{const d=document.querySelector("#cms-workspace .cms-preview-top select");d.value="pc";d.dispatchEvent(new Event("change"));document.querySelectorAll(".cms-mobile-tabs button")[0].click();})()');
+  await until('document.getElementById("cms-live-preview").contentWindow.innerWidth===1440');
+  await back();await until('!document.getElementById("operations").classList.contains("cms-active")');
+  await forward();await until('document.getElementById("operations").classList.contains("cms-active")');
   await run(cmsButton('초안 저장')+'.click()');
   await until(cmsButton('게시')+'?.disabled===false');
   await run('window.confirm=()=>true;'+cmsButton('게시')+'.click()');
@@ -412,6 +425,11 @@ try{
   const initialCatalog=(await (await fetch(origin+'/api/session/homepage-content')).json()).content.catalog;
   assert.equal(initialCatalog.length,46);assert.ok(initialCatalog.every(r=>r.oneTime===null&&r.regular===null));
   await run('(()=>{const dialog=document.querySelector('+JSON.stringify(cmsDialog)+'),input=dialog.querySelector("label input");input.value="제주집사 CMS 검수";input.dispatchEvent(new Event("input",{bubbles:true}));})()');
+  await until(previewDoc+'.querySelector("#jz-home h1").textContent==="제주집사 CMS 검수"');
+  assert.equal(await run('document.querySelector("#jz-home h1").textContent'),"제주집사");
+  await run('(()=>{const s=document.querySelector("#cms-workspace .cms-page-select");s.value="trust";s.dispatchEvent(new Event("change"));})()');
+  await until(previewDoc+'.querySelector("#jz-management-intro").hidden===false');
+  assert.equal(await run(previewDoc+'.querySelector("#jz-management-intro .jz-cleaning-first .jz-cleaning-title h2").textContent'),"위탁관리");
   await run('(()=>{const select=document.querySelector('+JSON.stringify(cmsDialog)+'+" select");select.value="catalog";select.dispatchEvent(new Event("change",{bubbles:true}));})()');
   await until('!document.getElementById("cms-catalog-group").closest("div").hidden');
   for(const [group,count] of [['common-regular',9],['common-special',11],['exterior',12],['room',14]]){
@@ -422,11 +440,13 @@ try{
   const setCatalogField=(id,value)=>run('(()=>{const e=document.getElementById('+JSON.stringify('cms-catalog-'+id)+');e.value='+JSON.stringify(value)+';e.dispatchEvent(new Event("input",{bubbles:true}));})()');
   await setCatalogField('oneTime','invalid');assert.equal(await run(cmsButton('초안 저장')+'.disabled'),true);
   await setCatalogField('oneTime','25000');await setCatalogField('regular','15000');await setCatalogField('summary','가격표 검수 설명');
+  await until(previewDoc+'.querySelector("#jz-price-grid .jz-price-once strong")?.textContent==="25,000원"');
   await run('(()=>{const s=document.querySelector('+JSON.stringify(cmsDialog)+'+" select");s.value="media";s.dispatchEvent(new Event("change"));const p=document.getElementById("cms-media-page");p.value="cleaning";p.dispatchEvent(new Event("change"));})()');
   await run(cmsButton('콘텐츠 추가')+'.click()');
   await run('(()=>{const t=document.getElementById("cms-section-title");t.value="사진 검수";t.dispatchEvent(new Event("input"));fetch("/test-page-cleaning.webp").then(r=>r.blob()).then(blob=>{const dt=new DataTransfer();dt.items.add(new File([blob],"fixture.webp",{type:"image/webp"}));const f=document.getElementById("cms-section-file");f.files=dt.files;f.dispatchEvent(new Event("change"));});})()');
   try{await until(cmsButton('초안 저장')+'?.disabled===false');}catch(e){throw Error(e.message+'; status='+await run('document.querySelector('+JSON.stringify(cmsDialog)+'+" [role=status]").textContent')+'; section='+await run('document.getElementById("cms-media-sections").value')+'; uploaded='+cmsImages.size);}
   assert.equal(cmsImages.size,1);
+  await until(previewDoc+'.querySelector("#jz-cleaning-intro .jz-cms-photo img")?.src.startsWith("blob:")');
   const mediaId=[...cmsImages.keys()][0];
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+mediaId)).status,404);
   await run(cmsButton('콘텐츠 추가')+'.click()');
@@ -489,12 +509,13 @@ try{
   await cdp('Page.navigate',{url:origin+'/?manage=1'});
   await until(visible('operations'));
   await run(cmsOpen);
+  await run('(()=>{const s=document.querySelector("#cms-workspace .cms-page-select");s.value="history";s.dispatchEvent(new Event("change"));})()');
   await until(cmsButton('이전 버전 복원')+'?.disabled===false');
   await run('window.confirm=()=>true;document.querySelector('+JSON.stringify(cmsDialog)+'+" input[type=number]").value="1";'+cmsButton('이전 버전 복원')+'.click()');
   await until('document.querySelector('+JSON.stringify(cmsDialog)+'+" [role=status]").textContent.includes("복원 완료 · v3")');
   assert.equal((await (await fetch(origin+'/api/session/homepage-content')).json()).content.home.title,'제주집사');
   assert.deepEqual((await (await fetch(origin+'/api/session/homepage-content')).json()).content.catalog,initialCatalog);
-  await run(cmsButton('닫기')+'.click()');
+  await run(cmsButton('운영 관리로')+'.click()');
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+mediaId)).status,404);
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+importedId)).status,404);
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+portfolioId)).status,404);
