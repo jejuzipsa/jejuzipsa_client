@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
-import {verifyCmsRelease} from '../scripts/verify-cms-release.mjs';
+import {readFile,writeFile} from 'node:fs/promises';
+import {verifyCmsRelease,verifyLegacySession,curlRequest} from '../scripts/verify-cms-release.mjs';
 
 const origin='https://jejuzipsa.kr';
 const json=(data,status=200,cache='no-store')=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json','cache-control':cache}});
@@ -20,7 +20,7 @@ function fixture(overrides={}){
  return {request,calls};
 }
 test('release gate accepts empty or published CMS with ready protected API and headers',async()=>{
- const f=fixture();await verifyCmsRelease(origin,f.request);assert.equal(f.calls.length,6);
+ const f=fixture();await verifyCmsRelease(origin,f.request);assert.equal(f.calls.length,5);assert.ok(!f.calls.includes('/api/session'));
  await verifyCmsRelease(origin,fixture({'/api/session/homepage-content':json({version:1,content:{home:{}}})}).request);
 });
 test('release gate refuses stale backend, leaked draft response, cacheable data or missing authorization',async()=>{
@@ -30,7 +30,6 @@ test('release gate refuses stale backend, leaked draft response, cacheable data 
   ['/api/session/homepage-content',json({version:0,content:null},200,'public')],
   ['/api/session/homepage-cms',json({},200)],
   ['/api/session/construction',json({},404)],
-  ['/api/session',json({},403)],
   ['/api/session/homepage-media/not-a-valid-id',json({},200)],
   ['/',new Response('old',{headers:{'x-frame-options':'DENY'}})],
   ['/',new Response('unsafe',{headers:{'content-security-policy':"frame-src https://www.youtube-nocookie.com; frame-ancestors *",'x-frame-options':'DENY'}})]
@@ -42,4 +41,25 @@ test('website workflow runs readiness check before asset upload, with main-only 
  assert.match(y,/github\.ref == 'refs\/heads\/main'/);
  assert.ok(y.indexOf('node scripts/verify-cms-release.mjs')>0);
  assert.ok(y.indexOf('node scripts/verify-cms-release.mjs')<y.indexOf('aws s3 cp'));
+});
+
+test('legacy session is checked at configured API Gateway origin and rejects public-domain fallback',async()=>{
+ const origin='https://example1.execute-api.ap-southeast-2.amazonaws.com';
+ await verifyLegacySession(origin,async(url,opts)=>{
+  assert.equal(url.href,origin+'/api/session');assert.equal(opts.credentials,'omit');return json({},401);
+ });
+ await assert.rejects(verifyLegacySession(origin,async()=>json({},403)));
+ await assert.rejects(verifyLegacySession('https://jejuzipsa.kr',async()=>json({},401)));
+});
+test('curl transport uses last response headers, no redirects or credential options, and rejects failed transport',async()=>{
+ const url=new URL(origin+'/api/session/homepage-content');
+ const res=await curlRequest(url,{method:'GET'},async(cmd,args)=>{
+  assert.equal(cmd,'curl');assert.equal(args[0],'--disable');assert.ok(!args.includes('--location'));assert.ok(args.includes('=https'));
+  await writeFile(args[args.indexOf('--dump-header')+1],'HTTP/1.1 200 Connection established\r\n\r\nHTTP/2 200\r\nContent-Type: application/json\r\nCache-Control: no-store\r\n\r\n');
+  await writeFile(args[args.indexOf('--output')+1],JSON.stringify({version:0,content:null}));
+  return {stdout:'200'};
+ });
+ assert.equal(res.status,200);assert.equal(res.headers.get('cache-control'),'no-store');assert.deepEqual(await res.json(),{version:0,content:null});
+ await assert.rejects(curlRequest(url,{method:'GET'},async()=>({stdout:'302'})));
+ await assert.rejects(curlRequest(url,{method:'GET'},async()=>{throw Error('secret redacted');}),{message:'HTTPS transport failed'});
 });

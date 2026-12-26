@@ -39,3 +39,8 @@
 
 ## 2026-12-26 20:24:35 KST — 신규 인프라 계획 검증 완료 및 승인 대기
 - 새 Actions 51940670180: plan 성공, apply 기존 aws-infra 환경 승인 대기. 사용자에게 신규 승인 요청. 사이트/백엔드 재배포 및 임시 권한 회수는 아직 하지 않음. https://github.com/jejuzipsa/jejuzipsa_client/actions/runs/51940670180
+
+## 2026-12-26 20:40 KST — 인프라 적용 성공 및 실제 HTTPS gate 오류 수정
+- 사용자 aws-infra 승인 후 51940670180 apply 성공(20:35:56 KST Infrastructure update completed). 백엔드 기존 성공 유지. 홈페이지 기존 run 51934273402 재시도 #2의 gate 실패, 업로드 전 중단.
+- 진단 51942225554 실제 curl HTTPS: root 200, 공개 CMS 200/no-store, 관리자 CMS 및 현장 익명 요청 401, 없는 이미지 404; root CSP YouTube 허용 및 frame DENY 확인. Node fetch는 첫 요청 응답 미수신. 공개 도메인 /api/session (슬래시 뒤 없는 경로)은 403; 기존 CloudFront 경로는 /api/session/*, 기존 포털은 구성된 API Gateway 직접 주소 사용. 백엔드 직접 /api/session 401은 기존 배포 로그에서 통과. 따라서 인증을 약화시키지 않고 검증 주소를 기존 실제 API로 정정, 공개 CMS 401/404/no-store/CSP 검증 그대로.
+- 실제 홈페이지 배포의 기존 curl HTTPS 전송 방식 사용(HTTPS만, 리다이렉트 미허용, 자격 증명 미전달, 응답 본문 비기록, 제한 시간/크기, 임시 파일 삭제). legacy session 검사는 기존 AWS_BACKEND_CONFIG.apiOrigin에서 직접 401 확인. 구체적 안전한 실패 종류만 로그에 표시. 로컬 68/68 (새 curl/기존 세션 origin 검증 포함). 새 main 배포 workflow를 통해 전체 테스트/PC·모바일/실제 HTTPS 업로드 확인 예정. IAM 임시 정책 회수는 모든 운영 검증 이후.

@@ -51,6 +51,7 @@ jobs:
         run: node scripts/build-test-page.mjs
       - name: Verify CMS backend and website infrastructure before upload
         env:
+          AWS_BACKEND_CONFIG: ${{ vars.AWS_BACKEND_CONFIG }}
           SITE_URL: ${{ vars.AWS_SITE_URL }}
         run: node scripts/verify-cms-release.mjs
       - name: Publish approved website assets and verify HTTPS
@@ -180,4 +181,3 @@ jobs:
             echo "::warning::Kakao viewer skipped: deployment key absent."
             echo "| roadview | NOT deployed: KAKAO_MAP_JS_KEY missing |" >> "$GITHUB_STEP_SUMMARY"
           fi
-
