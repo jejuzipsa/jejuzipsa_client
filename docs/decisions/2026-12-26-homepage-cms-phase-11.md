@@ -18,3 +18,6 @@
 ## 2026-12-26 20:06 KST — 진단 결과 및 사용자 조치 필요
 - 읽기 전용 Actions 51938611264 성공(진단 실행 자체), 기존 aws-infra-plan 역할에서 DescribeStacks 및 DescribeStackEvents 조회 불가. 공개 HTTPS probe 역시 첫 요청 결과를 얻지 못해 gate 실패; 클라우드 브라우저 root 접속 시 HTTP 403/Site Unavailable. 이 결과만으로 운영 사이트 자체 장애와 실행 환경 접근 제약을 구별할 수 없음. 실제 CloudFormation 이벤트 미확인, 원인 확정 전 재배포나 보안 권한 변경 없음.
 - 사용자 기존 AWS CLI에서 시드니 jejuzipsa-website 스택 상태 및 실패 이벤트만 조회해 전달 요청. 실제 스택 상태 및 원인 확인 후 수정/재시도. 운영 백엔드 배포 성공 및 기존 Git 기록 보존.
+
+## 2026-12-26 20:08:47 KST — 사용자 CLI 이벤트 수신
+- 2026-12-26 20:01:06.582 KST Headers UPDATE_FAILED / Resource update cancelled 1건. 취소 이벤트만으로 실제 원인(스택 롤백 개시 사유, 권한, 검증 오류 등) 확정 불가. 현재 StackStatus/StatusReason 및 최신 스택 이벤트 전체 상태(UPDATE_FAILED 필터 제거) 요청. 원인 확인 전 재배포/권한 변경 없음.
