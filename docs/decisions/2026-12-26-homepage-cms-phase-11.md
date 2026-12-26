@@ -48,3 +48,6 @@
 ## 2026-12-26 20:43:32 KST — 운영 배포 및 HTTPS 검증 성공
 - AWS backend 51934273451 성공, website infrastructure 51940670180 성공, website 51942522336 성공(커밋 bffd738c6e492a136d82eca5cb2a96448e0c0885). CI 51942522273 전체 172/172. PC 1440×900 및 모바일 390×844 격리 브라우저 회귀 통과. 실제 CMS 공개 JSON/no-store, CMS/현장 익명 401, 기존 API Gateway 세션 401, 존재하지 않는 사진 404 및 CSP/DENY preflight 통과. 실운영 root /, /?manage=1, /test_page, JS/CSS/버전 이미지와 HTTPS 본문 비교 및 WebP 유형 검증 성공. root 200, 124412 bytes, TTFB 0.467초(단일 runner 관측). 두 지도 viewer 업로드/HTTPS/임베딩 헤더 확인; 외부 지도/로드뷰 실제 타일 렌더링, YouTube 외부 렌더링, 실제 운영 계정/OTP 및 물리적 기기 검증은 하지 않음. 기존 고객 데이터 변경/신규 데이터 입력하지 않음. 임시 인라인 정책 JejuZipsa-CmsHeadersRelease-20261226은 사용자 CLI로 제거 안내(아직 제거 확인되지 않음); 향후 신규 CloudFront 헤더 정책 관리 시 별도 최소 권한 승인 필요.
 - 최종 배포 https://github.com/jejuzipsa/jejuzipsa_client/actions/runs/51942522336 ; CI https://github.com/jejuzipsa/jejuzipsa_client/actions/runs/51942522273 ; 인프라 https://github.com/jejuzipsa/jejuzipsa_client/actions/runs/51940670180 . 기존 실패 이력 유지.
+
+## 2026-12-27 00:00:19 KST — 임시 배포 권한 정리
+- 사용자 PowerShell에서 aws iam delete-role-policy --role-name JejuZipsa-WebsiteInfraService --policy-name JejuZipsa-CmsHeadersRelease-20261226 실행 후 오류 없이 프롬프트 반환 보고. 임시 인라인 정책 제거 명령 정상 종료로 보임(별도 IAM 조회로 독립 확인하지 않음). 기존 IAM 역할 및 기존 정책 보존. 운영 배포 결과 유지. 실계정/실기기 지도와 영상 검증은 사용자 확인 대기.
