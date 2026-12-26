@@ -5,3 +5,9 @@
 - 운영 main 반영 전에 배포 워크플로우 보완: 기존 백엔드 계정과 서비스 역할 계정 일치 및 기존 안정 스택 확인, UPDATE change set 생성·검토, 삭제/교체/조건부 교체 및 Pool/Table/MediaBucket 변경 차단, 이전 파라미터 유지, 실제 실행 완료까지 대기. 기존 리소스 Retain 정책 보존. 원문 비밀/응답/이벤트 로그 미출력 기존 진단 규칙 유지. 향후 의도한 상태 리소스 변경은 별도 검토 후 이 가드를 수정할 수 있음.
 - 기존 AWS website infrastructure의 main 인프라 파일 변경 push 트리거 추가(수동 실행도 유지). aws-infra-plan / aws-infra 환경 및 승인, OIDC 역할, 삭제/교체 금지 모두 그대로. 기존 수동 실행은 브라우저 로그인 필요해 자동 계획을 시작하도록 한 것이며 승인 우회 없음. 10단계 홈페이지 HTTPS gate가 백엔드 및 CSP 준비 전 S3 업로드 차단. 환경 승인 또는 배포 지연으로 gate 실패 시 해당 배포만 재실행.
 - YAML 구문/bash -n 확인 및 CloudFormation 생성 43431/51200 bytes. 신규 AWS 전용 변경은 실제 워크플로우에서 확인 필요. 기존 기록 보존.
+
+## 2026-12-26 19:26 KST — 운영 main 반영/승인 대기
+- 기능 브랜치 커밋 a836d29ade5a6ff433b552c65de6dc8c89a9d1의 CI 51934190400 성공, 전체 170/170, PC 1440×900 및 모바일 390×844 실제 Chromium 격리 검수, 템플릿 43431/51200 bytes. main에서 37개 커밋 fast-forward, 기존 이력 보존. main CI 51934273345 성공.
+- AWS 인프라 51934273356: plan 성공 (OIDC 인증, 기존 스택 UPDATE change set 및 삭제/교체 검사 모두 성공), apply는 기존 aws-infra 환경 승인 대기. 사용자에게 검토 및 승인 요청. 권한/승인 정책 변경 없음.
+- AWS backend 51934273451: test 성공, deploy 진행 중. AWS website 51934273402: verify 성공(PC/mobile), deploy의 CMS HTTPS preflight 진행 중, 아직 웹 업로드/최종 HTTPS 검증 완료 확인 없음. 실제 스택/백업 세부 상태 및 운영 인증, 실기기 검사 미완료. 승인/실행 이후 이어서 검증하고 결과를 누적 기록.
+- 배포 URL https://github.com/jejuzipsa/jejuzipsa_client/actions/runs/51934273356 ; https://github.com/jejuzipsa/jejuzipsa_client/actions/runs/51934273451 ; https://github.com/jejuzipsa/jejuzipsa_client/actions/runs/51934273402
