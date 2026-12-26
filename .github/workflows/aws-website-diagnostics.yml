@@ -1,0 +1,61 @@
+name: AWS website read-only diagnostics
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/aws-website-diagnostics.yml']
+  workflow_dispatch:
+permissions: {}
+jobs:
+  inspect:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: aws-infra-plan
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Authenticate with existing plan role
+        uses: aws-actions/configure-aws-credentials@a7f813323b74cca5ad725a7438839cc3654d731d
+        with:
+          role-to-assume: ${{ secrets.AWS_INFRA_PLAN_ROLE_ARN }}
+          aws-region: ap-southeast-2
+          role-duration-seconds: 900
+          mask-aws-account-id: true
+          output-credentials: false
+      - name: Inspect website stack status and sanitized failed events
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/jz-events.json" "$RUNNER_TEMP/jz-error.log"' EXIT
+          aws cloudformation describe-stacks --stack-name jejuzipsa-website --query 'Stacks[0].StackStatus' --output text 2>"$RUNNER_TEMP/jz-error.log" || echo "Stack status unavailable with plan role"
+          if aws cloudformation describe-stack-events --stack-name jejuzipsa-website --max-items 80 --output json >"$RUNNER_TEMP/jz-events.json" 2>"$RUNNER_TEMP/jz-error.log"; then
+            node --input-type=module - "$RUNNER_TEMP/jz-events.json" <<'NODE'
+          import {readFileSync} from 'node:fs';
+          const events=JSON.parse(readFileSync(process.argv[2],'utf8')).StackEvents||[];
+          for(const e of events.filter(e=>/^(CREATE|UPDATE|DELETE)_FAILED$/.test(e.ResourceStatus)).slice(0,12)){
+            const reason=String(e.ResourceStatusReason||'');
+            const type=/AccessDenied|not authorized|permission|Unauthorized|explicit deny/i.test(reason)?'permission-denied':/limit exceeded|quota|throttl/i.test(reason)?'quota-or-throttle':/invalid|validation|unsupported/i.test(reason)?'validation-failed':/cancelled|canceled/i.test(reason)?'cancelled':'other';
+            const actions=[...new Set(reason.match(/\b(?:cloudfront|cloudformation|s3|iam|route53|acm):[A-Za-z][A-Za-z0-9]{1,60}\b/g)||[])];
+            console.log(JSON.stringify({logical:e.LogicalResourceId,status:e.ResourceStatus,time:e.Timestamp,type,actions}));
+          }
+          NODE
+          else
+            echo "Stack events unavailable with existing plan role; no permissions were changed."
+          fi
+      - name: Read-only public HTTPS probes
+        run: |
+          node --input-type=module <<'NODE'
+          import {verifyCmsRelease} from './scripts/verify-cms-release.mjs';
+          try {
+            await verifyCmsRelease('https://jejuzipsa.kr',async(url,options)=>{
+              const r=await fetch(url,options);
+              console.log(JSON.stringify({path:url.pathname,status:r.status,noStore:r.headers.get('cache-control')?.includes('no-store')||false,videoFrame:r.headers.get('content-security-policy')?.includes('https://www.youtube-nocookie.com')||false,frameDeny:r.headers.get('x-frame-options')?.toUpperCase()==='DENY'}));
+              return r;
+            });
+            console.log('Readiness gate passed.');
+          } catch(e){console.log('Readiness gate blocked; no upload performed.');}
+          NODE

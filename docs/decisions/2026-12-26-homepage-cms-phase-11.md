@@ -11,3 +11,6 @@
 - AWS 인프라 51934273356: plan 성공 (OIDC 인증, 기존 스택 UPDATE change set 및 삭제/교체 검사 모두 성공), apply는 기존 aws-infra 환경 승인 대기. 사용자에게 검토 및 승인 요청. 권한/승인 정책 변경 없음.
 - AWS backend 51934273451: test 성공, deploy 진행 중. AWS website 51934273402: verify 성공(PC/mobile), deploy의 CMS HTTPS preflight 진행 중, 아직 웹 업로드/최종 HTTPS 검증 완료 확인 없음. 실제 스택/백업 세부 상태 및 운영 인증, 실기기 검사 미완료. 승인/실행 이후 이어서 검증하고 결과를 누적 기록.
 - 배포 URL https://github.com/jejuzipsa/jejuzipsa_client/actions/runs/51934273356 ; https://github.com/jejuzipsa/jejuzipsa_client/actions/runs/51934273451 ; https://github.com/jejuzipsa/jejuzipsa_client/actions/runs/51934273402
+
+## 2026-12-26 20:04 KST — 승인 후 백엔드 성공/인프라 실패 진단
+- 사용자 기존 aws-infra 승인 완료. 백엔드 51934273451 성공 및 기존 미인증 API 차단 확인. 홈페이지 51934273402는 승인 대기로 HTTPS 게이트 18회 실패 후 S3 업로드 전에 안전 중지. 인프라 51934273356 apply에서 OIDC 인증 및 변경 세트 실행 후 UPDATE_COMPLETE 대기 실패(원문 사유 비출력). 실제 실패 원인/롤백 여부 미확인. 권한 확대 및 추가 적용 전 기존 plan 역할로 읽기 전용 스택 이벤트/공개 HTTPS 확인 workflow 추가. 기존 홈페이지 파일에는 변경 없음.
