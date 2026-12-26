@@ -14,3 +14,8 @@
 5. 장애 시 이후 Git 커밋으로 변경을 되돌리고 이전 승인된 웹 자산을 복구하는 새 배포 진행. 현재 main 기록·CMS/현장 데이터·S3 객체를 강제 삭제하거나 Git 이력을 되감지 않음. 이전 프런트는 새 백엔드와 공존 가능하므로 우선 웹 복구, 필요할 때만 백엔드 복구를 별도 검토. 이전 코드로 복구 시 새 gate가 필요 없는 버전의 workflow 사용. 게시 콘텐츠 복원은 CMS 새 버전 기능 이용.
  
 참조: .github/workflows/aws-backend.yml, aws-website.yml, aws-website-infrastructure.yml, scripts/aws-website-assets.txt, infrastructure/backend.json 및 website.json, 9단계 CI https://github.com/jejuzipsa/jejuzipsa_client/actions/runs/51929624990. 기존 기록 보존.
+
+## 2026-12-26 18:56 KST — 최종 CI 검증 기록
+- 커밋 4886efe0097b8ddb3da8adac6fa464f06620c082, Actions 51931187471 전체 168개 테스트 통과, 템플릿 43431/51200 bytes, 생성 HTML 일치. PC 1440×900 및 모바일 390×844 실제 Chromium 격리 fixture: 공개 메인/46개 가격표/로그인·OTP·세션 복원/건물·시설·보고서·이력/관리자 메뉴/CMS 초안·게시·미디어·복원/공사 등록·배정·일지·사진·상태 전환 통과. 로컬 관련 테스트 64/64.
+- 운영 main은 7ea0a551c27aed9d3a87ce1abe927026ddf0d783 그대로임을 재확인. AWS 계정 및 실고객 데이터 변경 없음. 실제 HTTPS gate, 스택/권한/실기기 및 외부 지도·영상 연동은 운영 반영 승인 후 검증.
+- CI: https://github.com/jejuzipsa/jejuzipsa_client/actions/runs/51931187471
