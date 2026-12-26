@@ -36,3 +36,6 @@
 
 ## 2026-12-26 20:23:21 KST — 사용자 임시 IAM 정책 추가 성공 및 재시도
 - 사용자 PowerShell 결과 SUCCESS, 임시 인라인 정책 JejuZipsa-CmsHeadersRelease-20261226 추가 명령 성공 보고. 실제 IAM 세부 적용은 실행 환경에서 독립 미검증. UPDATE_ROLLBACK_COMPLETE 상태에서 기존 실패 변경 세트 재사용 금지. infrastructure/website.json 최상위 Description의 sample→production 표현만 수정하여 기존 main 경로 트리거로 새 변경 세트 생성. Resources/Parameters 등 인프라 정의 동일. 기존 aws-infra-plan 및 aws-infra 승인 유지. 백엔드 재배포 없음. 인프라 및 홈페이지 실제 HTTPS 검증 완료 후 임시 정책 정리 필요.
+
+## 2026-12-26 20:24:35 KST — 신규 인프라 계획 검증 완료 및 승인 대기
+- 새 Actions 51940670180: plan 성공, apply 기존 aws-infra 환경 승인 대기. 사용자에게 신규 승인 요청. 사이트/백엔드 재배포 및 임시 권한 회수는 아직 하지 않음. https://github.com/jejuzipsa/jejuzipsa_client/actions/runs/51940670180
