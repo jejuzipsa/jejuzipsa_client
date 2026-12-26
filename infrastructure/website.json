@@ -1,6 +1,6 @@
 {
   "AWSTemplateFormatVersion": "2010-09-09",
-  "Description": "JejuZipsa public sample website; private Sydney S3 origin protected by CloudFront OAC. Managed with Codex.",
+  "Description": "JejuZipsa production website; private Sydney S3 origin protected by CloudFront OAC. Managed with Codex.",
   "Resources": {
     "Site": {
       "Type": "AWS::S3::Bucket",

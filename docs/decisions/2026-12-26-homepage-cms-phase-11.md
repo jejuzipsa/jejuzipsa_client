@@ -33,3 +33,6 @@
 
 ## 2026-12-26 20:21:53 KST — 최소 추가 권한 제안
 - 사용자 IAM 시뮬레이터 기본 리소스 *에서 Create/Get/GetConfig/Update/DeleteResponseHeadersPolicy 모두 implicitDeny. Create는 리소스 ARN 지정 불가로 누락 확인; 나머지는 리소스 수준 허용 가능하므로 * 결과만으로 기존 특정 정책 권한이 없다고 단정하지 않음. AWS CloudFront 공식 권한표 및 response-headers-policy ARN 확인. 기존 JejuZipsa-WebsiteInfraService에 사용자 승인/직접 실행으로 별도 임시 인라인 정책 제안: Create는 *, Get/GetConfig/Delete(신규 정책의 롤백 처리)는 해당 AWS 계정 response-headers-policy/*로 제한, Update는 해당 기존 Headers 정책 ARN만. 배포/롤백 검증 종료 후 임시 정책 제거 검토. S3/DynamoDB/Cognito/다른 CloudFront 리소스/일반 IAM 권한 확대 없음. 실제 권한 변경 아직 미확인. 기존 정책 덮어쓰기 없음. 출처 https://docs.aws.amazon.com/service-authorization/latest/reference/list_cloudfront.html .
+
+## 2026-12-26 20:23:21 KST — 사용자 임시 IAM 정책 추가 성공 및 재시도
+- 사용자 PowerShell 결과 SUCCESS, 임시 인라인 정책 JejuZipsa-CmsHeadersRelease-20261226 추가 명령 성공 보고. 실제 IAM 세부 적용은 실행 환경에서 독립 미검증. UPDATE_ROLLBACK_COMPLETE 상태에서 기존 실패 변경 세트 재사용 금지. infrastructure/website.json 최상위 Description의 sample→production 표현만 수정하여 기존 main 경로 트리거로 새 변경 세트 생성. Resources/Parameters 등 인프라 정의 동일. 기존 aws-infra-plan 및 aws-infra 승인 유지. 백엔드 재배포 없음. 인프라 및 홈페이지 실제 HTTPS 검증 완료 후 임시 정책 정리 필요.
