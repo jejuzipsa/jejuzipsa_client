@@ -260,7 +260,8 @@
                     },
                     {
                       "Fn::Sub": "${MediaBucket.Arn}/homepage-media/*"
-                    }
+                    },
+                    {"Fn::Sub": "${MediaBucket.Arn}/construction/*"}
                   ]
                 }
               ]
@@ -674,6 +675,8 @@
         }
       }
     },
+    "ConstructionRead": {"Type":"AWS::ApiGatewayV2::Route","Properties":{"ApiId":{"Ref":"Api"},"RouteKey":"GET /api/session/construction","Target":{"Fn::Sub":"integrations/${Integration}"},"AuthorizationType":"JWT","AuthorizerId":{"Ref":"Authorizer"},"AuthorizationScopes":["aws.cognito.signin.user.admin"]}},
+    "ConstructionWrite": {"Type":"AWS::ApiGatewayV2::Route","Properties":{"ApiId":{"Ref":"Api"},"RouteKey":"POST /api/session/construction","Target":{"Fn::Sub":"integrations/${Integration}"},"AuthorizationType":"JWT","AuthorizerId":{"Ref":"Authorizer"},"AuthorizationScopes":["aws.cognito.signin.user.admin"]}},
     "HomepageCmsRead": {
       "Type": "AWS::ApiGatewayV2::Route",
       "Properties": {

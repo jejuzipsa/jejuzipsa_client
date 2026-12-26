@@ -248,7 +248,7 @@ function restoreOverlay(state){
  }
 }
 function leavePortalPreview(){
- ++epoch;++navRestore;navBuilding='';unmountBuildingMap();unmountDetailLocation();clearCleaningDetail();clearMembers();
+ hideConstruction(); ++epoch;++navRestore;navBuilding='';unmountBuildingMap();unmountDetailLocation();clearCleaningDetail();clearMembers();
  for(const id of ['#dashboard','#building-list','#operations','#profile'])$(id).hidden=true;
  current=null;cleanView=null;buildingRows=[];buildingPage=1;
  if(account){$('#login').hidden=true;$('#auth-loading').hidden=true;}
@@ -264,7 +264,9 @@ window.addEventListener('popstate',async event=>{
   return;
  }
  ++epoch;clearCleaningDetail();
- if(state.view==='list'){
+ if(state.view!=='construction')hideConstruction();
+ if(state.view==='construction'&&constructionAllowed()){await showConstruction(true,state.siteId||null);}
+ else if(state.view==='list'){
   if($('#building-list').hidden)await showBuildings(true,state.page);
   else renderBuildingPage(state.page);
  }else if(state.view==='operations'&&account.role==='site_admin'&&awsPortalConfig){
@@ -948,7 +950,7 @@ function resetLogin(message='',preserveMarker=false){
  $('#operations').hidden=true;$('#operations-open').hidden=true;clearOps();
  if(awsPortalConfig){forgetSession(preserveMarker);awsAccessToken='';directRefreshToken='';authMode='';clearDirectChallenge();}
  clearCleaningDetail();
- epoch++;unmountDetailLocation();if(account){facilityCaches.delete(account);scheduleCaches.delete(account);}account=null;current=null;buildingRows=[];buildingPage=1;unmountBuildingMap();$('#building-pagination')?.replaceChildren();$('#building-grid').replaceChildren();$('#metrics').replaceChildren();$('#unit-grid').replaceChildren();$('#chart').replaceChildren();$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#clean-summary').textContent='';$('#clean-date').textContent='';$('#clean-month').textContent='';cleanView=null;
+ epoch++;unmountDetailLocation();if(account){facilityCaches.delete(account);scheduleCaches.delete(account);}account=null;updateConstructionEntry();current=null;buildingRows=[];buildingPage=1;unmountBuildingMap();$('#building-pagination')?.replaceChildren();$('#building-grid').replaceChildren();$('#metrics').replaceChildren();$('#unit-grid').replaceChildren();$('#chart').replaceChildren();$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#clean-summary').textContent='';$('#clean-date').textContent='';$('#clean-month').textContent='';cleanView=null;
  $('#building-list').hidden=true;$('#dashboard').hidden=true;$('#login').hidden=false;$('#admin-login').hidden=!awsPortalConfig;$('#header-role').textContent='';$('#header-role').hidden=true;$('#profile-open').hidden=true;$('#members-open').hidden=true;$('#profile').hidden=true;$('#password-form').reset();$('#profile-user').textContent='';$('#profile-role').textContent='';$('#profile-error').textContent='';$('#login-form').reset();restoreSignedOutHome();$('#error').textContent=message;
 }
 
@@ -1046,6 +1048,7 @@ function renderMembers(){
  $('#member-next').hidden=!memberCursor;
 }
 async function showMemberDirectory(restore=false){
+ hideConstruction();
  if(!awsPortalConfig||!canManageMembers())return;
  if(restore!==true)portalHistory('members');
  ++epoch;unmountBuildingMap();unmountDetailLocation();clearCleaningDetail();clearMembers();
@@ -1083,7 +1086,9 @@ async function changeMember(body,ask=false){
 }
 
 async function showOperations(restore=false){
+ hideConstruction();
  if(!awsPortalConfig||account?.role!=='site_admin')return showBuildings(restore);
+ updateConstructionEntry();
  if(restore!==true)portalHistory('operations');
  unmountBuildingMap();
  const ticket=++epoch;
@@ -1179,6 +1184,7 @@ function mountBuildingMap(){
 }
 
 async function showBuildings(restore=false){
+ hideConstruction();
  const requested=arguments[1]||1;
  restore=restore===true;
  if(!restore)portalHistory('list',{page:1});
@@ -1191,12 +1197,13 @@ async function showBuildings(restore=false){
    const page=await request('/api/buildings?after='+encodeURIComponent(next));if(ticket!==epoch)return;
    data.buildings.push(...page.buildings);next=page.next;
   }
-  account=account&&account.username===data.account.username&&account.role===data.account.role?account:data.account;$('#members-open').hidden=!(awsPortalConfig&&account.role==='company_admin'&&sessionFeatures?.members);$('#operations-open').hidden=!(awsPortalConfig&&account.role==='site_admin');current=null;cleanView=null;$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#header-role').textContent=account.roleLabel;$('#header-role').hidden=false;$('#profile-open').hidden=false;$('#profile').hidden=true;$('#password-form').reset();$('#list-role').textContent=account.roleLabel;
+  account=account&&account.username===data.account.username&&account.role===data.account.role?account:data.account;updateConstructionEntry();$('#members-open').hidden=!(awsPortalConfig&&account.role==='company_admin'&&sessionFeatures?.members);$('#operations-open').hidden=!(awsPortalConfig&&account.role==='site_admin');current=null;cleanView=null;$('#clean-list').replaceChildren();$('#clean-days').replaceChildren();$('#header-role').textContent=account.roleLabel;$('#header-role').hidden=false;$('#profile-open').hidden=false;$('#profile').hidden=true;$('#password-form').reset();$('#list-role').textContent=account.roleLabel;
   $('#auth-loading').hidden=true;$('#login').hidden=true;$('#dashboard').hidden=true;$('#building-list').hidden=false;updateFooterAccount();
   buildingRows=data.buildings.slice();renderBuildingPage(requested);mountBuildingMap();navBuilding='';if(!restore&&!portalState())portalHistory('list',{page:buildingPage});
  }catch(e){if(ticket!==epoch)return;resetLogin(e.message);}
 }
 async function openBuilding(id,restore=false){
+ hideConstruction();
  if(!restore)portalHistory('building',{id,tab:'overview'});
  const ticket=++epoch;$('#list-error').textContent='';
  try{const data=await request('/api/building?id='+encodeURIComponent(id));if(ticket!==epoch)return;$('#mode').textContent=account.roleLabel+(data.building.source==='aws'?'':data.building.source==='pc-test'?' / PC 수신 테스트':' / 가상 데이터');$('#back-buildings').hidden=false;$('#logout').textContent='로그아웃';navBuilding=id;renderBuilding(data.building);if(!restore&&data.building.source==='pc-test')portalHistory('building',{id,tab:'cleaning'},true);}
@@ -1296,6 +1303,147 @@ $('#brand-home').addEventListener('click',event=>{
 });
 $('#operations-open').addEventListener('click',showOperations);
 $('#ops-refresh').addEventListener('click',showOperations);
+
+  // Chromium canvas WebP can contain an automatically generated sRGB ICCP chunk.
+  // Keep only the encoded pixels and structural chunks; the server independently validates the resulting envelope.
+  async function stripCmsWebpMetadata(blob){
+   const bytes=new Uint8Array(await blob.arrayBuffer()),view=new DataView(bytes.buffer);
+   const tag=offset=>String.fromCharCode(...bytes.subarray(offset,offset+4));
+   if(bytes.length<20||tag(0)!=='RIFF'||tag(8)!=='WEBP'||view.getUint32(4,true)+8!==bytes.length)throw Error('WebP 변환 결과가 올바르지 않습니다.');
+   const chunks=[];let length=12,offset=12;
+   while(offset+8<=bytes.length){
+    const kind=tag(offset),size=view.getUint32(offset+4,true),end=offset+8+size+(size%2);
+    if(!size||end>bytes.length)throw Error('WebP 변환 결과가 올바르지 않습니다.');
+    if(!['ICCP','EXIF','XMP '].includes(kind)){
+     const chunk=bytes.slice(offset,end);
+     if(kind==='VP8X'&&size===10)chunk[8]&=~(0x20|0x08|0x04);
+     chunks.push(chunk);length+=chunk.length;
+    }
+    offset=end;
+   }
+   if(offset!==bytes.length)throw Error('WebP 변환 결과가 올바르지 않습니다.');
+   const header=bytes.slice(0,12);new DataView(header.buffer).setUint32(4,length-8,true);
+   return new Blob([header,...chunks],{type:'image/webp'});
+  }
+  function blobBase64(blob){return new Promise((resolve,reject)=>{const r=new FileReader();r.onerror=reject;r.onload=()=>resolve(String(r.result).split(',')[1]);r.readAsDataURL(blob);});}
+
+// Independent construction management uses its own authenticated view and records.
+const constructionApiPath='/api/session/construction';
+const constructionHost=make('section');constructionHost.id='construction-view';constructionHost.hidden=true;document.querySelector('main').append(constructionHost);
+let constructionState=null,constructionMapCleanup=null;
+const constructionAllowed=()=>Boolean(awsPortalConfig&&['site_admin','company_admin','sub_admin'].includes(account?.role));
+const constructionAlive=s=>constructionState===s&&s.account===account&&!constructionHost.hidden;
+function hideConstruction(){constructionState=null;constructionMapCleanup?.();constructionMapCleanup=null;constructionHost.hidden=true;constructionHost.replaceChildren();}
+document.addEventListener('jz-session-ended',hideConstruction);
+function constructionField(form,label,type,value='',id=''){
+ const field=make(type==='textarea'?'textarea':type==='select'?'select':'input');if(type!=='textarea'&&type!=='select')field.type=type;
+ if(id)field.id=id;field.value=value;field.style.width='100%';const wrap=make('label','',label);wrap.append(field);form.append(wrap);return field;
+}
+function constructionOptions(field,rows,value){field.replaceChildren();for(const [id,label] of rows){const option=make('option','',label);option.value=id;field.append(option);}field.value=value||rows[0]?.[0]||'';}
+function constructionMessage(s,message){if(constructionAlive(s))s.status.textContent=message;}
+async function constructionRun(s,fn){if(!constructionAlive(s)||s.busy)return;s.busy=true;const buttons=[...constructionHost.querySelectorAll('button:not([disabled])')];buttons.forEach(b=>b.disabled=true);try{await fn();}catch(e){constructionMessage(s,e.status===409?'다른 변경이 먼저 저장됐어. 새로고침 후 다시 시도해 주세요.':e.message||'처리하지 못했습니다.');}finally{s.busy=false;if(constructionAlive(s))buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});}}
+async function constructionList(s){
+ const rows=[],seen=new Set();let next=null;
+ do{const data=await request(constructionApiPath+(next?'?after='+encodeURIComponent(next):''));if(!constructionAlive(s))return;rows.push(...data.sites);s.companies=data.companies||[];next=data.next;if(next){if(seen.has(next))throw Error('현장 목록 조회 실패');seen.add(next);}}while(next);
+ s.sites=rows;
+}
+function mountConstructionMap(s,sites){
+ constructionMapCleanup?.();constructionMapCleanup=null;
+ const box=make('div','building-map-panel'),status=make('p','muted','지도 연결 중…'),frame=make('iframe','building-map-frame');frame.title='공사 현장 지도';frame.allow='geolocation';frame.referrerPolicy='strict-origin-when-cross-origin';frame.style.height='320px';frame.style.width='100%';
+ box.append(make('h2','','현장 위치'),status,frame);s.body.append(box);
+ const pins=sites.filter(x=>x.location?.source==='juso').map(x=>({id:x.id,e:x.location.e,n:x.location.n,name:x.name,kind:'(공사)',address:x.address.road||x.address.jibun}));
+ const receive=e=>{if(e.origin!==location.origin||e.source!==frame.contentWindow||!constructionAlive(s))return;
+  if(e.data?.type==='JZ_MAP_STATUS'){if(e.data.state==='ready'){frame.contentWindow.postMessage({type:'JZ_MAP_PINS',pins},location.origin);frame.classList.add('is-ready');}else if(e.data.state==='ok')status.textContent=pins.length===sites.length?'':'주소 좌표 확인 필요 '+(sites.length-pins.length)+'개';else if(['missing','failed'].includes(e.data.state))status.textContent='지도 인증 또는 연결 확인 필요';}
+  if(e.data?.type==='JZ_MAP_OPEN'&&pins.some(p=>p.id===e.data.id))void showConstruction(false,e.data.id);
+ };
+ window.addEventListener('message',receive);const timer=setTimeout(()=>{if(status.textContent==='지도 연결 중…')status.textContent='지도 인증 또는 연결 확인 필요';},12000);
+ constructionMapCleanup=()=>{clearTimeout(timer);window.removeEventListener('message',receive);frame.remove();};
+ frame.src='/map.html';
+}
+async function showConstruction(restore=false,id=null){
+ if(!constructionAllowed())return;
+ if(restore!==true)portalHistory('construction',id?{siteId:id}:{});
+ hideConstruction();unmountBuildingMap();unmountDetailLocation();clearCleaningDetail();clearMembers();++epoch;
+ for(const sel of ['#login','#dashboard','#profile','#building-list','#operations','#auth-loading'])$(sel).hidden=true;
+ constructionHost.hidden=false;const s={account,siteId:id,sites:[],companies:[],busy:false};constructionState=s;
+ const head=make('div','dash-head'),actions=make('div','dash-actions'),titles=make('div');
+ titles.append(make('h1','','공사 현장 관리'));actions.append(workButton(id?'현장 목록':'관리 페이지',()=>id?showConstruction(false):navigateAccountHome()),workButton('새로고침',()=>showConstruction(true,id)));head.append(titles,actions);
+ s.status=make('p','message');s.status.setAttribute('role','status');s.body=make('div');constructionHost.replaceChildren(head,s.status,s.body);
+ await constructionRun(s,async()=>{constructionMessage(s,'불러오는 중…');await constructionList(s);if(!constructionAlive(s))return;
+  if(id){await constructionDetail(s);if(constructionAlive(s))renderConstructionDetail(s);}else renderConstructionList(s);
+  constructionMessage(s,'');
+ });
+}
+function renderConstructionList(s){
+ s.body.replaceChildren();if(s.account.role==='company_admin')s.body.append(workButton('현장 등록',()=>constructionRun(s,()=>constructionSiteForm(s,null)),'primary'));
+ const list=make('div','facility-list');for(const site of s.sites){const button=make('button','facility-post');button.type='button';button.append(make('strong','',site.name),make('span','muted',site.status+' · '+(site.address.road||site.address.jibun)),make('small','muted',site.location?'지도 위치 확인됨':'주소 확인 필요'));button.addEventListener('click',()=>showConstruction(false,site.id));list.append(button);}
+ if(!s.sites.length)list.append(make('p','muted','등록되거나 배정된 공사 현장이 없어.'));s.body.append(list);mountConstructionMap(s,s.sites);
+}
+async function constructionDetail(s){
+ const logs=[],seen=new Set();let next=null;
+ do{const data=await request(constructionApiPath+'?site='+encodeURIComponent(s.siteId)+(next?'&after='+encodeURIComponent(next):''));if(!constructionAlive(s))return;s.site=data.site;logs.push(...data.logs);next=data.next;if(next){if(seen.has(next))throw Error('일지 목록 조회 실패');seen.add(next);}}while(next);
+ s.logs=logs.sort((a,b)=>b.day.localeCompare(a.day)||b.updatedAt.localeCompare(a.updatedAt));
+}
+async function constructionSiteForm(s,site){
+ constructionMapCleanup?.();constructionMapCleanup=null;s.body.replaceChildren();
+ const form=make('div','panel');form.append(make('h2','',site?'현장 정보 수정':'현장 등록'));s.body.append(form);
+ const name=constructionField(form,'현장명','text',site?.name||'','construction-name');name.maxLength=160;name.required=true;
+ const road=constructionField(form,'도로명 주소','text',site?.address.road||'','construction-road');road.maxLength=250;
+ const jibun=constructionField(form,'지번 주소 (선택)','text',site?.address.jibun||'','construction-jibun');jibun.maxLength=250;
+ const state=constructionField(form,'공사 상태','select','','construction-status');constructionOptions(state,['예정','진행 중','완료','보류'].map(x=>[x,x]),site?.status);
+ const company=constructionField(form,'소속 회사','select','','construction-company');
+ const currentCompany=site?.companyId||s.companies[0];constructionOptions(company,s.companies.map((x,i)=>[x,s.companies.length===1?'내 회사':'회사 '+(i+1)+' · '+x]),currentCompany);company.disabled=!!site;
+ const team=make('fieldset');team.append(make('legend','','작업자 배정 (부관리자)'));form.append(team);
+ const members=[];let next=null,seen=new Set();
+ do{const data=await request('/api/session?view=members'+(next?'&cursor='+encodeURIComponent(next):''));if(!constructionAlive(s))return;members.push(...data.users.filter(x=>x.role==='sub_admin'&&x.active&&x.enabled));next=data.next;if(next){if(seen.has(next))throw Error('작업자 목록 조회 실패');seen.add(next);}}while(next);
+ for(const person of members){const label=make('label'),check=make('input');check.type='checkbox';check.value=person.sub;check.style.width='auto';check.checked=site?.workers.includes(person.sub)||false;label.append(check,document.createTextNode(' '+person.username));team.append(label);}
+ if(!members.length)team.append(make('p','muted','회원관리에서 부관리자를 먼저 발급하면 배정할 수 있어.'));
+ const tools=make('div','work-tools');form.append(tools);tools.append(workButton('저장',()=>constructionRun(s,async()=>{
+  if(!name.value.trim()||!(road.value.trim()||jibun.value.trim()))throw Error('현장명과 주소를 입력해 주세요.');
+  const result=await request(constructionApiPath,{action:site?'update':'create',...(site?{site:site.id,revision:site.revision}:{}),name:name.value,address:{road:road.value,jibun:jibun.value,building_id:road.value===site?.address.road&&jibun.value===site?.address.jibun?site.address.building_id||'':''},companyId:company.value,status:state.value,workers:[...team.querySelectorAll('input:checked')].map(el=>el.value)});
+  if(constructionAlive(s))await showConstruction(false,result.site.id);
+ }),'primary'),workButton('취소',()=>showConstruction(true,s.siteId)));
+}
+function renderConstructionDetail(s){
+ s.body.replaceChildren();const site=s.site,top=make('div','panel'),tools=make('div','work-tools');top.append(make('h2','',site.name),make('p','muted',site.status+' · '+(site.address.road||site.address.jibun)),tools);s.body.append(top);
+ if(site.canManage)tools.append(workButton('현장 수정',()=>constructionRun(s,()=>constructionSiteForm(s,site))));
+ if(site.canWrite)tools.append(workButton('작업일지 작성',()=>constructionLogForm(s,null),'primary'));
+ const list=make('div','facility-list');list.append(make('h2','','작업일지'));
+ for(const log of s.logs){const item=make('article','panel');item.append(make('h3','',log.day+' · '+log.title),make('p','muted',log.writer),make('p','work-memo',log.body));
+  const actions=make('div','work-tools');if(log.canEdit)actions.append(workButton('일지 수정',()=>constructionLogForm(s,log)),workButton('사진 추가',()=>constructionPhotoForm(s,log)));
+  if(log.photos.length)actions.append(workButton('사진 '+log.photos.length+'장 보기',()=>constructionRun(s,()=>constructionShowPhotos(s,log,item))));
+  item.append(actions);list.append(item);
+ }if(!s.logs.length)list.append(make('p','muted','작성된 작업일지가 없어.'));s.body.append(list);mountConstructionMap(s,[site]);
+}
+function constructionLogForm(s,log){
+ constructionMapCleanup?.();constructionMapCleanup=null;s.body.replaceChildren();const form=make('div','panel');form.append(make('h2','',log?'작업일지 수정':'작업일지 작성'));s.body.append(form);
+ const day=constructionField(form,'작업 날짜','date',log?.day||new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date()),'construction-log-day');
+ const title=constructionField(form,'제목','text',log?.title||'','construction-log-title');title.maxLength=160;
+ const body=constructionField(form,'작업 내용','textarea',log?.body||'','construction-log-body');body.maxLength=10000;
+ form.append(workButton('일지 저장',()=>constructionRun(s,async()=>{if(!workDayValid(day.value)||!title.value.trim()||!body.value.trim())throw Error('날짜, 제목, 내용을 입력해 주세요.');await request(constructionApiPath,{action:log?'update-log':'create-log',site:s.siteId,siteRevision:s.site.revision,...(log?{log:log.id,revision:log.revision}:{}),day:day.value,title:title.value,body:body.value});if(constructionAlive(s))await showConstruction(true,s.siteId);}), 'primary'),workButton('취소',()=>renderConstructionDetail(s)));
+}
+function constructionPhotoForm(s,log){
+ constructionMapCleanup?.();constructionMapCleanup=null;s.body.replaceChildren();const form=make('div','panel');form.append(make('h2','','작업 사진 추가'));s.body.append(form);
+ const stage=constructionField(form,'사진 구분','select','','construction-photo-stage');constructionOptions(stage,['작업 전','작업 중','작업 후'].map(x=>[x,x]),'작업 전');
+ const caption=constructionField(form,'사진 설명 (선택)','text','','construction-photo-caption');caption.maxLength=300;
+ const file=constructionField(form,'사진 선택','file','','construction-photo-file');file.accept='image/jpeg,image/png,image/webp';
+ form.append(workButton('사진 저장',()=>constructionRun(s,async()=>{
+  if(!file.files[0])throw Error('사진을 선택해 주세요.');const compressed=await compressPhoto(file.files[0]);URL.revokeObjectURL(compressed.preview);
+  const normalized=await stripCmsWebpMetadata(compressed.full);if(!constructionAlive(s))return;
+  await request(constructionApiPath,{action:'add-photo',site:s.siteId,siteRevision:s.site.revision,log:log.id,revision:log.revision,stage:stage.value,caption:caption.value,image:await blobBase64(normalized)});
+  if(constructionAlive(s))await showConstruction(true,s.siteId);
+ }),'primary'),workButton('취소',()=>renderConstructionDetail(s)));
+}
+async function constructionShowPhotos(s,log,item){
+ const data=await request(constructionApiPath+'?site='+encodeURIComponent(s.siteId)+'&log='+encodeURIComponent(log.id));if(!constructionAlive(s)||!item.isConnected)return;
+ item.querySelector('.construction-photos')?.remove();const gallery=make('div','report-photo-grid construction-photos');
+ for(const photo of data.photos){const wrap=make('div','panel'),img=make('img');img.src=photo.url;img.alt=photo.stage;img.loading='lazy';img.referrerPolicy='no-referrer';img.style.width='100%';wrap.append(img,make('strong','',photo.stage),make('p','muted',photo.caption));
+  if(log.canEdit)wrap.append(workButton('사진 삭제',()=>{if(confirm('일지에서 사진을 제거할까요?'))constructionRun(s,async()=>{await request(constructionApiPath,{action:'remove-photo',site:s.siteId,siteRevision:s.site.revision,log:log.id,revision:log.revision,photo:photo.id});if(constructionAlive(s))await showConstruction(true,s.siteId);});}));gallery.append(wrap);}
+ item.append(gallery);
+}
+const constructionEntry=workButton('공사 현장 관리',()=>showConstruction());constructionEntry.id='construction-open';constructionEntry.hidden=true;$('#members-open').after(constructionEntry);
+const opsConstruction=workButton('공사 현장 관리',()=>showConstruction());$('#ops-buildings').before(opsConstruction);
+function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed();}
 
  // CMS text editor: authenticated draft and explicit publication.
  const cmsLabels={home:'메인페이지',trust:'위탁관리',cleaning:'청소관리',facility:'시설물관리',catalog:'청소 가격표',media:'사진·영상 관리'};
@@ -1411,6 +1559,7 @@ $('#ops-refresh').addEventListener('click',showOperations);
   sectionFields.append(sectionImage,sectionPhoto);
   const importOpen=make('button','secondary','현장 보고서 사진 불러오기');importOpen.type='button';
   const importPanel=make('div','panel');importPanel.hidden=true;
+  const importSource=constructionField(importPanel,'사진 출처','select','','cms-source-kind');constructionOptions(importSource,[['building','관리 건물 보고서'],['construction','완료 공사 현장']],'building');
   const importBuilding=make('select'),importReport=make('select'),importPhoto=make('select');
   for(const [el,id,label] of [[importBuilding,'cms-source-building','현장·건물'],[importReport,'cms-source-report','작업 보고서'],[importPhoto,'cms-source-photo','첨부 사진']]){
    el.id=id;el.setAttribute('aria-label',label);el.style.width='100%';const field=make('label','',label);field.append(el);importPanel.append(field);
@@ -1425,46 +1574,54 @@ $('#ops-refresh').addEventListener('click',showOperations);
   let importTarget='',sourceRecord=null,sourcePhotos=[];
   function sourceOptions(el,placeholder,rows=[]){el.replaceChildren();const empty=make('option','',placeholder);empty.value='';el.append(empty);for(const [id,label] of rows){const o=make('option','',label);o.value=id;el.append(o);}}
   function clearSourcePhoto(){sourcePhotos=[];sourceOptions(importPhoto,'사진 선택');importPreview.hidden=true;importPreview.removeAttribute('src');}
-  function resetImport(){importPanel.hidden=true;importTarget='';sourceRecord=null;clearSourcePhoto();sourceOptions(importBuilding,'현장 선택');sourceOptions(importReport,'보고서 선택');importStage.value='';}
+  function resetImport(){importPanel.hidden=true;importTarget='';sourceRecord=null;clearSourcePhoto();sourceOptions(importBuilding,'현장 선택');sourceOptions(importReport,'보고서 선택');importStage.value='';importSource.value='building';}
   resetImport();
   function importControls(){
    const stopped=busy||!ready||importPanel.hidden;
    importOpen.disabled=busy||!ready||currentSection()?.type!=='photo';
-   importBuilding.disabled=stopped;importReport.disabled=stopped||!sourceRecord;importPhoto.disabled=stopped||!sourcePhotos.length;importStage.disabled=stopped;
+   importSource.disabled=stopped;importBuilding.disabled=stopped;importReport.disabled=stopped||!sourceRecord;importPhoto.disabled=stopped||!sourcePhotos.length;importStage.disabled=stopped;
    importClose.disabled=busy;
    importButton.disabled=stopped||!importPhoto.value||importPreview.hidden||!importPreview.complete||!importPreview.naturalWidth||currentSection()?.id!==importTarget;
   }
   importPreview.addEventListener('load',()=>{if(!importPanel.hidden){importStatus.textContent='공개해도 되는 사진인지 직접 확인해 주세요.';importControls();}});
   importPreview.addEventListener('error',()=>{if(!importPanel.hidden){importStatus.textContent='미리보기 실패 · 보고서를 다시 선택해 주세요.';importPreview.hidden=true;importControls();}});
+  async function loadImportSites(){
+   sourceRecord=null;sourceOptions(importBuilding,'현장 선택');sourceOptions(importReport,'보고서 선택');clearSourcePhoto();importStatus.textContent='현장 목록을 불러오는 중…';
+   const rows=[],seen=new Set();let next=null;const construction=importSource.value==='construction';
+   do{
+    const data=await request((construction?constructionApiPath:'/api/buildings')+(next?'?after='+encodeURIComponent(next):''));if(!alive()||importPanel.hidden)return;
+    const list=construction?data.sites.filter(x=>x.status==='완료'):data.buildings;if(!Array.isArray(list))throw Error('현장 목록을 불러오지 못했습니다.');
+    rows.push(...list);next=data.next;if(next){if(seen.has(next))throw Error('현장 목록을 불러오지 못했습니다.');seen.add(next);}
+   }while(next);
+   sourceOptions(importBuilding,'현장 선택',rows.map(b=>[b.id,construction?b.name:b.building_name]));importStatus.textContent=rows.length?'현장을 선택해 주세요.':'선택할 현장이 없습니다.';
+  }
   importOpen.addEventListener('click',()=>run(async()=>{
    if(currentSection()?.type!=='photo')return;
-   resetImport();importTarget=currentSection().id;importPanel.hidden=false;importStatus.textContent='현장 목록을 불러오는 중…';
-   const rows=[],seen=new Set();let next=null;
-   do{
-    const data=await request('/api/buildings'+(next?'?after='+encodeURIComponent(next):''));if(!alive()||importPanel.hidden)return;
-    if(!Array.isArray(data.buildings))throw Error('현장 목록을 불러오지 못했습니다.');
-    rows.push(...data.buildings);next=data.next;if(next){if(seen.has(next))throw Error('현장 목록을 불러오지 못했습니다.');seen.add(next);}
-   }while(next);
-   sourceOptions(importBuilding,'현장 선택',rows.map(b=>[b.id,b.building_name]));importStatus.textContent=rows.length?'현장을 선택해 주세요.':'등록된 현장이 없습니다.';
+   resetImport();importTarget=currentSection().id;importPanel.hidden=false;await loadImportSites();
   }));
+  importSource.addEventListener('change',()=>run(loadImportSites));
   importBuilding.addEventListener('change',()=>run(async()=>{
    sourceRecord=null;sourceOptions(importReport,'보고서 선택');clearSourcePhoto();if(!importBuilding.value)return;
    let record;
-   try{record=facilityRecord(await request(facilityPath(importBuilding.value)));}catch(e){if(e.status===404){importStatus.textContent='등록된 보고서가 없습니다.';return;}throw e;}
+   if(importSource.value==='construction'){
+    const logs=[],seen=new Set();let next=null,revision;
+    do{const data=await request(constructionApiPath+'?site='+encodeURIComponent(importBuilding.value)+(next?'&after='+encodeURIComponent(next):''));if(!alive()||importPanel.hidden)return;if(data.site.status!=='완료')throw Error('완료된 현장만 선택할 수 있어.');if(revision!==undefined&&revision!==data.site.revision)throw Error('현장 정보가 변경됐어. 다시 조회해 주세요.');revision=data.site.revision;logs.push(...data.logs);next=data.next;if(next){if(seen.has(next))throw Error('일지 조회 실패');seen.add(next);}}while(next);
+    record={revision,posts:logs.map(l=>({...l,photos:l.photos.map(p=>p.id)}))};
+   }else try{record=facilityRecord(await request(facilityPath(importBuilding.value)));}catch(e){if(e.status===404){importStatus.textContent='등록된 보고서가 없습니다.';return;}throw e;}
    if(!alive()||importPanel.hidden)return;sourceRecord=record;
    const rows=record.posts.filter(p=>p.photos?.length).sort((a,b)=>b.day.localeCompare(a.day));
    sourceOptions(importReport,'보고서 선택',rows.map(p=>[p.id,p.day+' · '+p.title]));importStatus.textContent=rows.length?'사진이 있는 보고서를 선택해 주세요.':'첨부 사진이 있는 보고서가 없습니다.';
   }));
   importReport.addEventListener('change',()=>run(async()=>{
    clearSourcePhoto();const post=sourceRecord?.posts.find(p=>p.id===importReport.value);if(!post)return;
-   const data=await request(mediaPath(importBuilding.value)+'?postId='+encodeURIComponent(post.id));
+   const isSite=importSource.value==='construction';const data=await request(isSite?constructionApiPath+'?site='+encodeURIComponent(importBuilding.value)+'&log='+encodeURIComponent(post.id):mediaPath(importBuilding.value)+'?postId='+encodeURIComponent(post.id));
    if(!alive()||importPanel.hidden)return;
    if(!Array.isArray(data.photos))throw Error('사진을 불러오지 못했습니다.');
-   sourcePhotos=data.photos.filter(p=>post.photos.includes(p.id)&&typeof p.full==='string');sourceOptions(importPhoto,'사진 선택',sourcePhotos.map((p,i)=>[p.id,'사진 '+(i+1)]));importStatus.textContent='미리 볼 사진을 선택해 주세요.';
+   sourcePhotos=data.photos.map(p=>isSite?{...p,full:p.url}:p).filter(p=>post.photos.includes(p.id)&&typeof p.full==='string');sourceOptions(importPhoto,'사진 선택',sourcePhotos.map((p,i)=>[p.id,'사진 '+(i+1)+(p.stage?' · '+p.stage:'')]));importStatus.textContent='미리 볼 사진을 선택해 주세요.';
   }));
   importPhoto.addEventListener('change',()=>{
    const photo=sourcePhotos.find(p=>p.id===importPhoto.value);importPreview.hidden=true;importPreview.removeAttribute('src');
-   if(photo){importPreview.hidden=false;importPreview.src=photo.full;importStatus.textContent='미리보기 로딩 중…';}importControls();
+   if(photo){if(['작업 전','작업 후'].includes(photo.stage))importStage.value=photo.stage;importPreview.hidden=false;importPreview.src=photo.full;importStatus.textContent='미리보기 로딩 중…';}importControls();
   });
   importClose.addEventListener('click',()=>{resetImport();importControls();});
   dialog.addEventListener('close',()=>{resetImport();importControls();});
@@ -1473,7 +1630,8 @@ $('#ops-refresh').addEventListener('click',showOperations);
    if(!row||row.id!==importTarget||!photo||!sourceRecord||importButton.disabled)return;
    if(!confirm('사진 속 얼굴, 차량번호, 집주소 등 개인정보와 공개 권한을 확인했나요? 선택 사진만 홍보용으로 별도 복사되며 게시 전에는 공개되지 않습니다. 원본을 삭제해도 공개 복사본은 홈페이지 관리에서 따로 제거해야 합니다.'))return;
    run(async()=>{
-    const result=await request('/api/session/homepage-cms',{action:'import-report-image',approved:true,buildingId:importBuilding.value,postId:importReport.value,photoId:photo.id,reportRevision:sourceRecord.revision});
+    const source=importSource.value==='construction'?{action:'import-construction-image',approved:true,siteId:importBuilding.value,logId:importReport.value,photoId:photo.id,siteRevision:sourceRecord.revision,logRevision:sourceRecord.posts.find(p=>p.id===importReport.value).revision}:{action:'import-report-image',approved:true,buildingId:importBuilding.value,postId:importReport.value,photoId:photo.id,reportRevision:sourceRecord.revision};
+    const result=await request('/api/session/homepage-cms',source);
     if(!alive()||currentSection()!==row)return;
     row.asset=result.id;if(importStage.value&&!row.title)row.title=importStage.value;resetImport();mediaChanged(true);statusText('사진을 초안에 복사했습니다. 초안 저장 후 게시해야 공개됩니다.');
    });
@@ -1536,28 +1694,6 @@ $('#ops-refresh').addEventListener('click',showOperations);
   sectionTitle.addEventListener('input',()=>{const row=currentSection();if(row){row.title=sectionTitle.value;if(sectionList.selectedOptions[0])sectionList.selectedOptions[0].textContent=({photo:'사진',video:'영상',text:'텍스트'}[row.type])+' · '+(row.title||'제목 없음');mediaChanged();}});
   sectionCaption.addEventListener('input',()=>{const row=currentSection();if(row){row.caption=sectionCaption.value;mediaChanged();}});
   sectionVideo.addEventListener('input',()=>{const row=currentSection();if(row){row.asset=youtubeId(sectionVideo.value);mediaChanged();}});
-  // Chromium canvas WebP can contain an automatically generated sRGB ICCP chunk.
-  // Keep only the encoded pixels and structural chunks; the server independently validates the resulting envelope.
-  async function stripCmsWebpMetadata(blob){
-   const bytes=new Uint8Array(await blob.arrayBuffer()),view=new DataView(bytes.buffer);
-   const tag=offset=>String.fromCharCode(...bytes.subarray(offset,offset+4));
-   if(bytes.length<20||tag(0)!=='RIFF'||tag(8)!=='WEBP'||view.getUint32(4,true)+8!==bytes.length)throw Error('WebP 변환 결과가 올바르지 않습니다.');
-   const chunks=[];let length=12,offset=12;
-   while(offset+8<=bytes.length){
-    const kind=tag(offset),size=view.getUint32(offset+4,true),end=offset+8+size+(size%2);
-    if(!size||end>bytes.length)throw Error('WebP 변환 결과가 올바르지 않습니다.');
-    if(!['ICCP','EXIF','XMP '].includes(kind)){
-     const chunk=bytes.slice(offset,end);
-     if(kind==='VP8X'&&size===10)chunk[8]&=~(0x20|0x08|0x04);
-     chunks.push(chunk);length+=chunk.length;
-    }
-    offset=end;
-   }
-   if(offset!==bytes.length)throw Error('WebP 변환 결과가 올바르지 않습니다.');
-   const header=bytes.slice(0,12);new DataView(header.buffer).setUint32(4,length-8,true);
-   return new Blob([header,...chunks],{type:'image/webp'});
-  }
-  function blobBase64(blob){return new Promise((resolve,reject)=>{const r=new FileReader();r.onerror=reject;r.onload=()=>resolve(String(r.result).split(',')[1]);r.readAsDataURL(blob);});}
   async function uploadMedia(file,target,key){
    if(!file||!target)return;if(!['image/jpeg','image/png','image/webp'].includes(file.type)){statusText('JPG, PNG, WebP 사진만 선택해 주세요.');return;}
    if(!confirm('공개 홈페이지용 사진이며 개인정보가 포함되지 않았는지 확인했나요? 사진은 게시 전까지 비공개입니다.'))return;
@@ -1675,6 +1811,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)void check
 window.addEventListener('focus',()=>void checkActiveSession());
 setInterval(()=>void checkActiveSession(),60000);
 async function showProfile(restore=false){
+ hideConstruction();
  if(!account)return;
  if(restore!==true)portalHistory('profile');
  unmountBuildingMap();clearMembers();

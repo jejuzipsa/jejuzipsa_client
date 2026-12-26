@@ -125,6 +125,20 @@ function createMedia(bucket,region,credentials,client,commands){
    const bytes=Buffer.from(await obj.Body.transformToByteArray());
    return bytes.length===obj.ContentLength?cmsSanitizeReportWebp(bytes):null;
   },
+  async constructionUpload(site,log,id,bytes){
+   if(!photoId(site)||!photoId(log)||!photoId(id)||!cmsWebp(bytes))throw Error('INVALID_CONSTRUCTION_IMAGE');
+   await client.send(new commands.PutObjectCommand({Bucket:bucket,Key:'construction/'+site+'/'+log+'/'+id+'.webp',Body:bytes,ContentType:'image/webp',CacheControl:'private, no-store',IfNoneMatch:'*'}));
+  },
+  constructionLinks(site,log,photos,at){
+   const signer=mediaSign(bucket,region,credentials(),at);
+   return photos.map(p=>({...p,url:signer.get('construction/'+site+'/'+log+'/'+p.id+'.webp')}));
+  },
+  async constructionImage(site,log,id){
+   if(!photoId(site)||!photoId(log)||!photoId(id))return null;
+   const obj=await client.send(new commands.GetObjectCommand({Bucket:bucket,Key:'construction/'+site+'/'+log+'/'+id+'.webp'}));
+   if(obj.ContentType!=='image/webp'||!Number.isSafeInteger(obj.ContentLength)||obj.ContentLength>cmsImageLimit||obj.ContentLength<30)return null;
+   const bytes=Buffer.from(await obj.Body.transformToByteArray());return bytes.length===obj.ContentLength&&cmsWebp(bytes)?bytes:null;
+  },
   prepare(actor,building,post,ids,at){
    const signer=mediaSign(bucket,region,credentials(),at);
    return ids.map(id=>({id,...Object.fromEntries(Object.entries(photoLimits).map(([v,l])=>[v,signer.post(stageKey(actor,building,post,id,v),l.bytes)]))}));
@@ -852,6 +866,22 @@ async function cmsAdmin(store,event,sub,now,media){
     if(!await store.insertOnce({...cmsKey('ASSET#'+id),id,kind:'homepage-image',actor:sub,updated_at:now(),source:{buildingId,postId,photoId:sourceId,reportRevision}}))return error(409,'IMAGE_CONFLICT');
     return reply(201,{id});
   }
+  if(body?.action==='import-construction-image'){
+    const {siteId,logId,photoId:sourceId,siteRevision,logRevision,approved}=body;
+    if(Object.keys(body).length!==7||approved!==true||![siteId,logId,sourceId].every(photoId)||!cmsRevision(siteRevision)||!cmsRevision(logRevision)||!siteRevision||!logRevision)return error(400,'INVALID_CMS_IMPORT');
+    if(!media?.constructionImage)return error(503,'MEDIA_NOT_CONFIGURED');
+    const sk=constructionKey(siteId),lk=constructionLogKey(siteId,logId);
+    const verify=(site,log)=>site?.status==='완료'&&site.revision===siteRevision&&log?.revision===logRevision&&log.photos.some(p=>p.id===sourceId);
+    const [site,log]=await Promise.all([store.get(sk),store.get(lk)]);
+    if(!site||!log||!log.photos?.some(p=>p.id===sourceId))return error(404,'IMAGE_NOT_FOUND');
+    if(!verify(site,log))return error(409,'VERSION_CONFLICT');
+    let bytes;try{bytes=await media.constructionImage(siteId,logId,sourceId);}catch(e){return e?.name==='NoSuchKey'?error(404,'IMAGE_NOT_FOUND'):error(503,'MEDIA_STORAGE_UNAVAILABLE');}
+    if(!cmsWebp(bytes))return error(400,'INVALID_CMS_IMAGE');
+    if(!verify(await store.get(sk),await store.get(lk)))return error(409,'VERSION_CONFLICT');
+    const id=randomBytes(16).toString('hex');await media.cmsUpload(id,bytes);
+    if(!await store.insertOnce({...cmsKey('ASSET#'+id),id,kind:'homepage-image',actor:sub,updated_at:now(),source:{siteId,logId,photoId:sourceId,siteRevision,logRevision}}))return error(409,'IMAGE_CONFLICT');
+    return reply(201,{id});
+  }
   if(!body||!cmsRevision(body.expectedVersion)||body.expectedVersion===Number.MAX_SAFE_INTEGER)return error(400,'INVALID_CMS_REQUEST');
   const active=await store.get(activeKey);
   if((active?.revision??0)!==body.expectedVersion)return error(409,'VERSION_CONFLICT');
@@ -908,6 +938,93 @@ async function cmsAdmin(store,event,sub,now,media){
   return reply(200,cmsPublic(publication));
 }
 
+// Independent construction records; never use BUILDING or facility-reports keys.
+const constructionKey=id=>key('CONSTRUCTION',id);
+const constructionLogKey=(id,log)=>key('CONSTRUCTION#'+id,log);
+const constructionStates=['예정','진행 중','완료','보류'];
+function constructionAccess(profile,sub,site){
+ if(!site)return false;
+ if(profile.role==='site_admin')return true;
+ if(profile.role==='company_admin')return profile.companyIds?.includes(site.companyId)===true;
+ return profile.role==='sub_admin'&&profile.parentSub===site.manager&&profile.parentCompanyIds?.includes(site.companyId)===true&&site.workers?.includes(sub)===true;
+}
+const constructionManage=(profile,sub,site)=>profile.role==='company_admin'&&constructionAccess(profile,sub,site)&&site.manager===sub;
+const constructionWrite=(profile,sub,site)=>constructionManage(profile,sub,site)||profile.role==='sub_admin'&&constructionAccess(profile,sub,site);
+const constructionText=(x,max,required=true)=>typeof x==='string'&&x.length<=max&&(!required||x.trim().length>0);
+const constructionView=(site,profile,sub)=>({id:site.id,companyId:constructionManage(profile,sub,site)?site.companyId:null,name:site.name,address:site.address,location:mapLocation({payload:site.location}),locationStatus:site.location?.status,status:site.status,workers:constructionManage(profile,sub,site)?site.workers:[],revision:site.revision,updatedAt:site.updated_at,canManage:constructionManage(profile,sub,site),canWrite:constructionWrite(profile,sub,site)});
+async function constructionApi(store,event,profile,claims,now,resolveAddress,media){
+ const sub=claims.sub,q=event.queryStringParameters||{};
+ if(!['site_admin','company_admin','sub_admin'].includes(profile.role))return error(403,'FORBIDDEN');
+ if(event.routeKey.startsWith('GET')){
+  if(q.after!==undefined&&!photoId(q.after))return error(400,'INVALID_CURSOR');
+  if(q.site===undefined){
+   const page=await store.constructionPage('CONSTRUCTION',q.after);
+   return reply(200,{sites:page.items.filter(s=>constructionAccess(profile,sub,s)).map(s=>constructionView(s,profile,sub)),next:page.next||null,companies:profile.role==='company_admin'?(profile.companyIds||[]):[]});
+  }
+  if(!photoId(q.site))return error(400,'INVALID_SITE');
+  const site=await store.get(constructionKey(q.site));
+  if(!constructionAccess(profile,sub,site))return error(404,'SITE_NOT_FOUND');
+  if(q.log!==undefined){
+   if(!photoId(q.log))return error(400,'INVALID_LOG');
+   const log=await store.get(constructionLogKey(site.id,q.log));
+   if(!log)return error(404,'LOG_NOT_FOUND');
+   if(!media?.constructionLinks)return error(503,'MEDIA_NOT_CONFIGURED');
+   return reply(200,{photos:media.constructionLinks(site.id,log.id,log.photos||[],now())});
+  }
+  const page=await store.constructionPage('CONSTRUCTION#'+site.id,q.after);
+  return reply(200,{site:constructionView(site,profile,sub),logs:page.items.map(l=>({id:l.id,day:l.day,title:l.title,body:l.body,writer:l.writer,revision:l.revision,photos:l.photos||[],updatedAt:l.updated_at,canEdit:constructionWrite(profile,sub,site)&&(constructionManage(profile,sub,site)||l.actor===sub)})),next:page.next||null});
+ }
+ if(!originOK(event))return error(403,'ORIGIN_DENIED');
+ if(typeof event.body!=='string'||event.body.length>1500000)return error(413,'PAYLOAD_TOO_LARGE');
+ const b=decodeBody(event);if(!b||!constructionText(b.action,40))return error(400,'INVALID_REQUEST');
+ const at=now();
+ if(b.action==='create'||b.action==='update'){
+  if(profile.role!=='company_admin')return error(403,'FORBIDDEN');
+  const address=addressInput(b.address),workers=b.workers;
+  if(!address||!constructionText(b.name,160)||!constructionStates.includes(b.status)||!Array.isArray(workers)||workers.length>50||new Set(workers).size!==workers.length||!workers.every(idIsValid)||!idIsValid(b.companyId)||!profile.companyIds?.includes(b.companyId))return error(400,'INVALID_SITE');
+  const old=b.action==='update'&&photoId(b.site)?await store.get(constructionKey(b.site)):null;
+  if(b.action==='update'&&(!constructionManage(profile,sub,old)||old.companyId!==b.companyId))return error(404,'SITE_NOT_FOUND');
+  if(b.action==='update'&&b.revision!==old.revision)return error(409,'VERSION_CONFLICT');
+  const targets=await Promise.all(workers.map(id=>store.get(profileKey(id))));
+  if(targets.some(p=>!p||p.active!==true||p.role!=='sub_admin'||p.parentSub!==sub))return error(400,'INVALID_WORKERS');
+  const loc=old?.location?.status==='resolved'&&JSON.stringify(old.address)===JSON.stringify(address)?old.location:await resolveAddress(address);
+  const id=old?.id||randomBytes(16).toString('hex'),revision=(old?.revision||0)+1;
+  const item={...constructionKey(id),id,companyId:b.companyId,manager:sub,name:b.name.trim(),address,location:loc,status:b.status,workers,revision,updated_at:at};
+  const audit={...key('CONSTRUCTION_AUDIT#'+id,'SITE#'+revision),actor:sub,updated_at:at};
+  if(!await store.writeSchedule([{item,previous:old?.revision||0}],audit,[]))return error(409,'VERSION_CONFLICT');
+  return reply(old?200:201,{site:constructionView(item,profile,sub)});
+ }
+ if(!photoId(b.site))return error(400,'INVALID_SITE');
+ const site=await store.get(constructionKey(b.site));
+ if(!constructionAccess(profile,sub,site))return error(404,'SITE_NOT_FOUND');
+ if(!constructionWrite(profile,sub,site))return error(403,'FORBIDDEN');
+ if(site.revision!==b.siteRevision)return error(409,'VERSION_CONFLICT');
+ const creating=b.action==='create-log';
+ if(!creating&&!photoId(b.log))return error(400,'INVALID_LOG');
+ const old=creating?null:await store.get(constructionLogKey(site.id,b.log));
+ if(!creating&&!old)return error(404,'LOG_NOT_FOUND');
+ if(old&&!constructionManage(profile,sub,site)&&old.actor!==sub)return error(403,'FORBIDDEN');
+ if(old&&old.revision!==b.revision)return error(409,'VERSION_CONFLICT');
+ const id=old?.id||randomBytes(16).toString('hex'),revision=(old?.revision||0)+1;
+ let item;
+ if(creating||b.action==='update-log'){
+  if(!scheduleDay(b.day)||!constructionText(b.title,160)||!constructionText(b.body,10000))return error(400,'INVALID_LOG');
+  item={...constructionLogKey(site.id,id),id,day:b.day,title:b.title.trim(),body:b.body.trim(),actor:old?.actor||sub,writer:old?.writer||claims.username||sub,photos:old?.photos||[],revision,updated_at:at};
+ }else if(b.action==='add-photo'){
+  if(!media?.constructionUpload)return error(503,'MEDIA_NOT_CONFIGURED');
+  if(!['작업 전','작업 후','작업 중'].includes(b.stage)||!constructionText(b.caption,300,false)||typeof b.image!=='string'||b.image.length>1024000||b.image.length%4||/[^A-Za-z0-9+/=]/.test(b.image)||old.photos.length>=20)return error(400,'INVALID_PHOTO');
+  const bytes=Buffer.from(b.image,'base64');if(bytes.toString('base64')!==b.image||!cmsWebp(bytes))return error(400,'INVALID_PHOTO');
+  const pid=randomBytes(16).toString('hex');await media.constructionUpload(site.id,id,pid,bytes);
+  item={...old,photos:[...old.photos,{id:pid,stage:b.stage,caption:b.caption.trim()}],revision,updated_at:at};
+ }else if(b.action==='remove-photo'){
+  if(!photoId(b.photo)||!old.photos.some(p=>p.id===b.photo))return error(404,'IMAGE_NOT_FOUND');
+  item={...old,photos:old.photos.filter(p=>p.id!==b.photo),revision,updated_at:at};
+ }else return error(400,'INVALID_REQUEST');
+ const audit={...key('CONSTRUCTION_AUDIT#'+site.id,'LOG#'+id+'#'+revision),actor:sub,action:b.action,updated_at:at};
+ if(!await store.writeSchedule([{item,previous:old?.revision||0}],audit,[{key:constructionKey(site.id),revision:site.revision}]))return error(409,'VERSION_CONFLICT');
+ return reply(creating?201:200,{id,revision});
+}
+
 function createHandler(store, now = () => new Date().toISOString(), operations = null, sessions = null, members = null, resolveAddress = createAddressResolver(), searchAddress = createAddressSearch(), media = null) {
   return async event => {
     try {
@@ -935,6 +1052,7 @@ function createHandler(store, now = () => new Date().toISOString(), operations =
         if(profile.role!=='site_admin')return error(403,'FORBIDDEN');
         return await cmsAdmin(store,event,claims.sub,now,media);
       }
+      if(['GET /api/session/construction','POST /api/session/construction'].includes(event.routeKey))return await constructionApi(store,event,profile,claims,now,resolveAddress,media);
       if(event.routeKey==='POST /api/address/search'){
         if(profile.role!=='company_admin')return error(403,'FORBIDDEN');
         const input=addressSearchInput(decodeBody(event));
@@ -1136,6 +1254,10 @@ module.exports.handler = async event => {
         let total=0,last;
         do{const r=await client.send(new QueryCommand({TableName,KeyConditionExpression:'pk = :pk',ExpressionAttributeValues:{':pk':{S:pk}},Select:'COUNT',...(last?{ExclusiveStartKey:last}:{})}));total+=r.Count||0;last=r.LastEvaluatedKey;}while(last);
         return total;
+      },
+      async constructionPage(pk,after){
+        const response=await client.send(new QueryCommand({TableName,KeyConditionExpression:'pk = :pk',ExpressionAttributeValues:{':pk':{S:pk}},ConsistentRead:true,Limit:50,...(after?{ExclusiveStartKey:{pk:{S:pk},sk:{S:after}}}:{})}));
+        return {items:(response.Items||[]).map(unmarshal),next:response.LastEvaluatedKey?.sk.S};
       },
       async buildings(after) {
         const response = await client.send(new QueryCommand({
