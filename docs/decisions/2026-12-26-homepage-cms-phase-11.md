@@ -24,3 +24,6 @@
 
 ## 2026-12-26 20:09:53 KST — 실제 스택 롤백 및 1차 원인 확인
 - 사용자 AWS CLI: UPDATE_ROLLBACK_COMPLETE (2026-12-26 20:03:32 KST). 20:01:05.831 PublicStaticHeaders CREATE_FAILED / Resource handler returned message: Access denied for operation 'AWS::CloudFront::R…' (pager 출력 중단); 20:01:06.582 Headers UPDATE_FAILED / Resource update cancelled는 연쇄 취소. 20:01:09 Headers UPDATE_COMPLETE, 20:03:31 PublicStaticHeaders DELETE_COMPLETE (롤백 정리). 원인 리소스 PublicStaticHeaders 생성 권한 거부 확인, 구체적 IAM action/role 확인 전 권한 변경 또는 재배포하지 않음. 백엔드 성공 유지, 홈페이지 업로드 미실행.
+
+## 2026-12-26 20:11:27 KST — CloudFormation 상세 오류 확정
+- 사용자가 확인한 PublicStaticHeaders CREATE_FAILED: "Access denied for operation 'AWS::CloudFront::ResponseHeadersPolicy'." HandlerErrorCode AccessDenied. 다른 12월 10일 과거 Map/Roadview 오류는 이번 실패와 별개. CloudFront 응답 헤더 정책 생성 과정에서 접근 거부; 정확한 거부 API/역할은 이 메시지에 미포함. CloudTrail us-east-1 해당 시각 관리 이벤트 및 스택 서비스 역할 확인 후 최소 권한 검토. 참고 AWS 공식 https://docs.aws.amazon.com/service-authorization/latest/reference/list_cloudfront.html 및 https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/logging_using_cloudtrail.html . 권한 확대 또는 재배포 미실행.
