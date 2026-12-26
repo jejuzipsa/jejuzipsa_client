@@ -68,19 +68,41 @@ jobs:
           fi
           # Write optional secret parameters to a temporary file, never the log or Git.
           umask 077
-          node -e 'const fs=require("node:fs");const values={LoginDomainPrefix:process.env.LOGIN_PREFIX,JusoSearchKey:process.env.JUSO_SEARCH_KEY,JusoCoordKey:process.env.JUSO_COORD_KEY};fs.writeFileSync(process.env.RUNNER_TEMP+"/backend-parameters.json",JSON.stringify(Object.entries(values).filter(([,v])=>v).map(([ParameterKey,ParameterValue])=>({ParameterKey,ParameterValue}))));'
-          trap 'rm -f "$RUNNER_TEMP/backend-parameters.json"' EXIT
-          aws cloudformation deploy --stack-name jejuzipsa-backend \
-            --template-file "$RUNNER_TEMP/backend.json" --role-arn "$SERVICE_ROLE" \
-            --parameter-overrides "file://$RUNNER_TEMP/backend-parameters.json" --capabilities CAPABILITY_IAM \
-            --no-fail-on-empty-changeset >"$RUNNER_TEMP/deploy.log" 2>&1 || {
-              echo "CloudFormation deployment failed."
-              # Do not print the raw deploy log, events, parameter values, or ARNs.
-              aws cloudformation describe-stack-events --stack-name jejuzipsa-backend --max-items 30 --output json >"$RUNNER_TEMP/backend-events.json" 2>/dev/null || true
-              node scripts/backend-deploy-diagnostics.mjs "$RUNNER_TEMP/deploy.log" "$RUNNER_TEMP/backend-events.json"
-              echo "Inspect CloudFormation stack events using the authorized AWS console if the reason remains unknown." >&2
+          node -e 'const fs=require("node:fs");const values={LoginDomainPrefix:process.env.LOGIN_PREFIX,JusoSearchKey:process.env.JUSO_SEARCH_KEY,JusoCoordKey:process.env.JUSO_COORD_KEY};fs.writeFileSync(process.env.RUNNER_TEMP+"/backend-parameters.json",JSON.stringify(Object.entries(values).map(([ParameterKey,ParameterValue])=>ParameterValue?{ParameterKey,ParameterValue}:{ParameterKey,UsePreviousValue:true})));'
+          trap 'rm -f "$RUNNER_TEMP/backend-parameters.json" "$RUNNER_TEMP/backend-change.json"' EXIT
+          # Operate on the existing stack only, with the same OIDC role and service role.
+          caller=$(aws sts get-caller-identity --query Account --output text)
+          expected=$(cut -d: -f5 <<< "$SERVICE_ROLE")
+          test -n "$expected" && test "$caller" = "$expected"
+          stack_status=$(aws cloudformation describe-stacks --stack-name jejuzipsa-backend --query 'Stacks[0].StackStatus' --output text)
+          case "$stack_status" in CREATE_COMPLETE|UPDATE_COMPLETE|UPDATE_ROLLBACK_COMPLETE) ;; *) echo "Existing backend stack is not stable."; exit 1;; esac
+          name="github-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          aws cloudformation create-change-set --stack-name jejuzipsa-backend --change-set-name "$name" \
+            --change-set-type UPDATE --template-body "file://$RUNNER_TEMP/backend.json" --role-arn "$SERVICE_ROLE" \
+            --parameters "file://$RUNNER_TEMP/backend-parameters.json" --capabilities CAPABILITY_IAM >"$RUNNER_TEMP/deploy.log" 2>&1 || {
+              echo "Unable to create backend change set."
               exit 1
             }
+          aws cloudformation wait change-set-create-complete --stack-name jejuzipsa-backend --change-set-name "$name" >/dev/null 2>&1 || true
+          aws cloudformation describe-change-set --stack-name jejuzipsa-backend --change-set-name "$name" >"$RUNNER_TEMP/backend-change.json" 2>/dev/null
+          if jq -e '.Status=="FAILED" and (.StatusReason|test("didn.t contain changes|No updates";"i"))' "$RUNNER_TEMP/backend-change.json" >/dev/null; then
+            echo "No backend infrastructure changes."
+          else
+            jq -e '.Status=="CREATE_COMPLETE" and .ExecutionStatus=="AVAILABLE"' "$RUNNER_TEMP/backend-change.json" >/dev/null
+            jq -r '.Changes[].ResourceChange | [.Action,.LogicalResourceId,.Replacement] | @tsv' "$RUNNER_TEMP/backend-change.json" >> "$GITHUB_STEP_SUMMARY"
+            # Never replace/remove resources or change persistent customer-data resources in this unattended release.
+            jq -e 'all(.Changes[].ResourceChange; (.Action=="Add" or .Action=="Modify") and .Replacement!="True" and .Replacement!="Conditional" and (.LogicalResourceId!="Pool" and .LogicalResourceId!="Table" and .LogicalResourceId!="MediaBucket"))' "$RUNNER_TEMP/backend-change.json" >/dev/null || {
+              echo "Unsafe or stateful backend change requires separate review; no execution."
+              exit 1
+            }
+            aws cloudformation execute-change-set --stack-name jejuzipsa-backend --change-set-name "$name" >"$RUNNER_TEMP/deploy.log" 2>&1 &&
+              aws cloudformation wait stack-update-complete --stack-name jejuzipsa-backend >/dev/null 2>&1 || {
+                echo "CloudFormation deployment failed."
+                aws cloudformation describe-stack-events --stack-name jejuzipsa-backend --max-items 30 --output json >"$RUNNER_TEMP/backend-events.json" 2>/dev/null || true
+                node scripts/backend-deploy-diagnostics.mjs "$RUNNER_TEMP/deploy.log" "$RUNNER_TEMP/backend-events.json"
+                exit 1
+              }
+          fi
           endpoint=$(aws cloudformation describe-stacks --stack-name jejuzipsa-backend \
             --query 'Stacks[0].Outputs[?OutputKey==`ApiUrl`].OutputValue | [0]' --output text 2>/dev/null)
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$endpoint/api/session")" = 401
