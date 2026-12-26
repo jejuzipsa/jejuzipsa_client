@@ -30,3 +30,6 @@
 
 ## 2026-12-26 20:17:53 KST — 대상 서비스 역할 확인
 - 사용자 CLI에서 기존 CloudFormation 서비스 역할 JejuZipsa-WebsiteInfraService 확인. AWS 공식 CloudFront IAM 권한표 및 simulate-principal-policy 참고. 기존 역할의 ResponseHeadersPolicy 관련 권한에 대한 읽기 전용 시뮬레이션 요청; 확인된 누락만 추가 검토. 기존 IAM 정책 및 스택 변경 없음. 출처 https://docs.aws.amazon.com/service-authorization/latest/reference/list_cloudfront.html ; https://docs.aws.amazon.com/cli/latest/reference/iam/simulate-principal-policy.html .
+
+## 2026-12-26 20:21:53 KST — 최소 추가 권한 제안
+- 사용자 IAM 시뮬레이터 기본 리소스 *에서 Create/Get/GetConfig/Update/DeleteResponseHeadersPolicy 모두 implicitDeny. Create는 리소스 ARN 지정 불가로 누락 확인; 나머지는 리소스 수준 허용 가능하므로 * 결과만으로 기존 특정 정책 권한이 없다고 단정하지 않음. AWS CloudFront 공식 권한표 및 response-headers-policy ARN 확인. 기존 JejuZipsa-WebsiteInfraService에 사용자 승인/직접 실행으로 별도 임시 인라인 정책 제안: Create는 *, Get/GetConfig/Delete(신규 정책의 롤백 처리)는 해당 AWS 계정 response-headers-policy/*로 제한, Update는 해당 기존 Headers 정책 ARN만. 배포/롤백 검증 종료 후 임시 정책 제거 검토. S3/DynamoDB/Cognito/다른 CloudFront 리소스/일반 IAM 권한 확대 없음. 실제 권한 변경 아직 미확인. 기존 정책 덮어쓰기 없음. 출처 https://docs.aws.amazon.com/service-authorization/latest/reference/list_cloudfront.html .
