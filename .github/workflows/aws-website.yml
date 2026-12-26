@@ -2,7 +2,7 @@ name: AWS website deploy
 on:
   push:
     branches: [main]
-    paths: ['public/**', '.github/workflows/aws-website.yml', 'scripts/aws-website-assets.txt', 'scripts/configure-aws-portal.mjs', 'scripts/configure-roadview.mjs', 'scripts/configure-map.mjs', 'scripts/build-test-page.mjs', 'scripts/test-page-shell.html', 'scripts/portal-shell.html', 'scripts/verify-test-page-browser.mjs']
+    paths: ['public/**', '.github/workflows/aws-website.yml', 'scripts/aws-website-assets.txt', 'scripts/configure-aws-portal.mjs', 'scripts/configure-roadview.mjs', 'scripts/configure-map.mjs', 'scripts/build-test-page.mjs', 'scripts/test-page-shell.html', 'scripts/portal-shell.html', 'scripts/verify-test-page-browser.mjs', 'scripts/verify-cms-release.mjs']
   workflow_dispatch:
 
 permissions: {}
@@ -49,6 +49,10 @@ jobs:
         run: node scripts/configure-aws-portal.mjs
       - name: Generate public root and test alias from current portal markup
         run: node scripts/build-test-page.mjs
+      - name: Verify CMS backend and website infrastructure before upload
+        env:
+          SITE_URL: ${{ vars.AWS_SITE_URL }}
+        run: node scripts/verify-cms-release.mjs
       - name: Publish approved website assets and verify HTTPS
         env:
           BUCKET: ${{ vars.AWS_SITE_BUCKET }}
@@ -176,3 +180,4 @@ jobs:
             echo "::warning::Kakao viewer skipped: deployment key absent."
             echo "| roadview | NOT deployed: KAKAO_MAP_JS_KEY missing |" >> "$GITHUB_STEP_SUMMARY"
           fi
+
