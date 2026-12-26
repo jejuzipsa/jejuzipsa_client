@@ -408,14 +408,16 @@ try{
   assert.equal(await run('document.querySelector("#operations").classList.contains("cms-active")'),true);
   assert.equal(await run('document.querySelector("#cms-workspace").tagName'),"SECTION");
   const previewDoc='document.getElementById("cms-live-preview").contentDocument';
+  await run('document.querySelectorAll(".cms-mobile-tabs button")[1].click()');
   await until(previewDoc+'?.querySelector("#jz-home h1")?.textContent==="제주집사"');
   assert.equal(await run(previewDoc+'?.querySelectorAll("script").length'),0);
   await until('(()=>{const doc='+previewDoc+';return doc?.defaultView.getComputedStyle(doc.querySelector("#jz-home-photo")).objectFit==="cover";})()');
   assert.equal(await run('document.getElementById("cms-live-preview").getAttribute("sandbox")'),"allow-same-origin");
   await run('(()=>{const d=document.querySelector("#cms-workspace .cms-preview-top select");d.value="mobile";d.dispatchEvent(new Event("change"));document.querySelectorAll(".cms-mobile-tabs button")[1].click();})()');
   await until('document.getElementById("cms-live-preview").contentWindow.innerWidth===390');
-  await run('(()=>{const d=document.querySelector("#cms-workspace .cms-preview-top select");d.value="pc";d.dispatchEvent(new Event("change"));document.querySelectorAll(".cms-mobile-tabs button")[0].click();})()');
+  await run('(()=>{const d=document.querySelector("#cms-workspace .cms-preview-top select");d.value="pc";d.dispatchEvent(new Event("change"));})()');
   await until('document.getElementById("cms-live-preview").contentWindow.innerWidth===1440');
+  await run('document.querySelectorAll(".cms-mobile-tabs button")[0].click()');
   await back();await until('!document.getElementById("operations").classList.contains("cms-active")');
   await forward();await until('document.getElementById("operations").classList.contains("cms-active")');
   await run(cmsButton('초안 저장')+'.click()');

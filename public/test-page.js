@@ -292,6 +292,7 @@
   const active=page==='trust'?0:page==='facility'?1:2;
   root.hidden=false;find('jz-home').hidden=!isHome;detail.hidden=isHome;
   root.classList.toggle('jz-on-detail',!isHome);
+  find('jz-service-nav').hidden=find('jz-menu-toggle').hidden=isHome;
   detail.classList.toggle('jz-catalog-mode',isCatalog);detail.classList.toggle('jz-immersive-mode',!isHome&&!isCatalog);
   for(const [key,id] of Object.entries({trust:'jz-management-intro',cleaning:'jz-cleaning-intro',facility:'jz-facility-intro',catalog:'jz-catalog'}))find(id).hidden=key!==page;
   for(const link of find('jz-service-nav').querySelectorAll('a')){if(link.getAttribute('href')==='#division-'+active)link.setAttribute('aria-current','true');else link.removeAttribute('aria-current');}
@@ -308,7 +309,7 @@
   // The public media endpoint is never used to read an unpublished draft.
   const media=content.media||cmsEmptyMedia(),section=page==='home'?find('jz-home'):page==='trust'?find('jz-management-intro'):page==='cleaning'?find('jz-cleaning-intro'):page==='facility'?find('jz-facility-intro'):null;
   if(section){
-   const hero=section.querySelector(page==='home'?'#jz-home-photo':'.jz-landing-photo'),value=media[page]||{hero:null,sections:[]};
+   const hero=page==='home'?find('jz-home-photo'):section.querySelector('.jz-landing-photo'),value=media[page]||{hero:null,sections:[]};
    const path=value.hero?imageUrl(value.hero):null,original=hero.dataset.cmsOriginal;
    const src=path||original;if(hero.getAttribute('src')!==src)hero.src=src;
    hero.classList.toggle('jz-cms-hero-custom',Boolean(path));

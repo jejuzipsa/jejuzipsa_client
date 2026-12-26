@@ -3,8 +3,8 @@ const a=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
 const h=await readFile(new URL('../public/index.html',import.meta.url),'utf8');
 function fixture(role,token='token',aws=true){
  const nodes=new Map(),calls=[];
- const $=id=>{if(!nodes.has(id))nodes.set(id,{hidden:true,textContent:''});return nodes.get(id);};
- const ctx=vm.createContext({$,siteAdminEntry:false,awsPortalConfig:aws?{}:null,awsAccessToken:token,account:role?{role,roleLabel:role}:null,showOperations(){calls.push('operations');$('#operations').hidden=false;},showBuildings(){calls.push('buildings');$('#building-list').hidden=false;}});
+ const $=id=>{if(!nodes.has(id))nodes.set(id,{hidden:true,textContent:'',classList:{values:new Set(),contains(name){return this.values.has(name);},add(name){this.values.add(name);},remove(name){this.values.delete(name);}}});return nodes.get(id);};
+ const ctx=vm.createContext({$,siteAdminEntry:false,awsPortalConfig:aws?{}:null,awsAccessToken:token,account:role?{role,roleLabel:role}:null,showOperations(){calls.push('operations');$('#operations').hidden=false;$('#operations').classList.remove('cms-active');},showBuildings(){calls.push('buildings');$('#building-list').hidden=false;}});
  vm.runInContext(a.slice(a.indexOf('function updateFooterAccount()'),a.indexOf('function resetLogin(')),ctx);
  return {$,calls,run:s=>vm.runInContext(s,ctx)};
 }
@@ -20,6 +20,7 @@ test('logo routes active administrator directly to operations without reloading'
  assert.equal(f.run('awsAccessToken'),'token');assert.deepEqual(f.calls,['operations']);
  assert.equal(f.$('#login').hidden,true);
  f.run('navigateAccountHome()');assert.deepEqual(f.calls,['operations']);
+ f.$('#operations').classList.add('cms-active');f.run('navigateAccountHome()');assert.deepEqual(f.calls,['operations','operations']);assert.equal(f.$('#operations').classList.contains('cms-active'),false);
 });
 test('all ordinary roles route to building list; unauthenticated users retain login link',()=>{
  for(const role of ['company_admin','sub_admin','owner']){
