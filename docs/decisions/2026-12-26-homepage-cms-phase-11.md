@@ -21,3 +21,6 @@
 
 ## 2026-12-26 20:08:47 KST — 사용자 CLI 이벤트 수신
 - 2026-12-26 20:01:06.582 KST Headers UPDATE_FAILED / Resource update cancelled 1건. 취소 이벤트만으로 실제 원인(스택 롤백 개시 사유, 권한, 검증 오류 등) 확정 불가. 현재 StackStatus/StatusReason 및 최신 스택 이벤트 전체 상태(UPDATE_FAILED 필터 제거) 요청. 원인 확인 전 재배포/권한 변경 없음.
+
+## 2026-12-26 20:09:53 KST — 실제 스택 롤백 및 1차 원인 확인
+- 사용자 AWS CLI: UPDATE_ROLLBACK_COMPLETE (2026-12-26 20:03:32 KST). 20:01:05.831 PublicStaticHeaders CREATE_FAILED / Resource handler returned message: Access denied for operation 'AWS::CloudFront::R…' (pager 출력 중단); 20:01:06.582 Headers UPDATE_FAILED / Resource update cancelled는 연쇄 취소. 20:01:09 Headers UPDATE_COMPLETE, 20:03:31 PublicStaticHeaders DELETE_COMPLETE (롤백 정리). 원인 리소스 PublicStaticHeaders 생성 권한 거부 확인, 구체적 IAM action/role 확인 전 권한 변경 또는 재배포하지 않음. 백엔드 성공 유지, 홈페이지 업로드 미실행.
