@@ -12,18 +12,18 @@ let account={username:'fixture',role:'owner',roleLabel:'건물주'};
 const buildings=Array.from({length:6},(_,i)=>({id:i?'fixture'+i:'fixture',building_name:i?'검수용 건물 '+i:'검수용 건물',source:'aws',service_mask:4,total_units:1,vacant_units:0,unpaid:0,location:{source:'juso',e:910010+i*30,n:1501279}}));
 let sessionValid=false,buildingRequests=0,restoreRequests=0,sessionRequests=0,restoreGate=null,release;
 // Run CMS requests through the real AWS route handler with an isolated memory store.
-const cmsItems=new Map(),cmsImages=new Map(),cmsId=k=>k.pk+'/'+k.sk;
+const cmsItems=new Map(),cmsImages=new Map(),constructionImages=new Map(),cmsId=k=>k.pk+'/'+k.sk;
 const fixturePhoto='a'.repeat(32),fixtureSite='b'.repeat(32),fixtureLog='c'.repeat(32),fixtureSitePhoto='d'.repeat(32);
 const fixtureReport={schemaVersion:1,revision:1,payload:{posts:[{id:'fixture-report',day:'2026-12-25',kind:'청소',status:'완료',title:'검수 보고서',body:'테스트',room:'',writer:'fixture',created:'2026-12-25T00:00:00Z',video:'',photos:[fixturePhoto]}]}};
 const cmsHandler=portal.createHandler({
- get:k=>k.pk==='ACCOUNT'?{active:true,role:account.role}:k.pk==='BUILDING'&&k.sk==='fixture'?buildings[0]:k.pk==='BUILDING#fixture'&&k.sk==='RECORD#facility-reports'?structuredClone(fixtureReport):structuredClone(cmsItems.get(cmsId(k))),
+ get:k=>k.pk==='ACCOUNT'?k.sk==='fixture-worker'?{active:true,role:'sub_admin',parentSub:'fixture'}:{active:true,role:account.role,companyIds:account.role==='company_admin'?['fixture-company']:[]}:k.pk==='BUILDING'&&k.sk==='fixture'?buildings[0]:k.pk==='BUILDING#fixture'&&k.sk==='RECORD#facility-reports'?structuredClone(fixtureReport):structuredClone(cmsItems.get(cmsId(k))),
  async constructionPage(pk,after){return {items:[...cmsItems.values()].filter(x=>x.pk===pk&&(!after||x.sk>after)),next:null};},
  async insertOnce(item){if(cmsItems.has(cmsId(item)))return false;cmsItems.set(cmsId(item),structuredClone(item));return true;},
  async writeSchedule(entries,receipt,checks){
   if(cmsItems.has(cmsId(receipt))||entries.some(e=>(cmsItems.get(cmsId(e.item))?.revision??0)!==e.previous)||checks.some(e=>(cmsItems.get(cmsId(e.key))?.revision??0)!==e.revision))return false;
   for(const {item} of entries)cmsItems.set(cmsId(item),structuredClone(item));cmsItems.set(cmsId(receipt),structuredClone(receipt));return true;
  }
-},undefined,null,null,null,undefined,undefined,{cmsUpload:async(id,bytes)=>cmsImages.set(id,bytes),cmsRead:async id=>cmsImages.get(id),constructionLinks:(s,l,photos)=>photos.map(p=>({...p,url:'/test-page-cleaning.webp'})),constructionImage:async(s,l,p)=>s===fixtureSite&&l===fixtureLog&&p===fixtureSitePhoto?readFile(new URL('test-page-cleaning.webp',publicDir)):null,cmsReportImage:async(b,p,id)=>b==='fixture'&&p==='fixture-report'&&id===fixturePhoto?readFile(new URL('test-page-cleaning.webp',publicDir)):null});
+},undefined,null,null,null,async address=>({address,status:'resolved',source:'juso',e:910000,n:1500000}),undefined,{cmsUpload:async(id,bytes)=>cmsImages.set(id,bytes),cmsRead:async id=>cmsImages.get(id),constructionUpload:async(s,l,p,bytes)=>constructionImages.set(s+'/'+l+'/'+p,bytes),constructionLinks:(s,l,photos)=>photos.map(p=>({...p,url:'/test-page-cleaning.webp'})),constructionImage:async(s,l,p)=>s===fixtureSite&&l===fixtureLog&&p===fixtureSitePhoto?readFile(new URL('test-page-cleaning.webp',publicDir)):null,cmsReportImage:async(b,p,id)=>b==='fixture'&&p==='fixture-report'&&id===fixturePhoto?readFile(new URL('test-page-cleaning.webp',publicDir)):null});
 const fixture=http.createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
  const json=(value,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(value));};
@@ -60,7 +60,7 @@ const fixture=http.createServer(async(req,res)=>{
   if(req.headers.authorization!=='Bearer fixture.token.signature')return json({error:'LOGIN_REQUIRED'},401);
   const view=new URL(req.url,'http://localhost').searchParams.get('view');
   if(view==='operations')return json({asOf:'2026-12-25T00:00:00Z',assets:[]});
-  if(view==='members')return json({users:[],buildings:[]});
+  if(view==='members')return json({users:account.role==='company_admin'?[{sub:'fixture-worker',username:'검수 작업자',role:'sub_admin',active:true,enabled:true}]:[],buildings:[]});
   return json({account,sessionFeatures:{persistent:true,members:account.role==='site_admin'}});
  }
  if(path==='/api/buildings'){
@@ -513,6 +513,34 @@ try{
   await run('document.getElementById("list-logout").click()');
   await until(visible('login'));
   await back();await until('document.getElementById("operations").hidden && '+visible('login'));
+  account={username:'fixture',role:'company_admin',roleLabel:'메인관리자'};
+  await cdp('Page.navigate',{url:origin+'/?manage=1'});await until(visible('login'));
+  await run('document.getElementById("user").value="fixture";document.getElementById("password").value="fixture-password";document.querySelector("#login-form button").click()');
+  await until('!document.getElementById("auth-otp").hidden');
+  await run('document.getElementById("auth-otp").value="123456";document.getElementById("auth-submit").click()');
+  await until(visible('building-list')+'&&!document.getElementById("construction-open").hidden');
+  await run('document.getElementById("construction-open").click()');
+  const siteButton=label=>'[...document.querySelectorAll("#construction-view button")].find(b=>b.textContent==='+JSON.stringify(label)+')';
+  await until(siteButton('현장 등록')+'?.disabled===false');await run(siteButton('현장 등록')+'.click()');
+  await until(siteButton('저장')+'?.disabled===false');
+  await run('document.getElementById("construction-name").value="신규 검수 현장";document.getElementById("construction-road").value="검수 주소";document.querySelector("#construction-view fieldset input").checked=true;'+siteButton('저장')+'.click()');
+  await until(siteButton('작업일지 작성')+'?.disabled===false');
+  await run(siteButton('작업일지 작성')+'.click()');
+  await run('document.getElementById("construction-log-day").value="2026-12-25";document.getElementById("construction-log-title").value="작업 검수";document.getElementById("construction-log-body").value="일지 검수 내용";'+siteButton('일지 저장')+'.click()');
+  await until(siteButton('사진 추가')+'?.disabled===false');await run(siteButton('사진 추가')+'.click()');
+  await run('fetch("/test-page-cleaning.webp").then(r=>r.blob()).then(blob=>{const dt=new DataTransfer();dt.items.add(new File([blob],"fixture.webp",{type:"image/webp"}));document.getElementById("construction-photo-file").files=dt.files;document.getElementById("construction-photo-stage").value="작업 후";'+siteButton('사진 저장')+'.click();})');
+  await until(siteButton('사진 1장 보기')+'?.disabled===false');
+  assert.equal(constructionImages.size,1);await run(siteButton('사진 1장 보기')+'.click()');await until('document.querySelector("#construction-view .construction-photos img")?.naturalWidth>0');
+  assert.equal(await run('document.querySelector("#construction-view .construction-photos").textContent.includes("작업 후")'),true);
+  await run(siteButton('현장 수정')+'.click()');await until(siteButton('저장')+'?.disabled===false');
+  assert.equal(await run('document.querySelector("#construction-view fieldset input").checked'),true);
+  await run('document.getElementById("construction-status").value="완료";'+siteButton('저장')+'.click()');
+  await until(siteButton('현장 수정')+'?.disabled===false&&document.querySelector("#construction-view").textContent.includes("완료")');
+  await run(siteButton('현장 목록')+'.click()');await until(siteButton('관리 페이지')+'?.disabled===false');
+  await run(siteButton('관리 페이지')+'.click()');await until(visible('building-list'));
+  await run('document.getElementById("list-logout").click()');await until(visible('login'));
+  cmsItems.clear();constructionImages.clear();
+  console.log('CONSTRUCTION WRITE PASS '+width+'x'+height+': create, assignment, log, photo, status');
   account={username:'fixture',role:'owner',roleLabel:'건물주'};
   console.log('ADMIN NAV PASS '+width+'x'+height+': operations, members, list, logout stale history');
   console.log('PASS: '+width+'x'+height+' — homepage, brochure, login error, OTP, session restore, reload, management, logout, revoked marker');
