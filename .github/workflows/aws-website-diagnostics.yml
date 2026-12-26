@@ -59,3 +59,19 @@ jobs:
             console.log('Readiness gate passed.');
           } catch(e){console.log('Readiness gate blocked; no upload performed.');}
           NODE
+      - name: Compare curl HTTPS transport without uploads
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/jz-http-headers" "$RUNNER_TEMP/jz-http-body"' EXIT
+          for path in / /api/session/homepage-content /api/session/homepage-cms /api/session/construction /api/session /api/session/homepage-media/not-a-valid-id; do
+            if output=$(curl --silent --show-error --max-time 15 --dump-header "$RUNNER_TEMP/jz-http-headers" --output "$RUNNER_TEMP/jz-http-body" --write-out 'HTTP=%{http_code} time=%{time_total}' "https://jejuzipsa.kr$path" 2>/dev/null); then
+              printf '%s %s\n' "$path" "$output"
+              grep -Eiq '^cache-control:.*no-store' "$RUNNER_TEMP/jz-http-headers" && echo 'no-store present' || true
+              grep -Eiq '^content-security-policy:.*frame-src.*https://www.youtube-nocookie.com' "$RUNNER_TEMP/jz-http-headers" && echo 'video frame origin present' || true
+              grep -Eiq '^x-frame-options:[[:space:]]*DENY' "$RUNNER_TEMP/jz-http-headers" && echo 'frame DENY present' || true
+            else
+              printf '%s transport unavailable\n' "$path"
+            fi
+          done
