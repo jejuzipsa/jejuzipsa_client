@@ -212,3 +212,9 @@
 - 구현 커밋 e20a9f99735e75e6ba3138ed24e06f5b84f6e0e9: Client portal CI 성공, AWS backend deployment #52150866753 성공. AWS website deploy #52150866694 verify 성공(격리된 PC/모바일 브라우저 회귀 테스트 포함). 공개 CMS API 신규 tiers-v1 헤더, 비인증 접근 제한, 사이트 보안 헤더 확인 성공.
 - 웹 deploy 실패: 기존 신규 이미지 assets/cleaning/common-regular-01.webp의 S3 upload AccessDenied (job 161261659088). 이미지가 업로드 순서 첫 번째이므로 새 프런트 배포 및 HTTPS 본문 검증까지 진행하지 못함. 기존 이미지 배포 차단 규칙과 IAM 권한을 우회/변경하지 않음. 권한 해결 후 실패한 웹 배포 재실행 필요.
 - 운영 가격 및 CMS 게시본에는 임의 수정 없음. 실제 관리자 로그인 및 게시 검증은 사용자 데이터가 아닌 격리 fixture에서만 수행.
+
+### 2026-12-28 08:20:49 KST — 이미지 최소 권한 적용 후 3단 가격표 운영 배포 완료
+
+- 사용자 PowerShell에서 JejuZipsa-WebsiteDeploy 역할에 JejuZipsa-CleaningImages-20261228 인라인 정책 추가 성공 보고: 기존 웹사이트 버킷의 assets/cleaning/common-regular-01.webp~08.webp 8개에 s3:PutObject만 허용. 삭제/공개 ACL/전체 버킷 또는 고객 객체 권한 추가 없음.
+- 사용자 IAM 시뮬레이터는 실제 객체 ARN이 아닌 템플릿 형태의 ARN에 explicitDeny를 표시했으므로 해당 결과로 실제 객체의 권한을 단정하지 않았다. 명시적 거부 정책 변경 없이 기존 배포 경로를 재실행.
+- 기능 커밋 e20a9f99735e75e6ba3138ed24e06f5b84f6e0e9, AWS website deploy #52150866694 재실행 성공(job 161377637164). 사진 8개 업로드/HTTPS 바이트 및 WebP 유형 확인, 공개 루트 및 관리 진입 HTTPS 일치, CMS API/비인증 접근 제한/CSP 및 지도/로드뷰 동일 출처 헤더 검증 성공. 루트 HTTP 200. PC/모바일 격리 브라우저 및 자동 테스트 82개는 앞서 성공. 실제 운영 관리자 로그인 및 가격 게시 조작은 미수행, 기존 게시된 가격/CMS 데이터는 임의 변경 없음.
