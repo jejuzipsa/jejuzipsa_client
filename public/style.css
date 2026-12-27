@@ -248,3 +248,8 @@ body:has(#operations.cms-active:not([hidden])) > main{width:min(1760px,100%);pad
 /* CMS disabled controls are not necessarily waiting for a request. */
 #cms-workspace button:disabled{cursor:not-allowed}
 #cms-workspace.cms-busy button:disabled{cursor:wait}
+
+/* Catalog removal is distinct from reversible visibility. */
+.cms-delete-item{grid-column:1/-1;color:#8b3434!important;border:1px solid #d9bcbc!important;background:#fff!important}
+.cms-delete-item:hover:not(:disabled){background:#f8eeee!important}
+.cms-delete-item:disabled{opacity:.5}

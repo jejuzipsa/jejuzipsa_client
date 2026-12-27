@@ -1591,11 +1591,11 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
   const catalogRows=()=>cmsDraft.catalog?.filter(row=>row.id.startsWith(groupSelect.value+'-'))||[];
   const priceValid=value=>value===null||Number.isSafeInteger(value)&&value>=0&&value<=1000000000;
   const catalogValid=()=>Object.values(cmsDraft.groupText).every(row=>row.name.trim()&&row.name.length<=60&&row.description.length<=500)&&(!cmsDraft.catalog||(cmsDraft.catalog.length<=200&&cmsDraft.catalog.every(row=>row.name.trim()&&priceValid(row.oneTime)&&priceValid(row.regular))));
-  const catalogActions=make('div','cms-catalog-actions'),addItem=make('button','secondary','+ 항목 추가'),toggleItem=make('button','secondary'),upItem=make('button','secondary','↑ 위로'),downItem=make('button','secondary','↓ 아래로');
-  for(const button of [addItem,toggleItem,upItem,downItem])button.type='button';
-  addItem.id='cms-catalog-add';toggleItem.id='cms-catalog-visibility';upItem.id='cms-catalog-up';downItem.id='cms-catalog-down';
+  const catalogActions=make('div','cms-catalog-actions'),addItem=make('button','secondary','+ 항목 추가'),toggleItem=make('button','secondary'),deleteItem=make('button','secondary cms-delete-item','항목 삭제'),upItem=make('button','secondary','↑ 위로'),downItem=make('button','secondary','↓ 아래로');
+  for(const button of [addItem,toggleItem,deleteItem,upItem,downItem])button.type='button';
+  addItem.id='cms-catalog-add';toggleItem.id='cms-catalog-visibility';deleteItem.id='cms-catalog-delete';upItem.id='cms-catalog-up';downItem.id='cms-catalog-down';
   const visibilityStatus=make('p','muted');visibilityStatus.id='cms-catalog-visibility-status';
-  catalogActions.append(addItem,toggleItem,upItem,downItem);catalogEditor.insertBefore(catalogActions,itemLabel.nextSibling);catalogEditor.insertBefore(visibilityStatus,catalogActions.nextSibling);
+  catalogActions.append(addItem,toggleItem,upItem,downItem,deleteItem);catalogEditor.insertBefore(catalogActions,itemLabel.nextSibling);catalogEditor.insertBefore(visibilityStatus,catalogActions.nextSibling);
   const extendedCatalog=()=>{for(const row of cmsDraft.catalog)if(!Object.hasOwn(row,'hidden'))row.hidden=false;};
   function catalogEdited(){
    dirty=true;statusText(catalogValid()?undefined:'대분류 이름, 항목명과 가격을 확인해 주세요. 가격은 0~10억 원 정수 또는 공란만 가능합니다.');controls();
@@ -1606,9 +1606,9 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
    render();
   }
   function loadCatalogItem(){
-   const row=catalogRow();itemCardEditor.refresh();if(!row)return;
-   for(const [key,field] of Object.entries(catalogFields))field.value=row[key]??'';
-   renderCatalogPreview();
+   const row=catalogRow();itemCardEditor.refresh();
+   for(const [key,field] of Object.entries(catalogFields))field.value=row?.[key]??'';
+   if(row)renderCatalogPreview();else render();
    if(ready)controls();
   }
   function loadCatalog(selected=itemSelect.value){
@@ -1664,14 +1664,24 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
   function catalogControls(){
    const row=catalogRow(),rows=catalogRows(),index=rows.indexOf(row),disabled=busy||!ready;
    addItem.disabled=disabled||!cmsDraft.catalog||cmsDraft.catalog.length>=200;
-   toggleItem.disabled=disabled||!row;upItem.disabled=disabled||index<=0;downItem.disabled=disabled||index<0||index>=rows.length-1;
-   toggleItem.textContent=row?.hidden?'다시 표시':'항목 숨기기';visibilityStatus.textContent=row?.hidden?'숨김 · 게시 후 고객에게 표시되지 않음':'공개 · 게시 후 고객에게 표시';
+   for(const field of Object.values(catalogFields))field.disabled=disabled||!row;
+   itemSelect.disabled=disabled||!rows.length;
+   deleteItem.disabled=toggleItem.disabled=disabled||!row;upItem.disabled=disabled||index<=0;downItem.disabled=disabled||index<0||index>=rows.length-1;
+   toggleItem.textContent=row?.hidden?'다시 표시':'항목 숨기기';visibilityStatus.textContent=!row?'이 분류에 항목이 없습니다. 항목 추가로 등록할 수 있어요.':row.hidden?'숨김 · 게시 후 고객에게 표시되지 않음':'공개 · 게시 후 고객에게 표시';
    hiddenToggle.disabled=disabled;itemCardEditor.control();serviceEditor.control();serviceSelect.disabled=disabled;
    for(const [button,kind,delta] of orderButtons){const i=kind==='group'?cmsDraft.cards.order.indexOf(groupSelect.value):index,n=kind==='group'?4:rows.length;button.disabled=disabled||i<0||(delta<0?i===0:i===n-1);}
   }
   groupSelect.addEventListener('change',()=>loadCatalog());itemSelect.addEventListener('change',loadCatalogItem);
   addItem.addEventListener('click',()=>addCatalogItem());
   toggleItem.addEventListener('click',()=>{const row=catalogRow();if(!row||busy||!ready)return;extendedCatalog();row.hidden=!row.hidden;loadCatalog(row.id);catalogEdited();});
+  deleteItem.addEventListener('click',()=>{
+   const row=catalogRow();if(!alive()||!ready||busy||!row)return;
+   if(!confirm('“'+row.name+'” 항목을 삭제할까요? 게시 전까지 공개 홈페이지는 유지되며, 게시 이력에서 이전 버전으로 복원할 수 있습니다.'))return;
+   const rows=catalogRows(),index=rows.indexOf(row),next=rows[index+1]||rows[index-1];
+   extendedCatalog();cmsDraft.catalogMode='editable';
+   cmsDraft.catalog.splice(cmsDraft.catalog.indexOf(row),1);delete cmsDraft.cards.items[row.id];
+   loadCatalog(next?.id||'');catalogEdited();
+  });
   upItem.addEventListener('click',()=>shiftCatalogItem(-1));downItem.addEventListener('click',()=>shiftCatalogItem(1));
   for(const [key,field] of Object.entries(catalogFields))field.addEventListener('input',()=>{
    const row=catalogRow();if(!row)return;
