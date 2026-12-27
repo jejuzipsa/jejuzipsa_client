@@ -655,7 +655,7 @@ function facilityPhotoList(v){return Array.isArray(v)&&v.length<=20&&v.every(id=
 function mediaPath(id){return '/api/v1/buildings/'+encodeURIComponent(id)+'/records/facility-media';}
 function clearDraftPhotos(draft){if(draft?.localPhotos)for(const p of draft.localPhotos.values())URL.revokeObjectURL(p.preview);}
 function canvasWebP(canvas,q){return new Promise((resolve,reject)=>canvas.toBlob(b=>b?.type==='image/webp'?resolve(b):reject(Error('이 브라우저는 WebP 저장을 지원하지 않습니다.')), 'image/webp',q));}
-async function compressPhoto(file,profile=[2048,420000,768000]){
+async function compressPhoto(file,profile){
  if(file.size>35*1024*1024)throw Error('35MB를 넘는 사진은 기기에서 크기를 줄인 뒤 선택해 주세요.');
  const source=URL.createObjectURL(file);
  try{
@@ -670,7 +670,7 @@ async function compressPhoto(file,profile=[2048,420000,768000]){
    if(blob.size>limit)throw Error('압축 후에도 사진이 너무 큽니다.');
    return blob;
   }
-  const full=await make(...profile,.8),thumb=await make(480,45000,61440,.76);
+  const full=profile?await make(...profile,.8):await make(2048,420000,768000,.8),thumb=await make(480,45000,61440,.76);
   return {full,thumb,preview:URL.createObjectURL(thumb)};
  }catch(e){if(e.name==='EncodingError')throw Error('사진 형식을 읽을 수 없습니다. HEIC는 JPEG로 변환 후 선택해 주세요.');throw e;}
  finally{URL.revokeObjectURL(source);}
