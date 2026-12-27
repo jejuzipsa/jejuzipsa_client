@@ -564,6 +564,21 @@ try{
   const cardIds=[...cmsImages.keys()].filter(id=>![mediaId,importedId,portfolioId].includes(id));assert.equal(cardIds.length,2);
   const pricePhoto=cmsImages.get(cardIds[1]);assert.ok(Math.max(...portal.webpSize(pricePhoto))<=720);assert.ok(pricePhoto.length<=120000);
   for(const id of cardIds)assert.equal((await fetch(origin+'/api/session/homepage-media/'+id)).status,404);
+  // Separate portrait hero, position controls, and responsive preview without public draft access.
+  await run('(()=>{const s=document.querySelector("#cms-workspace .cms-page-select");s.value="media";s.dispatchEvent(new Event("change"));const p=document.getElementById("cms-media-page");p.value="cleaning";p.dispatchEvent(new Event("change"));})()');
+  await uploadCard('cms-hero-portrait-file');
+  await until('!document.getElementById("cms-hero-portrait-reset").disabled');
+  const portraitId=[...cmsImages.keys()].find(id=>![mediaId,importedId,portfolioId,...cardIds].includes(id));assert.ok(portraitId);
+  assert.equal((await fetch(origin+'/api/session/homepage-media/'+portraitId)).status,404);
+  const deviceMode=value=>run('(()=>{const s=document.querySelector("#cms-workspace .cms-preview-top select");s.value='+JSON.stringify(value)+';s.dispatchEvent(new Event("change"));})()');
+  await deviceMode('mobile');
+  const heroPreview=previewDoc+'.querySelector("#jz-cleaning-intro .jz-cleaning-photo")';
+  await until(heroPreview+'?.src.startsWith("blob:")');
+  await run('(()=>{const s=document.getElementById("cms-portraitPosition-x");s.value="65";s.dispatchEvent(new Event("input"));})()');
+  await until(heroPreview+'.style.objectPosition.startsWith("65%")');
+  await deviceMode('landscape');await until('document.getElementById("cms-live-preview").contentWindow.innerWidth===844&&'+heroPreview+'.src.includes("test-page-cleaning.webp")');
+  await deviceMode('pc');await until(heroPreview+'.src.includes("test-page-cleaning.webp")');
+  await run('(()=>{const s=document.querySelector("#cms-workspace .cms-page-select");s.value="catalog";s.dispatchEvent(new Event("change"));})()');
   await until(cmsButton('초안 저장')+'?.disabled===false');
   await run(cmsButton('초안 저장')+'.click()');
   await until(cmsButton('초안 저장')+'?.disabled===true&&'+cmsButton('게시')+'?.disabled===false');
@@ -602,6 +617,15 @@ try{
 
   await run('location.hash="#division-2"');
   await until('document.querySelector("#jz-detail .jz-cms-video-link")?.href.endsWith("AbCdEfGhIjK")');
+  const liveHero='document.querySelector("#jz-cleaning-intro .jz-cleaning-photo")';
+  await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await until(liveHero+'.src.endsWith('+JSON.stringify(portraitId)+')&&'+liveHero+'.style.objectPosition.startsWith("65%")');
+  await cdp('Emulation.setDeviceMetricsOverride',{width:844,height:390,deviceScaleFactor:1,mobile:true});
+  await until(liveHero+'.src.includes("test-page-cleaning.webp")');
+  await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<650});
+  assert.equal((await fetch(origin+'/api/session/homepage-media/'+portraitId)).status,200);
+  console.log('PORTRAIT HERO ROTATION PASS '+width+'x'+height);
+
   assert.equal(await run('document.querySelector(".jz-intro-price-link").getAttribute("href")'),'#division-2-category-room');
   assert.equal(await run('document.querySelector(".jz-intro-price-link b").textContent'),'주택 맞춤 청소');
   await run('location.hash="#division-2-category-room"');
@@ -630,6 +654,7 @@ try{
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+importedId)).status,404);
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+portfolioId)).status,404);
   for(const id of cardIds)assert.equal((await fetch(origin+'/api/session/homepage-media/'+id)).status,404);
+  assert.equal((await fetch(origin+'/api/session/homepage-media/'+portraitId)).status,404);
   cmsItems.clear();cmsImages.clear();
   console.log('HOMEPAGE CMS PASS '+width+'x'+height+': draft, publish, public render, restore, 46 legacy rows, interactive catalog selection, add, hide, reorder, public filtering, prices, media and report photo import');
 
