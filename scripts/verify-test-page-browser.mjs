@@ -443,6 +443,37 @@ try{
   await setCatalogField('oneTime','invalid');assert.equal(await run(cmsButton('초안 저장')+'.disabled'),true);
   await setCatalogField('oneTime','25000');await setCatalogField('regular','15000');await setCatalogField('summary','가격표 검수 설명');
   await until(previewDoc+'.querySelector("#jz-price-grid .jz-price-once strong")?.textContent==="25,000원"');
+  // The real price card and category navigation drive the left editor; changes never publish automatically.
+  await run('document.querySelectorAll(".cms-mobile-tabs button")[1].click();'+previewDoc+'.querySelectorAll(".jz-category-button")[3].click()');
+  assert.equal(await run('document.getElementById("cms-catalog-group").value'),"room");
+  await run(previewDoc+'.querySelectorAll(".jz-category-button")[0].click()');
+  assert.equal(await run('document.getElementById("cms-catalog-group").value'),"common-regular");
+  await run(previewDoc+'.querySelectorAll("[data-cms-catalog-id]")[1].click()');
+  const hiddenId=initialCatalog[1].id;
+  assert.equal(await run('document.getElementById("cms-catalog-item").value'),hiddenId);
+  assert.equal(await run('document.getElementById("cms-catalog-name").value'),initialCatalog[1].name);
+  assert.equal(await run(previewDoc+'.querySelector(".jz-cms-catalog-selected").dataset.cmsCatalogId'),hiddenId);
+  assert.equal(await run('document.getElementById("cms-workspace").classList.contains("cms-preview-selected")'),false);
+  await run('document.getElementById("cms-catalog-visibility").click()');
+  assert.equal(await run(previewDoc+'.querySelectorAll("[data-cms-catalog-id]").length'),8);
+  assert.equal(await run('document.getElementById("cms-catalog-item").selectedOptions[0].textContent.startsWith("[숨김]")'),true);
+  await run('document.getElementById("cms-catalog-show-hidden").click()');
+  assert.equal(await run(previewDoc+'.querySelectorAll("[data-cms-catalog-id]").length'),9);
+  assert.equal(await run(previewDoc+'.querySelector(".jz-cms-catalog-hidden").dataset.cmsCatalogId'),hiddenId);
+  await run('document.getElementById("cms-catalog-visibility").click()');
+  assert.equal(await run(previewDoc+'.querySelectorAll(".jz-cms-catalog-hidden").length'),0);
+  await run('document.getElementById("cms-catalog-visibility").click();document.getElementById("cms-catalog-show-hidden").click()');
+  await run(previewDoc+'.querySelector("[data-cms-catalog-add]").click()');
+  const newId=await run('document.getElementById("cms-catalog-item").value');
+  assert.match(newId,/^common-regular-new-[a-f0-9]{32}$/);
+  await setCatalogField('name','신규 검수 청소');
+  await setCatalogField('oneTime','33000');
+  assert.equal(await run(previewDoc+'.querySelectorAll("[data-cms-catalog-id]").length'),9);
+  assert.equal(await run(previewDoc+'.querySelector(".jz-cms-catalog-selected h4").textContent'),'신규 검수 청소');
+  await run('document.getElementById("cms-catalog-up").click()');
+  assert.equal(await run(previewDoc+'.querySelectorAll("[data-cms-catalog-id]")[7].dataset.cmsCatalogId'),newId);
+  assert.deepEqual((await (await fetch(origin+'/api/session/homepage-content')).json()).content.catalog,initialCatalog);
+
   await run('(()=>{const s=document.querySelector('+JSON.stringify(cmsDialog)+'+" select");s.value="media";s.dispatchEvent(new Event("change"));const p=document.getElementById("cms-media-page");p.value="cleaning";p.dispatchEvent(new Event("change"));})()');
   await run(cmsButton('콘텐츠 추가')+'.click()');
   await run('(()=>{const t=document.getElementById("cms-section-title");t.value="사진 검수";t.dispatchEvent(new Event("input"));fetch("/test-page-cleaning.webp").then(r=>r.blob()).then(blob=>{const dt=new DataTransfer();dt.items.add(new File([blob],"fixture.webp",{type:"image/webp"}));const f=document.getElementById("cms-section-file");f.files=dt.files;f.dispatchEvent(new Event("change"));});})()');
@@ -500,6 +531,13 @@ try{
   assert.equal(await run('document.querySelector(".jz-price-regular strong").textContent'),'15,000원');
   assert.equal(await run('document.querySelector(".jz-price-summary").textContent'),'가격표 검수 설명');
   assert.equal(await run('document.querySelectorAll(".jz-price-card")[1].querySelector(".jz-price-once strong").textContent'),'협의');
+  const publicCatalog=(await (await fetch(origin+'/api/session/homepage-content')).json()).content.catalog;
+  assert.ok(!publicCatalog.some(row=>row.id===hiddenId||Object.hasOwn(row,'hidden')));
+  assert.equal(publicCatalog.find(row=>row.id===newId).oneTime,33000);
+  assert.equal(await run('[...document.querySelectorAll(".jz-price-card h4")].some(el=>el.textContent==="신규 검수 청소")'),true);
+  assert.equal(await run('[...document.querySelectorAll(".jz-price-card h4")].some(el=>el.textContent==='+JSON.stringify(initialCatalog[1].name)+')'),false);
+  assert.equal(await run('document.querySelectorAll("[data-cms-catalog-id],[data-cms-catalog-add]").length'),0);
+
   await run('location.hash="#division-2"');
   await until('document.querySelector("#jz-detail .jz-cms-video-link")?.href.endsWith("AbCdEfGhIjK")');
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+mediaId)).status,200);
@@ -522,7 +560,7 @@ try{
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+importedId)).status,404);
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+portfolioId)).status,404);
   cmsItems.clear();cmsImages.clear();
-  console.log('HOMEPAGE CMS PASS '+width+'x'+height+': draft, publish, public render, restore, 46 catalog rows, prices, media and report photo import');
+  console.log('HOMEPAGE CMS PASS '+width+'x'+height+': draft, publish, public render, restore, 46 legacy rows, interactive catalog selection, add, hide, reorder, public filtering, prices, media and report photo import');
 
   await run('document.getElementById("ops-members").click()');
   await until(visible('members-view'));

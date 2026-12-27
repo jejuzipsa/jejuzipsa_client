@@ -95,21 +95,25 @@
   if(event.detail&&typeof event.detail==='object')event.detail.catalog=structuredClone(catalogDefaults);
  });
  const formatCatalogPrice=price=>price===null?undefined:price.toLocaleString('ko-KR')+'원';
+ const catalogBaselineIds=new Set(catalogDefaults.map(row=>row.id));
+ const validPublicCatalogId=id=>typeof id==='string'&&(catalogBaselineIds.has(id)||cleaningGroups.some(g=>new RegExp('^'+g.id+'-new-[a-f0-9]{32}$').test(id)));
  function validatedCatalog(rows){
-  if(!Array.isArray(rows)||rows.length!==catalogDefaults.length)return null;
-  for(const [i,row] of rows.entries()){
-   if(!row||row.id!==catalogDefaults[i].id||Object.keys(row).length!==6)return null;
+  if(!Array.isArray(rows)||rows.length>200)return null;
+  const seen=new Set();
+  for(const row of rows){
+   if(!row||typeof row!=='object'||Array.isArray(row)||!validPublicCatalogId(row.id)||seen.has(row.id)||Object.keys(row).length!==6)return null;
+   seen.add(row.id);
    for(const [field,max] of [['name',120],['summary',500],['note',500]])if(typeof row[field]!=='string'||row[field].length>max||(field==='name'&&!row[field].trim()))return null;
    for(const field of ['oneTime','regular'])if(row[field]!==null&&(!Number.isSafeInteger(row[field])||row[field]<0||row[field]>1000000000))return null;
   }
   return rows;
  }
+ const catalogItem=row=>[row.name,row.summary,row.note,Number.isSafeInteger(row.oneTime)?formatCatalogPrice(row.oneTime):undefined,Number.isSafeInteger(row.regular)?formatCatalogPrice(row.regular):undefined,row.id,row.hidden===true];
  function applyCatalog(rows){
-  let offset=0,changed=false;
+  let changed=false;
   for(const group of cleaningGroups){
-   const next=rows.slice(offset,offset+group.items.length).map(row=>[row.name,row.summary,row.note,formatCatalogPrice(row.oneTime),formatCatalogPrice(row.regular)]);
+   const next=rows.filter(row=>row.id.startsWith(group.id+'-')).map(catalogItem);
    if(JSON.stringify(next)!==JSON.stringify(group.items)){group.items=next;changed=true;}
-   offset+=next.length;
   }
   if(changed){const current=renderedGroup;renderedGroup=null;if(current&&!catalog.hidden)renderCatalog(current);}
  }
@@ -131,7 +135,7 @@
   const box=make('div',null,'jz-price '+cls);box.append(make('span',label),make('strong',price||'협의'));return box;
  }
  let renderedGroup=null;
- function renderCatalog(group,root=document,groups=cleaningGroups){
+ function renderCatalog(group,root=document,groups=cleaningGroups,editing=false){
   if(root===document){if(renderedGroup===group)return;renderedGroup=group;}
   const find=id=>root.querySelector('#'+id);
   const categories=find('jz-categories');categories.replaceChildren();
@@ -144,7 +148,7 @@
   find('jz-category-description').textContent=group.description;
   find('jz-category-watermark').replaceChildren(categoryIcon(group,'jz-watermark-icon'));
   const grid=find('jz-price-grid');grid.replaceChildren();
-  for(const [index,[name,summary,note,oneTime,regular]] of group.items.entries()){
+  for(const [index,[name,summary,note,oneTime,regular,itemId,hidden]] of group.items.entries()){
    const card=make('article',null,'jz-price-card'),head=make('div',null,'jz-price-card-head'),title=make('h4',name);
    const more=make('button','더보기','jz-price-more');more.type='button';
    const question=make('button','?','jz-price-question');question.type='button';question.setAttribute('aria-label',name+' 설명');
@@ -157,8 +161,12 @@
    });}
    head.append(categoryIcon(group,'jz-item-icon'),title,question);
    const prices=make('div',null,'jz-prices');prices.append(priceBox('단발 청소 (1회)',oneTime,'jz-price-once'),priceBox('정기 청소',regular,'jz-price-regular'));
-   card.append(head,prices,description,more);grid.append(card);
+   card.append(head,prices,description,more);
+   if(editing){card.dataset.cmsCatalogId=itemId;card.tabIndex=0;card.setAttribute('aria-label',(name||'새 청소 항목')+' 편집');if(hidden){card.classList.add('jz-cms-catalog-hidden');card.prepend(make('span','숨김 · 고객에게 미표시','jz-cms-catalog-hidden-label'));}}
+   grid.append(card);
   }
+  if(!group.items.length)grid.append(make('p','현재 공개된 청소 항목이 없습니다.','jz-catalog-empty'));
+  if(editing){const add=make('button','+ 항목 추가','jz-cms-catalog-add');add.type='button';add.dataset.cmsCatalogAdd=group.id;grid.append(add);}
  }
  function closeMenu(){menuToggle.setAttribute('aria-expanded','false');serviceNav.classList.remove('jz-menu-open');}
  menuToggle.addEventListener('click',()=>{const expanded=menuToggle.getAttribute('aria-expanded')!=='true';menuToggle.setAttribute('aria-expanded',String(expanded));serviceNav.classList.toggle('jz-menu-open',expanded);});
@@ -272,7 +280,7 @@
  const cmsPreviewStyles=[...document.querySelectorAll('link[rel="stylesheet"]')].map(link=>link.href);
  const previewStates=new WeakMap();
  document.addEventListener('jz-cms-render-preview',event=>{
-  const {frame,content,page,groupId,imageUrl}=event.detail||{};
+  const {frame,content,page,groupId,imageUrl,selectedId,showHidden,onGroup,onPick,onAdd}=event.detail||{};
   if(!frame?.isConnected||!content||typeof imageUrl!=='function')return;
   const doc=frame.contentDocument;if(!doc?.body)return;
   let state=previewStates.get(frame);
@@ -282,10 +290,18 @@
    const root=doc.importNode(cmsPreviewTemplate,true);doc.body.replaceChildren(root);
    state={doc,root,page:null,media:null,catalog:null,group:null};previewStates.set(frame,state);
    // Links never leave the isolated preview or perform authentication/publishing.
-   doc.addEventListener('click',e=>{if(e.target.closest('a,[data-jz-login],.jz-cms-video-play'))e.preventDefault();});
+   doc.addEventListener('click',e=>{
+    if(e.target.closest('a,[data-jz-login],.jz-cms-video-play'))e.preventDefault();
+    const groupLink=e.target.closest('.jz-category-button,.jz-intro-price-link');
+    if(groupLink){const group=cleaningGroups.find(g=>groupLink.getAttribute('href')===groupHash(g));if(group)state.onGroup?.(group.id);return;}
+    const add=e.target.closest('[data-cms-catalog-add]');if(add){state.onAdd?.(add.dataset.cmsCatalogAdd);return;}
+    const card=e.target.closest('[data-cms-catalog-id]');if(card&&!e.target.closest('button,a'))state.onPick?.(card.dataset.cmsCatalogId);
+   });
+   doc.addEventListener('keydown',e=>{const card=e.target.closest('[data-cms-catalog-id]');if(card&&e.target===card&&['Enter',' '].includes(e.key)){e.preventDefault();state.onPick?.(card.dataset.cmsCatalogId);}});
    const menu=root.querySelector('#jz-menu-toggle'),nav=root.querySelector('#jz-service-nav');
    menu.addEventListener('click',()=>{const expanded=menu.getAttribute('aria-expanded')!=='true';menu.setAttribute('aria-expanded',String(expanded));nav.classList.toggle('jz-menu-open',expanded);});
   }
+  state.onGroup=onGroup;state.onPick=onPick;state.onAdd=onAdd;
   const root=state.root,find=id=>root.querySelector('#'+id);
   const updates=cmsTextUpdates(content,root,true);if(updates)for(const [node,value] of updates)node.textContent=value;
   const detail=find('jz-detail'),isHome=page==='home',isCatalog=page==='catalog';
@@ -299,11 +315,18 @@
   if(state.page!==page){state.page=page;doc.defaultView.scrollTo(0,0);find('jz-menu-toggle').setAttribute('aria-expanded','false');find('jz-service-nav').classList.remove('jz-menu-open');}
   if(isCatalog){
    const rows=content.catalog||catalogDefaults;
-   const serial=JSON.stringify(rows);
+   const serial=JSON.stringify([rows,Boolean(showHidden)]);
    if(state.catalog!==serial||state.group!==groupId){
-    const groups=cleaningGroups.map(g=>({...g,items:rows.filter(r=>r.id.startsWith(g.id+'-')).map(r=>[r.name,r.summary,r.note,Number.isSafeInteger(r.oneTime)?formatCatalogPrice(r.oneTime):undefined,Number.isSafeInteger(r.regular)?formatCatalogPrice(r.regular):undefined])}));
-    renderCatalog(groups.find(g=>g.id===groupId)||groups[0],root,groups);state.catalog=serial;state.group=groupId;
+    const groups=cleaningGroups.map(g=>({...g,items:rows.filter(r=>r.id.startsWith(g.id+'-')&&(showHidden||r.hidden!==true)).map(catalogItem)}));
+    const groupChanged=state.group!==groupId;
+    renderCatalog(groups.find(g=>g.id===groupId)||groups[0],root,groups,true);state.catalog=serial;state.group=groupId;
+    if(groupChanged)doc.defaultView.scrollTo(0,0);
    }
+   for(const card of root.querySelectorAll('[data-cms-catalog-id]')){
+    const selected=card.dataset.cmsCatalogId===selectedId;card.classList.toggle('jz-cms-catalog-selected',selected);
+    if(selected)card.setAttribute('aria-current','true');else card.removeAttribute('aria-current');
+   }
+
   }
   // Only administrator-fetched blob URLs are allowed for draft photographs.
   // The public media endpoint is never used to read an unpublished draft.
