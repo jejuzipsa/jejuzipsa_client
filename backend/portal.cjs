@@ -741,11 +741,20 @@ const cmsPages=['home','trust','cleaning','facility'];
 const cmsRevision=v=>Number.isSafeInteger(v)&&v>=0;
 const cmsCatalogGroups=[['common-regular',9],['common-special',11],['exterior',12],['room',14]];
 const cmsCatalogIds=cmsCatalogGroups.flatMap(([group,n])=>Array.from({length:n},(_,i)=>group+'-'+String(i+1).padStart(2,'0')));
+// Legacy publications have exactly the original 46 rows. Extended catalogs explicitly
+// carry a boolean hidden field on every row, preserve original IDs, and use an immutable
+// group-prefixed random ID for additions. Array order determines presentation order.
 function cmsCatalog(input){
-  if(!Array.isArray(input)||input.length!==cmsCatalogIds.length)return null;
-  const rows=[];
+  if(!Array.isArray(input)||input.length<cmsCatalogIds.length||input.length>200)return null;
+  const extended=input.some(row=>row&&Object.hasOwn(row,'hidden'));
+  if(!extended&&input.length!==cmsCatalogIds.length)return null;
+  const rows=[],seen=new Set();
   for(const [i,row] of input.entries()){
-    if(!row||typeof row!=='object'||Array.isArray(row)||Object.keys(row).length!==6||row.id!==cmsCatalogIds[i])return null;
+    if(!row||typeof row!=='object'||Array.isArray(row)||Object.keys(row).length!==(extended?7:6)||typeof row.id!=='string'||seen.has(row.id))return null;
+    if(extended){
+      if(typeof row.hidden!=='boolean'||(!cmsCatalogIds.includes(row.id)&&!cmsCatalogGroups.some(([group])=>new RegExp('^'+group+'-new-[a-f0-9]{32}$').test(row.id))))return null;
+    }else if(row.id!==cmsCatalogIds[i])return null;
+    seen.add(row.id);
     const clean={id:row.id};
     for(const [field,max] of [['name',120],['summary',500],['note',500]]){
       if(typeof row[field]!=='string'||row[field].length>max||(field==='name'&&!row[field].trim()))return null;
@@ -756,9 +765,14 @@ function cmsCatalog(input){
       if(price!==null&&(!Number.isSafeInteger(price)||price<0||price>1000000000))return null;
       clean[field]=price;
     }
+    if(extended)clean.hidden=row.hidden;
     rows.push(clean);
   }
+  if(!cmsCatalogIds.every(id=>seen.has(id)))return null;
   return rows;
+}
+function publicCatalog(rows){
+  return rows.filter(row=>row.hidden!==true).map(({hidden,...row})=>row);
 }
 function cmsMedia(input){
  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length!==4)return null;
@@ -800,12 +814,13 @@ function cmsValidate(input){
     if(!media)return null;
     content.media=media;
   }
-  return content;
+  return Buffer.byteLength(JSON.stringify(content),'utf8')<=300000?content:null;
 }
-function cmsPublic(active){
+function cmsPublic(active,admin=false){
   if(!active)return {version:0,content:null};
   const content=cmsValidate(active.content);
   if(!content||!cmsRevision(active.revision)||active.revision===0)throw Error('CMS_STORAGE_INVALID');
+  if(!admin&&content.catalog)content.catalog=publicCatalog(content.catalog);
   return {version:active.revision,content};
 }
 function cmsAssetIds(content){
@@ -828,7 +843,7 @@ async function cmsAdmin(store,event,sub,now,media){
       return bytes?reply(200,{image:bytes.toString('base64')}):error(404,'IMAGE_NOT_FOUND');
     }
     const [active,draft]=await Promise.all([store.get(activeKey),store.get(draftKey)]);
-    return reply(200,{published:cmsPublic(active),draft:draft?{revision:draft.revision,content:cmsValidate(draft.content),updatedAt:draft.updated_at}:null});
+    return reply(200,{published:cmsPublic(active,true),draft:draft?{revision:draft.revision,content:cmsValidate(draft.content),updatedAt:draft.updated_at}:null});
   }
   if(!originOK(event))return error(403,'ORIGIN_DENIED');
   // Bound the encoded payload before decoding. Only a site administrator reaches this code.
@@ -889,9 +904,12 @@ async function cmsAdmin(store,event,sub,now,media){
   if(body.action==='save-draft'){
     const content=cmsValidate(body.content);
     if(!content||!cmsRevision(body.draftRevision)||body.draftRevision===Number.MAX_SAFE_INTEGER)return error(400,'INVALID_CMS_CONTENT');
+    const currentDraft=await store.get(draftKey);
+    const previousCatalog=currentDraft?.content?.catalog??active?.content?.catalog;
+    if(Object.hasOwn(content,'catalog')&&previousCatalog?.some(row=>Object.hasOwn(row,'hidden'))){
+      if(!content.catalog.every(row=>Object.hasOwn(row,'hidden'))||previousCatalog.some(row=>!content.catalog.some(next=>next.id===row.id)))return error(409,'VERSION_CONFLICT');
+    }
     if(!Object.hasOwn(content,'catalog')){
-      const currentDraft=await store.get(draftKey);
-      const previousCatalog=currentDraft?.content?.catalog??active?.content?.catalog;
       if(previousCatalog!==undefined){
         const catalog=cmsCatalog(previousCatalog);
         if(!catalog)return error(503,'CMS_STORAGE_INVALID');
@@ -899,7 +917,6 @@ async function cmsAdmin(store,event,sub,now,media){
       }
     }
     if(!Object.hasOwn(content,'media')){
-      const currentDraft=await store.get(draftKey);
       const previousMedia=currentDraft?.content?.media??active?.content?.media;
       if(previousMedia!==undefined){
         const savedMedia=cmsMedia(previousMedia);
@@ -907,6 +924,7 @@ async function cmsAdmin(store,event,sub,now,media){
         content.media=savedMedia;
       }
     }
+    if(!cmsValidate(content))return error(400,'INVALID_CMS_CONTENT');
     if(!await cmsAssetsExist(store,content))return error(400,'INVALID_CMS_IMAGE_REFERENCE');
     const revision=body.draftRevision+1;
     const item={...draftKey,revision,content,actor:sub,updated_at:timestamp};
@@ -935,7 +953,7 @@ async function cmsAdmin(store,event,sub,now,media){
   const publication={revision,content,actor:sub,updated_at:timestamp,restoredFrom};
   const saved=await store.writeSchedule([{item:{...activeKey,...publication},previous:body.expectedVersion}],{...cmsKey('VERSION#'+revision),...publication},checks);
   if(!saved)return error(409,'VERSION_CONFLICT');
-  return reply(200,cmsPublic(publication));
+  return reply(200,cmsPublic(publication,true));
 }
 
 // Independent construction records; never use BUILDING or facility-reports keys.

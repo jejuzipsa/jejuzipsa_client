@@ -204,3 +204,46 @@ test('private report copy reads only the selected full object and strips metadat
  await media.cmsUpload(id,copied);assert.deepEqual(calls.map(c=>c.Key),['buildings/site1/reports/job1/'+source+'/full.webp','homepage-media/'+id+'.webp']);
  assert.equal(calls[1].IfNoneMatch,'*');assert.equal(calls[1].CacheControl,'private, no-store');assert.equal(await media.cmsReportImage('../private','job1',source),null);
 });
+
+test('extended cleaning catalog preserves original rows, supports additions, hides from public projection and restores old versions',async()=>{
+ const f=fixture(),c=content();c.catalog=catalogFixture();
+ assert.equal((await post(f,save(0,0,c)))[0],200);
+ assert.equal((await post(f,publish()))[0],200);
+ const extended=structuredClone(c);extended.catalog=extended.catalog.map(row=>({...row,hidden:false}));
+ const id=extended.catalog[0].id,newId='common-regular-new-'+'f'.repeat(32);
+ extended.catalog[0].hidden=true;extended.catalog[0].name='비공개 항목';
+ extended.catalog.splice(1,0,{id:newId,name:'새 항목',summary:'설명',note:'',oneTime:12000,regular:null,hidden:false});
+ [extended.catalog[1],extended.catalog[2]]=[extended.catalog[2],extended.catalog[1]];
+ assert.equal((await post(f,save(1,1,extended)))[0],200);
+ assert.deepEqual((await read(f))[1].content.catalog,c.catalog);
+ assert.equal((await post(f,publish(1,2)))[0],200);
+ const publicRows=(await read(f))[1].content.catalog;
+ assert.equal(publicRows.length,46);assert.equal(publicRows[0].id,c.catalog[1].id);assert.equal(publicRows[1].id,newId);
+ assert.ok(!publicRows.some(row=>row.id===id||Object.hasOwn(row,'hidden')||row.name==='비공개 항목'));
+ const admin=(await get(f))[1];assert.deepEqual(admin.published.content.catalog,extended.catalog);
+ assert.deepEqual(admin.draft.content.catalog,extended.catalog);
+ assert.equal((await post(f,save(2,2,c)))[0],409); // old client cannot discard extensions
+ const missing=structuredClone(extended);missing.catalog.splice(missing.catalog.findIndex(r=>r.id===newId),1);
+ assert.equal((await post(f,save(2,2,missing)))[0],409);
+ const visible=structuredClone(extended);visible.catalog[0].hidden=false;
+ assert.equal((await post(f,save(2,2,visible)))[0],200);assert.equal((await post(f,publish(2,3)))[0],200);
+ assert.equal((await read(f))[1].content.catalog.length,47);
+ assert.equal((await post(f,{action:'restore',version:1,expectedVersion:3,confirm:true}))[0],200);
+ assert.deepEqual((await read(f))[1].content.catalog,c.catalog);
+ assert.equal((await post(f,{action:'restore',version:2,expectedVersion:4,confirm:true}))[0],200);
+ assert.deepEqual((await read(f))[1].content.catalog,publicRows);
+ assert.equal((await get(f))[1].published.content.catalog.length,47);
+});
+
+test('extended catalog validates immutable baseline IDs, new group IDs and boolean visibility, all-hidden is valid',async()=>{
+ const f=fixture();
+ const make=()=>{const c=content();c.catalog=catalogFixture().map(row=>({...row,hidden:true}));return c;};
+ for(const mutate of [
+  r=>r.pop(),r=>{r[1].id=r[0].id;},r=>{r[0].hidden='true';},r=>{delete r[0].hidden;},
+  r=>{r.push({...r[0],id:'unknown-new-'+'c'.repeat(32)});},
+  r=>{r[0].id='room-new-'+'c'.repeat(32);},r=>{r[0].internalCost=1;}
+ ]){const c=make();mutate(c.catalog);assert.equal((await post(f,save(0,0,c)))[0],400);}
+ const c=make();assert.equal((await post(f,save(0,0,c)))[0],200);
+ assert.equal((await post(f,publish()))[0],200);assert.deepEqual((await read(f))[1].content.catalog,[]);
+ assert.equal((await get(f))[1].published.content.catalog.length,46);
+});

@@ -25,3 +25,13 @@ test('pure model accepts only the complete fixed catalog with null or integer pr
  assert.equal(validateContent(c).catalog.length,46);
  c.catalog[0].regular='협의';assert.throws(()=>validateContent(c),/INVALID_CATALOG/);
 });
+
+test('pure model extended rows use stable IDs, private visibility and filtered public projection',()=>{
+ const c=content();c.catalog=[['common-regular',9],['common-special',11],['exterior',12],['room',14]].flatMap(([g,n])=>Array.from({length:n},(_,i)=>({id:g+'-'+String(i+1).padStart(2,'0'),name:'청소',summary:'',note:'',oneTime:null,regular:0,hidden:false})));
+ c.catalog[0].hidden=true;const id='room-new-'+'a'.repeat(32);c.catalog.push({...c.catalog[1],id});
+ c.catalog.reverse();
+ const p=createPublication({...args(),content:c});
+ assert.equal(p.content.catalog.length,47);const projected=publicContent(p).content.catalog;
+ assert.equal(projected.length,46);assert.equal(projected[0].id,id);assert.ok(projected.every(r=>!Object.hasOwn(r,'hidden')));
+ c.catalog[0].hidden='false';assert.throws(()=>validateContent(c),/INVALID_CATALOG/);
+});
