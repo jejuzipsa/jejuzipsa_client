@@ -173,3 +173,8 @@
 ## 2026-12-28 02:59:32 KST — 신규 정적 이미지 업로드 실패 원인 진단
 - 사용자 요청: S3 신규 경로 업로드 거부 이유 확인. 기존 52148347808 로그에서 OIDC 인증 및 운영 루트 HTTP 200 확인, 최초 신규 객체 업로드 실패. 원 AWS CLI stderr 전체 숨김으로 정확한 원인은 미확정.
 - 기존 AWS website workflow의 실패 처리만 변경하여 AWS CLI stderr에서 안전한 오류 유형/거부 정책 유형/동작만 분류 출력. 원문·버킷·ARN·자격 증명 출력하지 않음. 기존 배포 순서 및 실패 중단, 운영 권한·IAM·고객 데이터 변경 없음. 동일한 승인된 이미지 배포 시도에서 진단 확인 예정.
+
+
+## 2026-12-28 03:01:20 KST — S3 이미지 업로드 거부 원인 확정
+- main 3d108e05, AWS website deploy 52148894593 / deploy job 161255214085: verify 성공, 운영 루트 HTTP 200, 첫 객체 assets/cleaning/common-regular-01.webp 업로드 AccessDenied. 안전 분류 로그: "missing allow in identity-based policy", "s3:PutObject". 즉 aws-site GitHub OIDC 배포 역할의 identity policy 허용 누락 확정. 새 이미지 경로부터 검사하므로 기존 공개 페이지/스크립트 교체 전 중단.
+- 해결 후보: 실제 AWS_SITE_ROLE_ARN 및 AWS_SITE_BUCKET 확인 후 8개 정적 객체의 s3:PutObject 허용만 추가하고 재실행. 이후 반복되는 정적 공개 안내 이미지에 대한 전용 prefix 정책은 사용자가 범위를 별도 승인할 경우 검토. 기존 CMS의 인증된 미디어 저장 경로는 해당 정적 배포와 별개. IAM 및 AWS 운영 데이터 변경 없음. 참고 AWS S3 공식 https://docs.aws.amazon.com/AmazonS3/latest/userguide/troubleshoot-403-errors.html .
