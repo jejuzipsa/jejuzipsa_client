@@ -139,14 +139,15 @@
   if(!Array.isArray(rows)||rows.length>200)return null;
   const seen=new Set();
   for(const row of rows){
-   if(!row||typeof row!=='object'||Array.isArray(row)||!validPublicCatalogId(row.id)||seen.has(row.id)||Object.keys(row).length!==6)return null;
+   if(!row||typeof row!=='object'||Array.isArray(row)||!validPublicCatalogId(row.id)||seen.has(row.id)||Object.keys(row).length!==6+(Object.hasOwn(row,'perPyeong')?1:0))return null;
+   if(Object.hasOwn(row,'perPyeong')&&typeof row.perPyeong!=='boolean')return null;
    seen.add(row.id);
    for(const [field,max] of [['name',120],['summary',500],['note',500]])if(typeof row[field]!=='string'||row[field].length>max||(field==='name'&&!row[field].trim()))return null;
    for(const field of ['oneTime','regular'])if(row[field]!==null&&(!Number.isSafeInteger(row[field])||row[field]<0||row[field]>1000000000))return null;
   }
   return rows;
  }
- const catalogItem=row=>[row.name,row.summary,row.note,Number.isSafeInteger(row.oneTime)?formatCatalogPrice(row.oneTime):undefined,Number.isSafeInteger(row.regular)?formatCatalogPrice(row.regular):undefined,row.id,row.hidden===true];
+ const catalogItem=row=>[row.name,row.summary,row.note,Number.isSafeInteger(row.oneTime)?formatCatalogPrice(row.oneTime):undefined,Number.isSafeInteger(row.regular)?formatCatalogPrice(row.regular):undefined,row.id,row.hidden===true,row.perPyeong===true];
  function applyCatalog(rows){
   let changed=false;
   for(const group of cleaningGroups){
@@ -186,7 +187,7 @@
   find('jz-category-description').textContent=groupText[group.id].description;
   find('jz-category-watermark').replaceChildren(categoryIcon(group,'jz-watermark-icon'));
   const grid=find('jz-price-grid');grid.replaceChildren();
-  for(const [index,[name,summary,note,oneTime,regular,itemId,hidden]] of group.items.entries()){
+  for(const [index,[name,summary,note,oneTime,regular,itemId,hidden,perPyeong]] of group.items.entries()){
    const card=make('article',null,'jz-price-card'),head=make('div',null,'jz-price-card-head'),title=make('h4',name);
    const more=make('button','더보기','jz-price-more');more.type='button';
    const question=make('button','?','jz-price-question');question.type='button';question.setAttribute('aria-label',name+' 설명');
@@ -199,7 +200,7 @@
    });}
    head.append(categoryIcon(group,'jz-item-icon'),title,question);
    const image=settings.items[itemId],url=image&&imageUrl(image.asset),photo=cardImage(image,url,'jz-price-card-photo');if(photo){card.classList.add('jz-price-has-photo');photo.addEventListener('error',()=>{photo.remove();card.classList.remove('jz-price-has-photo');});card.append(photo);}
-   const prices=make('div',null,'jz-prices');prices.append(priceBox('단발 청소 (1회)',oneTime,'jz-price-once'),priceBox('정기 청소',regular,'jz-price-regular'));
+   const prices=make('div',null,'jz-prices');prices.append(priceBox(perPyeong?'1회 청소 (평당)':'1회 청소',oneTime,'jz-price-once'),priceBox('월간 청소',regular,'jz-price-regular'));
    card.append(head,prices,description,more);
    if(editing){card.draggable=true;card.dataset.cmsCatalogId=itemId;card.tabIndex=0;card.setAttribute('aria-label',(name||'새 청소 항목')+' 편집');if(hidden){card.classList.add('jz-cms-catalog-hidden');card.prepend(make('span','숨김 · 고객에게 미표시','jz-cms-catalog-hidden-label'));}}
    grid.append(card);

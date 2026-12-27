@@ -1581,10 +1581,15 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
    render();catalogEdited();
   });
   const catalogFields={};
-  for(const [key,label,max] of [['name','항목명',120],['summary','간단 설명',500],['note','상세 설명',500],['oneTime','단발 가격 (원)',10],['regular','정기 가격 (원)',10]]){
+  const perPyeong=make('input');perPyeong.type='checkbox';perPyeong.id='cms-catalog-per-pyeong';
+  for(const [key,label,max] of [['name','항목명',120],['summary','간단 설명',500],['note','상세 설명',500],['oneTime','1회 청소 (원)',10],['regular','월간 청소 (원)',10]]){
    const wrapper=make('label','',label),field=make(['summary','note'].includes(key)?'textarea':'input');field.id='cms-catalog-'+key;field.maxLength=max;field.style.width='100%';
    if(key==='oneTime'||key==='regular'){field.inputMode='numeric';field.placeholder='공란 = 협의';}
-   wrapper.append(field);catalogEditor.append(wrapper);catalogFields[key]=field;
+   if(key==='oneTime'){
+    const block=make('div','cms-price-unit-field'),heading=make('div','cms-price-unit-heading'),priceLabel=make('label','',label),unitLabel=make('label','cms-price-unit-toggle','평당');
+    priceLabel.htmlFor=field.id;unitLabel.prepend(perPyeong);heading.append(priceLabel,unitLabel);block.append(heading,field);catalogEditor.append(block);
+   }else{wrapper.append(field);catalogEditor.append(wrapper);}
+   catalogFields[key]=field;
   }
   const itemCardEditor=makeCardEditor(catalogEditor,'items',()=>itemSelect.value);
   const catalogRow=()=>cmsDraft.catalog?.find(row=>row.id===itemSelect.value);
@@ -1608,6 +1613,7 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
   function loadCatalogItem(){
    const row=catalogRow();itemCardEditor.refresh();
    for(const [key,field] of Object.entries(catalogFields))field.value=row?.[key]??'';
+   perPyeong.checked=row?.perPyeong===true;
    if(row)renderCatalogPreview();else render();
    if(ready)controls();
   }
@@ -1665,7 +1671,7 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
    const row=catalogRow(),rows=catalogRows(),index=rows.indexOf(row),disabled=busy||!ready;
    addItem.disabled=disabled||!cmsDraft.catalog||cmsDraft.catalog.length>=200;
    for(const field of Object.values(catalogFields))field.disabled=disabled||!row;
-   itemSelect.disabled=disabled||!rows.length;
+   itemSelect.disabled=disabled||!rows.length;perPyeong.disabled=disabled||!row;
    deleteItem.disabled=toggleItem.disabled=disabled||!row;upItem.disabled=disabled||index<=0;downItem.disabled=disabled||index<0||index>=rows.length-1;
    toggleItem.textContent=row?.hidden?'다시 표시':'항목 숨기기';visibilityStatus.textContent=!row?'이 분류에 항목이 없습니다. 항목 추가로 등록할 수 있어요.':row.hidden?'숨김 · 게시 후 고객에게 표시되지 않음':'공개 · 게시 후 고객에게 표시';
    hiddenToggle.disabled=disabled;itemCardEditor.control();serviceEditor.control();serviceSelect.disabled=disabled;
@@ -1683,6 +1689,7 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
    loadCatalog(next?.id||'');catalogEdited();
   });
   upItem.addEventListener('click',()=>shiftCatalogItem(-1));downItem.addEventListener('click',()=>shiftCatalogItem(1));
+  perPyeong.addEventListener('change',()=>{const row=catalogRow();if(!row||busy||!ready)return;row.perPyeong=perPyeong.checked;renderCatalogPreview();catalogEdited();});
   for(const [key,field] of Object.entries(catalogFields))field.addEventListener('input',()=>{
    const row=catalogRow();if(!row)return;
    const value=field.value.trim();

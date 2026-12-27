@@ -253,3 +253,10 @@ body:has(#operations.cms-active:not([hidden])) > main{width:min(1760px,100%);pad
 .cms-delete-item{grid-column:1/-1;color:#8b3434!important;border:1px solid #d9bcbc!important;background:#fff!important}
 .cms-delete-item:hover:not(:disabled){background:#f8eeee!important}
 .cms-delete-item:disabled{opacity:.5}
+
+/* Price unit checkbox stays next to the one-time price label. */
+#cms-workspace .cms-price-unit-field{margin:0 0 16px}
+#cms-workspace .cms-price-unit-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+#cms-workspace .cms-price-unit-heading label{margin:0}
+#cms-workspace .cms-price-unit-heading .cms-price-unit-toggle{display:flex;flex-direction:row;align-items:center;gap:5px;white-space:nowrap;cursor:pointer}
+#cms-workspace .cms-price-unit-toggle input{width:16px;height:16px;margin:0;padding:0;accent-color:#687b8e}

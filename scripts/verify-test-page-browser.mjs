@@ -462,6 +462,14 @@ try{
   assert.equal(await run('(()=>{const b='+cmsButton('게시')+';return b.disabled&&getComputedStyle(b).cursor==="not-allowed"})()'),true);
   await setCatalogField('oneTime','25000');await setCatalogField('regular','15000');await setCatalogField('summary','가격표 검수 설명');
   await until(previewDoc+'.querySelector("#jz-price-grid .jz-price-once strong")?.textContent==="25,000원"');
+  assert.equal(await run(previewDoc+'.querySelector(".jz-price-once span").textContent'),'1회 청소');
+  assert.equal(await run(previewDoc+'.querySelector(".jz-price-regular span").textContent'),'월간 청소');
+  await run('document.getElementById("cms-catalog-per-pyeong").click()');
+  assert.equal(await run(previewDoc+'.querySelector(".jz-price-once span").textContent'),'1회 청소 (평당)');
+  await run('document.getElementById("cms-catalog-per-pyeong").click()');
+  assert.equal(await run(previewDoc+'.querySelector(".jz-price-once span").textContent'),'1회 청소');
+  await run('document.getElementById("cms-catalog-per-pyeong").click()');
+  assert.equal((await (await fetch(origin+'/api/session/homepage-content')).json()).content.catalog[0].perPyeong,undefined);
   // The real price card and category navigation drive the left editor; changes never publish automatically.
   await run('document.querySelectorAll(".cms-mobile-tabs button")[1].click();'+previewDoc+'.querySelectorAll(".jz-category-button")[3].click()');
   assert.equal(await run('document.getElementById("cms-catalog-group").value'),"room");
@@ -615,6 +623,8 @@ try{
   await until('document.querySelector(".jz-brand-copy h1").textContent==="제주집사 CMS 검수"');
   await run('location.hash="#division-2-category-common-regular"');
   await until('document.querySelector(".jz-price-once strong")?.textContent==="25,000원"');
+  assert.equal(await run('document.querySelector(".jz-price-once span").textContent'),'1회 청소 (평당)');
+  assert.equal(await run('document.querySelector(".jz-price-regular span").textContent'),'월간 청소');
   assert.equal(await run('document.querySelector(".jz-price-regular strong").textContent'),'15,000원');
   assert.equal(await run('document.querySelector(".jz-price-summary").textContent'),'가격표 검수 설명');
   assert.equal(await run('document.querySelectorAll(".jz-price-card")[1].querySelector(".jz-price-once strong").textContent'),'협의');
