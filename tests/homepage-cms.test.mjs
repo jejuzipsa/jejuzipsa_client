@@ -52,3 +52,11 @@ test('explicit editable mode supports deleted baseline rows and empty catalog; l
  c.catalogMode='invalid';assert.throws(()=>validateContent(c),/INVALID_CATALOG/);
  c.catalogMode='editable';delete c.catalog;assert.throws(()=>validateContent(c),/INVALID_CATALOG/);
 });
+
+test('optional per-pyeong unit is strictly boolean, public, and backward compatible',()=>{
+ const c=content();c.catalogMode='editable';c.catalog=[{id:'room-01',name:'입주청소',summary:'',note:'',oneTime:12000,regular:null,hidden:false,perPyeong:true}];
+ assert.equal(publicContent(createPublication({...args(),content:c})).content.catalog[0].perPyeong,true);
+ c.catalog[0].perPyeong=false;assert.equal(validateContent(c).catalog[0].perPyeong,false);
+ delete c.catalog[0].perPyeong;assert.equal(validateContent(c).catalog[0].perPyeong,undefined);
+ for(const v of ['true',1,null]){c.catalog[0].perPyeong=v;assert.throws(()=>validateContent(c),/INVALID_CATALOG/);}
+});

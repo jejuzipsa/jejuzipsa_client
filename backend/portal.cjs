@@ -750,7 +750,7 @@ function cmsCatalog(input,editable=false){
   if(!extended&&input.length!==cmsCatalogIds.length)return null;
   const rows=[],seen=new Set();
   for(const [i,row] of input.entries()){
-    if(!row||typeof row!=='object'||Array.isArray(row)||Object.keys(row).length!==(extended?7:6)||typeof row.id!=='string'||seen.has(row.id))return null;
+    if(!row||typeof row!=='object'||Array.isArray(row)||Object.keys(row).length!==(extended?7:6)+(Object.hasOwn(row,'perPyeong')?1:0)||typeof row.id!=='string'||seen.has(row.id))return null;
     if(extended){
       if(typeof row.hidden!=='boolean'||(!cmsCatalogIds.includes(row.id)&&!cmsCatalogGroups.some(([group])=>new RegExp('^'+group+'-new-[a-f0-9]{32}$').test(row.id))))return null;
     }else if(row.id!==cmsCatalogIds[i])return null;
@@ -765,6 +765,7 @@ function cmsCatalog(input,editable=false){
       if(price!==null&&(!Number.isSafeInteger(price)||price<0||price>1000000000))return null;
       clean[field]=price;
     }
+    if(Object.hasOwn(row,'perPyeong')){if(typeof row.perPyeong!=='boolean')return null;clean.perPyeong=row.perPyeong;}
     if(extended)clean.hidden=row.hidden;
     rows.push(clean);
   }
@@ -957,6 +958,8 @@ async function cmsAdmin(store,event,sub,now,media){
         if(previousMode==='editable')content.catalogMode='editable';
       }
     }
+    // Older editors may omit a price unit; preserve it for existing IDs unless explicitly reset.
+    if(content.catalog&&previousCatalog){const previousById=new Map(previousCatalog.map(row=>[row.id,row]));for(const row of content.catalog){const previous=previousById.get(row.id);if(!Object.hasOwn(row,'perPyeong')&&previous&&Object.hasOwn(previous,'perPyeong'))row.perPyeong=previous.perPyeong;}}
     if(!Object.hasOwn(content,'media')){
       const previousMedia=currentDraft?.content?.media??active?.content?.media;
       if(previousMedia!==undefined){

@@ -326,3 +326,21 @@ test('explicit catalog deletion removes original and added rows, revokes image p
  assert.equal((await post(f,{action:'restore',version:2,expectedVersion:4,confirm:true}))[0],200);
  assert.equal((await read(f))[1].content.catalog.length,45);
 });
+
+test('optional per-pyeong price remains private until publication, survives old editor omission, and can reset',async()=>{
+ const f=fixture(),c=content();c.catalog=catalogFixture();c.catalog[0].oneTime=12000;
+ assert.equal((await post(f,save(0,0,c)))[0],200);assert.equal((await post(f,publish()))[0],200);
+ const next=structuredClone(c);next.catalog[0].perPyeong=true;
+ const invalid=structuredClone(next);invalid.catalog[0].perPyeong='true';assert.equal((await post(f,save(1,1,invalid)))[0],400);
+ assert.equal((await post(f,save(1,1,next)))[0],200);
+ assert.equal((await read(f))[1].content.catalog[0].perPyeong,undefined);
+ assert.equal((await post(f,publish(1,2)))[0],200);
+ assert.equal((await read(f))[1].content.catalog[0].perPyeong,true);
+ assert.equal((await read(f))[1].content.catalog[0].oneTime,12000);
+ assert.equal((await post(f,save(2,2,c)))[1].content.catalog[0].perPyeong,true);
+ next.catalog[0].perPyeong=false;assert.equal((await post(f,save(2,3,next)))[0],200);
+ assert.equal((await post(f,publish(2,4)))[0],200);
+ assert.equal((await read(f))[1].content.catalog[0].perPyeong,false);
+ assert.equal((await post(f,{action:'restore',version:2,expectedVersion:3,confirm:true}))[0],200);
+ assert.equal((await read(f))[1].content.catalog[0].perPyeong,true);
+});
