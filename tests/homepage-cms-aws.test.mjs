@@ -300,3 +300,29 @@ test('portrait hero asset is validated, stays private until publish and survives
  assert.equal((await post(f,save(1,2,c)))[0],200);assert.equal((await post(f,publish(1,3)))[0],200);
  assert.equal((await fetchImage())[0],404);
 });
+
+test('explicit catalog deletion removes original and added rows, revokes image publication and restores immutable versions',async()=>{
+ const f=fixture(),c=content();c.catalog=catalogFixture().map(r=>({...r,hidden:false}));
+ const deleted=c.catalog[0].id,added='common-regular-new-'+'e'.repeat(32),asset='a'.repeat(32);
+ c.catalog.push({...c.catalog[0],id:added,name:'추가 항목'});
+ f.items.set('CMS#HOMEPAGE/ASSET#'+asset,{id:asset,kind:'homepage-image'});f.images.set(asset,Buffer.from('fixture'));
+ c.cards={order:['common-regular','common-special','exterior','room'],services:{},items:{[deleted]:{asset,x:50,y:50,flip:false},[added]:{asset,x:50,y:50,flip:false}}};
+ assert.equal((await post(f,save(0,0,c)))[0],200);assert.equal((await post(f,publish()))[0],200);
+ const next=structuredClone(c);next.catalogMode='editable';next.catalog=next.catalog.filter(r=>![deleted,added].includes(r.id));delete next.cards.items[deleted];delete next.cards.items[added];
+ const accidental=structuredClone(next);delete accidental.catalogMode;assert.equal((await post(f,save(1,1,accidental)))[0],400);
+ const dangling=structuredClone(next);dangling.cards.items[deleted]=c.cards.items[deleted];assert.equal((await post(f,save(1,1,dangling)))[0],400);
+ assert.equal((await post(f,save(1,1,next),'staff'))[0],403);
+ assert.equal((await post(f,save(1,1,next)))[0],200);
+ assert.ok((await read(f))[1].content.catalog.some(r=>r.id===deleted));
+ assert.equal((await post(f,publish(1,2)))[0],200);
+ const projected=(await read(f))[1].content;assert.equal(projected.catalog.length,45);assert.equal(projected.catalogMode,undefined);assert.ok(!projected.catalog.some(r=>[deleted,added].includes(r.id)));assert.deepEqual(projected.cards.items,{});
+ assert.equal((await f.call('GET /api/session/homepage-media/{id}',undefined,undefined,undefined,undefined,{pathParameters:{id:asset}}))[0],404);assert.ok(f.images.has(asset));
+ assert.equal((await post(f,save(2,2,c)))[0],409);
+ const preserved=(await post(f,save(2,2,content())))[1].content;assert.equal(preserved.catalogMode,'editable');assert.deepEqual(preserved.catalog,next.catalog);
+ const empty=structuredClone(preserved);empty.catalog=[];assert.equal((await post(f,save(2,3,empty)))[0],200);assert.equal((await post(f,publish(2,4)))[0],200);
+ assert.deepEqual((await read(f))[1].content.catalog,[]);
+ assert.equal((await post(f,{action:'restore',version:1,expectedVersion:3,confirm:true}))[0],200);
+ assert.equal((await read(f))[1].content.catalog.length,47);assert.equal((await read(f))[1].content.cards.items[deleted].asset,asset);
+ assert.equal((await post(f,{action:'restore',version:2,expectedVersion:4,confirm:true}))[0],200);
+ assert.equal((await read(f))[1].content.catalog.length,45);
+});

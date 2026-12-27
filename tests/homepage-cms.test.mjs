@@ -43,3 +43,12 @@ test('category copy is optional for older versions and rejects missing or invali
  const old=structuredClone(c);delete old.groupText;assert.equal(validateContent(old).groupText,undefined);
  c.groupText.room.name=' ';assert.throws(()=>validateContent(c),/INVALID_GROUP_TEXT/);
 });
+
+test('explicit editable mode supports deleted baseline rows and empty catalog; legacy and malformed catalogs still fail',()=>{
+ const c=content();c.catalogMode='editable';c.catalog=[{id:'common-regular-02',name:'복도',summary:'',note:'',oneTime:null,regular:null,hidden:false}];
+ const p=createPublication({...args(),content:c});assert.deepEqual(publicContent(p).content.catalog,[{id:'common-regular-02',name:'복도',summary:'',note:'',oneTime:null,regular:null}]);assert.equal(publicContent(p).content.catalogMode,undefined);
+ const old=structuredClone(c);delete old.catalogMode;assert.throws(()=>validateContent(old),/INVALID_CATALOG/);
+ c.catalog=[];assert.deepEqual(publicContent(createPublication({...args(),content:c})).content.catalog,[]);
+ c.catalogMode='invalid';assert.throws(()=>validateContent(c),/INVALID_CATALOG/);
+ c.catalogMode='editable';delete c.catalog;assert.throws(()=>validateContent(c),/INVALID_CATALOG/);
+});

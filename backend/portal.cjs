@@ -742,11 +742,11 @@ const cmsRevision=v=>Number.isSafeInteger(v)&&v>=0;
 const cmsCatalogGroups=[['common-regular',9],['common-special',11],['exterior',12],['room',14]];
 const cmsCatalogIds=cmsCatalogGroups.flatMap(([group,n])=>Array.from({length:n},(_,i)=>group+'-'+String(i+1).padStart(2,'0')));
 // Legacy publications have exactly the original 46 rows. Extended catalogs explicitly
-// carry a boolean hidden field on every row, preserve original IDs, and use an immutable
-// group-prefixed random ID for additions. Array order determines presentation order.
-function cmsCatalog(input){
-  if(!Array.isArray(input)||input.length<cmsCatalogIds.length||input.length>200)return null;
-  const extended=input.some(row=>row&&Object.hasOwn(row,'hidden'));
+// carry a boolean hidden field on every row. Explicit editable mode permits deletion
+// while stable IDs and group-prefixed random additions remain validated.
+function cmsCatalog(input,editable=false){
+  if(!Array.isArray(input)||(!editable&&input.length<cmsCatalogIds.length)||input.length>200)return null;
+  const extended=editable||input.some(row=>row&&Object.hasOwn(row,'hidden'));
   if(!extended&&input.length!==cmsCatalogIds.length)return null;
   const rows=[],seen=new Set();
   for(const [i,row] of input.entries()){
@@ -768,7 +768,7 @@ function cmsCatalog(input){
     if(extended)clean.hidden=row.hidden;
     rows.push(clean);
   }
-  if(!cmsCatalogIds.every(id=>seen.has(id)))return null;
+  if(!editable&&!cmsCatalogIds.every(id=>seen.has(id)))return null;
   return rows;
 }
 function publicCatalog(rows){
@@ -822,7 +822,7 @@ function cmsGroupText(input){
  return result;
 }
 function cmsValidate(input){
-  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!cmsPages.includes(k)&&k!=='catalog'&&k!=='media'&&k!=='cards'&&k!=='groupText'))return null;
+  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!cmsPages.includes(k)&&k!=='catalog'&&k!=='media'&&k!=='cards'&&k!=='groupText'&&k!=='catalogMode'))return null;
   const content={};
   for(const page of cmsPages){
     const value=input[page];
@@ -834,8 +834,12 @@ function cmsValidate(input){
       content[page][field]=text;
     }
   }
+  if(Object.hasOwn(input,'catalogMode')){
+    if(input.catalogMode!=='editable'||!Object.hasOwn(input,'catalog'))return null;
+    content.catalogMode='editable';
+  }
   if(Object.hasOwn(input,'catalog')){
-    const catalog=cmsCatalog(input.catalog);
+    const catalog=cmsCatalog(input.catalog,content.catalogMode==='editable');
     if(!catalog)return null;
     content.catalog=catalog;
   }
@@ -852,7 +856,7 @@ function cmsPublic(active,admin=false){
   if(!active)return {version:0,content:null};
   const content=cmsValidate(active.content);
   if(!content||!cmsRevision(active.revision)||active.revision===0)throw Error('CMS_STORAGE_INVALID');
-  if(!admin){if(content.catalog)content.catalog=publicCatalog(content.catalog);filterCmsCards(content);}
+  if(!admin){if(content.catalog)content.catalog=publicCatalog(content.catalog);delete content.catalogMode;filterCmsCards(content);}
   return {version:active.revision,content};
 }
 function cmsAssetIds(content){
@@ -937,15 +941,20 @@ async function cmsAdmin(store,event,sub,now,media){
     const content=cmsValidate(body.content);
     if(!content||!cmsRevision(body.draftRevision)||body.draftRevision===Number.MAX_SAFE_INTEGER)return error(400,'INVALID_CMS_CONTENT');
     const currentDraft=await store.get(draftKey);
-    const previousCatalog=currentDraft?.content?.catalog??active?.content?.catalog;
-    if(Object.hasOwn(content,'catalog')&&previousCatalog?.some(row=>Object.hasOwn(row,'hidden'))){
-      if(!content.catalog.every(row=>Object.hasOwn(row,'hidden'))||previousCatalog.some(row=>!content.catalog.some(next=>next.id===row.id)))return error(409,'VERSION_CONFLICT');
+    const previousContent=Object.hasOwn(currentDraft?.content||{},'catalog')?currentDraft.content:active?.content;
+    const previousCatalog=previousContent?.catalog;
+    const previousMode=previousContent?.catalogMode;
+    if(Object.hasOwn(content,'catalog')&&content.catalogMode!=='editable'){
+      // Older editors cannot accidentally discard deleted/extended catalog state.
+      if(previousMode==='editable'||(previousCatalog?.some(row=>Object.hasOwn(row,'hidden'))&&
+        (!content.catalog.every(row=>Object.hasOwn(row,'hidden'))||previousCatalog.some(row=>!content.catalog.some(next=>next.id===row.id)))))return error(409,'VERSION_CONFLICT');
     }
     if(!Object.hasOwn(content,'catalog')){
       if(previousCatalog!==undefined){
-        const catalog=cmsCatalog(previousCatalog);
+        const catalog=cmsCatalog(previousCatalog,previousMode==='editable');
         if(!catalog)return error(503,'CMS_STORAGE_INVALID');
         content.catalog=catalog;
+        if(previousMode==='editable')content.catalogMode='editable';
       }
     }
     if(!Object.hasOwn(content,'media')){
