@@ -235,3 +235,10 @@ body.jz-preview-mode>header,body.jz-preview-mode>main,body.jz-preview-mode>foote
 #jz-detail .jz-cms-player iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 #jz-detail .jz-cms-video-play{border:1px solid #fff;background:transparent;color:#fff;padding:12px 24px;border-radius:30px}
 #jz-detail .jz-cms-video-link{color:var(--primary)}
+
+/* CMS card photos preserve the approved card layout and text overlay. */
+#jz-preview .jz-card.jz-custom-service{isolation:isolate;background-image:none}
+#jz-preview .jz-card.jz-custom-service::before{content:none}
+#jz-preview .jz-custom-service-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;pointer-events:none}
+#jz-preview .jz-card.jz-custom-service::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#29313dbb,#29313d33);pointer-events:none}
+#jz-detail .jz-price-card-photo{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;margin-bottom:8px}

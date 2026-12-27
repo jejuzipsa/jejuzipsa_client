@@ -517,6 +517,25 @@ try{
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+portfolioId)).status,404);
   await run('document.getElementById("cms-media-kind").value="video";'+cmsButton('콘텐츠 추가')+'.click()');
   await run('(()=>{const t=document.getElementById("cms-section-video");t.value="https://youtu.be/AbCdEfGhIjK";t.dispatchEvent(new Event("input"));})()');
+  // Card uploads use the existing authenticated upload, smaller WebP profiles, and live photos.
+  await run('(()=>{const s=document.querySelector("#cms-workspace .cms-page-select");s.value="home";s.dispatchEvent(new Event("change"));})()');
+  await run(previewDoc+'.querySelector(".jz-card.jz-bg-2").click()');
+  assert.equal(await run('document.getElementById("cms-service-card").value'),'cleaning');
+  const uploadCard=id=>run('fetch("/test-page-cleaning.webp").then(r=>r.blob()).then(blob=>{const dt=new DataTransfer();dt.items.add(new File([blob],"fixture.webp",{type:"image/webp"}));const f=document.getElementById('+JSON.stringify(id)+');f.files=dt.files;f.dispatchEvent(new Event("change"));})');
+  await uploadCard('cms-services-card-file');
+  await until(previewDoc+'.querySelector(".jz-custom-service-image")?.src.startsWith("blob:")');
+  await until('!document.getElementById("cms-services-card-flip").disabled');
+  await run('document.getElementById("cms-services-card-flip").click()');
+  await until(previewDoc+'.querySelector(".jz-custom-service-image")?.style.transform==="scaleX(-1)"');
+  await run('(()=>{const s=document.querySelector("#cms-workspace .cms-page-select");s.value="catalog";s.dispatchEvent(new Event("change"));const g=document.getElementById("cms-catalog-group");g.value="room";g.dispatchEvent(new Event("change"));})()');
+  await run(cmsButton('분류 맨 앞')+'.click()');
+  await until(previewDoc+'.querySelector(".jz-category-button").getAttribute("href")==="#division-2-category-room"');
+  await run('(()=>{const g=document.getElementById("cms-catalog-group");g.value="common-regular";g.dispatchEvent(new Event("change"));const i=document.getElementById("cms-catalog-item");i.value='+JSON.stringify(initialCatalog[0].id)+';i.dispatchEvent(new Event("change"));})()');
+  await uploadCard('cms-items-card-file');
+  await until(previewDoc+'.querySelector(".jz-price-card-photo")?.src.startsWith("blob:")');
+  await until('!document.getElementById("cms-items-card-reset").disabled');
+  const cardIds=[...cmsImages.keys()].filter(id=>![mediaId,importedId,portfolioId].includes(id));assert.equal(cardIds.length,2);
+  for(const id of cardIds)assert.equal((await fetch(origin+'/api/session/homepage-media/'+id)).status,404);
   await until(cmsButton('초안 저장')+'?.disabled===false');
   await run(cmsButton('초안 저장')+'.click()');
   await until(cmsButton('게시')+'?.disabled===false');
@@ -531,6 +550,8 @@ try{
   assert.equal(await run('document.querySelector(".jz-price-regular strong").textContent'),'15,000원');
   assert.equal(await run('document.querySelector(".jz-price-summary").textContent'),'가격표 검수 설명');
   assert.equal(await run('document.querySelectorAll(".jz-price-card")[1].querySelector(".jz-price-once strong").textContent'),'협의');
+  await until('document.querySelector(".jz-price-card-photo")?.src.includes("homepage-media")');
+  assert.equal(await run('document.querySelector(".jz-category-button").getAttribute("href")'),'#division-2-category-room');
   const publicCatalog=(await (await fetch(origin+'/api/session/homepage-content')).json()).content.catalog;
   assert.ok(!publicCatalog.some(row=>row.id===hiddenId||Object.hasOwn(row,'hidden')));
   assert.equal(publicCatalog.find(row=>row.id===newId).oneTime,33000);
@@ -540,6 +561,8 @@ try{
 
   await run('location.hash="#division-2"');
   await until('document.querySelector("#jz-detail .jz-cms-video-link")?.href.endsWith("AbCdEfGhIjK")');
+  assert.equal(await run('document.querySelector(".jz-intro-price-link").getAttribute("href")'),'#division-2-category-room');
+  for(const id of cardIds)assert.equal((await fetch(origin+'/api/session/homepage-media/'+id)).status,200);
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+mediaId)).status,200);
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+importedId)).status,200);
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+portfolioId)).status,200);
@@ -559,6 +582,7 @@ try{
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+mediaId)).status,404);
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+importedId)).status,404);
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+portfolioId)).status,404);
+  for(const id of cardIds)assert.equal((await fetch(origin+'/api/session/homepage-media/'+id)).status,404);
   cmsItems.clear();cmsImages.clear();
   console.log('HOMEPAGE CMS PASS '+width+'x'+height+': draft, publish, public render, restore, 46 legacy rows, interactive catalog selection, add, hide, reorder, public filtering, prices, media and report photo import');
 
