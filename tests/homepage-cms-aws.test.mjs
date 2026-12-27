@@ -247,3 +247,19 @@ test('extended catalog validates immutable baseline IDs, new group IDs and boole
  assert.equal((await post(f,publish()))[0],200);assert.deepEqual((await read(f))[1].content.catalog,[]);
  assert.equal((await get(f))[1].published.content.catalog.length,46);
 });
+
+test('card image settings and category order publish atomically, hidden photos stay private',async()=>{
+ const f=fixture(),c=content();c.catalog=catalogFixture().map(r=>({...r,hidden:false}));
+ const one='1'.repeat(32),two='2'.repeat(32),three='3'.repeat(32);
+ for(const id of [one,two,three])f.items.set('CMS#HOMEPAGE/ASSET#'+id,{id,kind:'homepage-image'});
+ c.cards={order:['room','exterior','common-regular','common-special'],services:{cleaning:{asset:one,x:20,y:80,flip:true}},items:{[c.catalog[0].id]:{asset:two,x:50,y:50,flip:false},[c.catalog[1].id]:{asset:three,x:50,y:50,flip:false}}};
+ c.catalog[1].hidden=true;
+ const invalid=structuredClone(c);invalid.cards.order[0]='exterior';assert.equal((await post(f,save(0,0,invalid)))[0],400);
+ const unknown=structuredClone(c);unknown.cards.items.invalid={asset:one,x:50,y:50,flip:false};assert.equal((await post(f,save(0,0,unknown)))[0],400);
+ const badAsset=structuredClone(c);badAsset.cards.services.cleaning.asset='4'.repeat(32);assert.equal((await post(f,save(0,0,badAsset)))[0],400);
+ assert.equal((await post(f,save(0,0,c)))[0],200);assert.equal((await read(f))[1].content,null);
+ assert.equal((await post(f,publish()))[0],200);
+ const published=(await read(f))[1].content;assert.deepEqual(published.cards.order,c.cards.order);assert.deepEqual(published.cards.services,c.cards.services);assert.equal(published.cards.items[c.catalog[0].id].asset,two);assert.equal(published.cards.items[c.catalog[1].id],undefined);
+ assert.equal((await f.call('GET /api/session/homepage-media/{id}',undefined,undefined,undefined,undefined,{pathParameters:{id:three}}))[0],404);
+ const legacy=structuredClone(c);delete legacy.cards;assert.deepEqual((await post(f,save(1,1,legacy)))[1].content.cards,c.cards);
+});

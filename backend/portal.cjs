@@ -791,8 +791,24 @@ function cmsMedia(input){
  }
  return result;
 }
+function cmsCards(input,catalog){
+ const groups=cmsCatalogGroups.map(([id])=>id);
+ if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length!==3||!Array.isArray(input.order)||input.order.length!==4||new Set(input.order).size!==4||!input.order.every(id=>groups.includes(id)))return null;
+ const result={order:[...input.order],services:{},items:{}};
+ for(const [key,allowed] of [['services',['trust','cleaning','facility']],['items',(catalog||[]).map(r=>r.id)]]){
+  const values=input[key];if(!values||typeof values!=='object'||Array.isArray(values)||Object.keys(values).length>allowed.length)return null;
+  for(const [id,value] of Object.entries(values)){
+   if(!allowed.includes(id)||!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==4||typeof value.asset!=='string'||!/^[a-f0-9]{32}$/.test(value.asset)||!Number.isInteger(value.x)||value.x<0||value.x>100||!Number.isInteger(value.y)||value.y<0||value.y>100||typeof value.flip!=='boolean')return null;
+   result[key][id]={asset:value.asset,x:value.x,y:value.y,flip:value.flip};
+  }
+ }
+ return result;
+}
+function filterCmsCards(content){
+ if(content.cards&&content.catalog){const visible=new Set(content.catalog.map(r=>r.id));content.cards.items=Object.fromEntries(Object.entries(content.cards.items).filter(([id])=>visible.has(id)));}
+}
 function cmsValidate(input){
-  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!cmsPages.includes(k)&&k!=='catalog'&&k!=='media'))return null;
+  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!cmsPages.includes(k)&&k!=='catalog'&&k!=='media'&&k!=='cards'))return null;
   const content={};
   for(const page of cmsPages){
     const value=input[page];
@@ -814,17 +830,18 @@ function cmsValidate(input){
     if(!media)return null;
     content.media=media;
   }
+  if(Object.hasOwn(input,'cards')){const cards=cmsCards(input.cards,content.catalog);if(!cards)return null;content.cards=cards;}
   return Buffer.byteLength(JSON.stringify(content),'utf8')<=300000?content:null;
 }
 function cmsPublic(active,admin=false){
   if(!active)return {version:0,content:null};
   const content=cmsValidate(active.content);
   if(!content||!cmsRevision(active.revision)||active.revision===0)throw Error('CMS_STORAGE_INVALID');
-  if(!admin&&content.catalog)content.catalog=publicCatalog(content.catalog);
+  if(!admin){if(content.catalog)content.catalog=publicCatalog(content.catalog);filterCmsCards(content);}
   return {version:active.revision,content};
 }
 function cmsAssetIds(content){
- return [...new Set(Object.values(content?.media||{}).flatMap(p=>[p.hero,...p.sections.filter(r=>r.type==='photo').map(r=>r.asset)]).filter(Boolean))];
+ return [...new Set(Object.values(content?.media||{}).flatMap(p=>[p.hero,...p.sections.filter(r=>r.type==='photo').map(r=>r.asset)]).concat(Object.values(content?.cards?.services||{}).map(p=>p.asset),Object.values(content?.cards?.items||{}).map(p=>p.asset)).filter(Boolean))];
 }
 async function cmsAssetsExist(store,content){
  const ids=cmsAssetIds(content);
@@ -924,6 +941,7 @@ async function cmsAdmin(store,event,sub,now,media){
         content.media=savedMedia;
       }
     }
+    if(!Object.hasOwn(content,'cards')){const previousCards=currentDraft?.content?.cards??active?.content?.cards;if(previousCards!==undefined){const cards=cmsCards(previousCards,content.catalog);if(!cards)return error(409,'VERSION_CONFLICT');content.cards=cards;}}
     if(!cmsValidate(content))return error(400,'INVALID_CMS_CONTENT');
     if(!await cmsAssetsExist(store,content))return error(400,'INVALID_CMS_IMAGE_REFERENCE');
     const revision=body.draftRevision+1;
