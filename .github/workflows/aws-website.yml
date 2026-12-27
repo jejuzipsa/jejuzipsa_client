@@ -80,10 +80,27 @@ jobs:
             # Only exact public, non-sensitive image/font objects get cacheable S3 metadata.
             case "$object" in test-page-hero.webp|test-page-management.webp|test-page-cleaning.webp|test-page-property.webp|test-page-ci.svg|assets/fonts/JejuHallasan-Regular.woff2|assets/fonts/JejuGothic-Regular.woff2) cache_args=(--cache-control 'public, max-age=3600, must-revalidate');; esac
             if [[ "$object" == test_page ]]; then cache_args+=(--content-type 'text/html; charset=utf-8'); fi
-            aws s3 cp "public/$object" "s3://$BUCKET/$object" "${cache_args[@]}" --only-show-errors >/dev/null 2>&1 || {
+            # Keep credentials, account identifiers, bucket and raw AWS messages out of logs.
+            aws s3 cp "public/$object" "s3://$BUCKET/$object" "${cache_args[@]}" --only-show-errors >/dev/null 2>"$RUNNER_TEMP/jz-s3-error.txt" || {
               echo "Website asset upload failed: $object"
+              if grep -Eiq 'AccessDenied|Forbidden|not authorized|403' "$RUNNER_TEMP/jz-s3-error.txt"; then
+                echo "S3 upload diagnostic: AccessDenied"
+                for policy in 'identity-based policy' 'resource-based policy' 'permissions boundary' 'session policy' 'service control policy' 'resource control policy' 'VPC endpoint policy'; do
+                  if grep -Fiq "no $policy allows" "$RUNNER_TEMP/jz-s3-error.txt"; then echo "S3 denial reason: missing allow in $policy"; fi
+                  if grep -Fiq "explicit deny in a $policy" "$RUNNER_TEMP/jz-s3-error.txt" || grep -Fiq "explicit deny in an $policy" "$RUNNER_TEMP/jz-s3-error.txt"; then echo "S3 denial reason: explicit deny in $policy"; fi
+                done
+              elif grep -Eiq 'NoSuchBucket|NotFound' "$RUNNER_TEMP/jz-s3-error.txt"; then echo "S3 upload diagnostic: missing bucket/resource"
+              elif grep -Eiq 'ExpiredToken|InvalidAccessKeyId|InvalidToken|SignatureDoesNotMatch' "$RUNNER_TEMP/jz-s3-error.txt"; then echo "S3 upload diagnostic: invalid or expired authentication"
+              elif grep -Eiq 'KMS|kms:GenerateDataKey' "$RUNNER_TEMP/jz-s3-error.txt"; then echo "S3 upload diagnostic: encryption/key error"
+              elif grep -Eiq 'Could not connect|timed out|EndpointConnectionError|SSL validation failed' "$RUNNER_TEMP/jz-s3-error.txt"; then echo "S3 upload diagnostic: connection error"
+              else echo "S3 upload diagnostic: unclassified AWS CLI error (raw text withheld)"
+              fi
+              if grep -Fqi 's3:PutObject' "$RUNNER_TEMP/jz-s3-error.txt"; then echo "S3 denied action: s3:PutObject"; fi
+              if grep -Fqi 'kms:GenerateDataKey' "$RUNNER_TEMP/jz-s3-error.txt"; then echo "S3 denied action: kms:GenerateDataKey"; fi
+              rm -f "$RUNNER_TEMP/jz-s3-error.txt"
               exit 1
             }
+            rm -f "$RUNNER_TEMP/jz-s3-error.txt"
             # Check new illustrative photos before publishing the page that uses them.
             case "$object" in assets/cleaning/common-regular-0[1-8].webp)
               curl --fail --silent --retry 3 --dump-header "$RUNNER_TEMP/indoor-photo-headers.txt" --output "$RUNNER_TEMP/indoor-photo.webp" "${SITE_URL%/}/$object?v=1"
