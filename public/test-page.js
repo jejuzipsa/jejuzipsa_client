@@ -341,7 +341,7 @@
  const cmsPreviewStyles=[...document.querySelectorAll('link[rel="stylesheet"]')].map(link=>link.href);
  const previewStates=new WeakMap();
  document.addEventListener('jz-cms-render-preview',event=>{
-  const {frame,content,page,groupId,imageUrl,selectedId,showHidden,onGroup,onPick,onAdd,onService,onReorder}=event.detail||{};
+  const {frame,portrait,content,page,groupId,imageUrl,selectedId,showHidden,onGroup,onPick,onAdd,onService,onReorder}=event.detail||{};
   if(!frame?.isConnected||!content||typeof imageUrl!=='function')return;
   const doc=frame.contentDocument;if(!doc?.body)return;
   let state=previewStates.get(frame);
@@ -402,7 +402,7 @@
   const media=content.media||cmsEmptyMedia(),section=page==='home'?find('jz-home'):page==='trust'?find('jz-management-intro'):page==='cleaning'?find('jz-cleaning-intro'):page==='facility'?find('jz-facility-intro'):null;
   if(section){
    const hero=page==='home'?find('jz-home-photo'):section.querySelector('.jz-landing-photo'),value=media[page]||{hero:null,sections:[]};
-   const portrait=doc.defaultView.matchMedia('(orientation: portrait)').matches,choice=heroChoice(value,portrait),fallback=heroChoice(value,false);
+   const choice=heroChoice(value,portrait===true),fallback=heroChoice(value,false);
    const path=(choice.id?imageUrl(choice.id):null)||(fallback.id?imageUrl(fallback.id):null),original=hero.dataset.cmsOriginal;
    const src=path||original;if(hero.getAttribute('src')!==src)hero.src=src;
    hero.classList.toggle('jz-cms-hero-custom',Boolean(path));heroPosition(hero,choice.position,Boolean(path));

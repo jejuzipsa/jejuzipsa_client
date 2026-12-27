@@ -571,6 +571,7 @@ try{
   const portraitId=[...cmsImages.keys()].find(id=>![mediaId,importedId,portfolioId,...cardIds].includes(id));assert.ok(portraitId);
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+portraitId)).status,404);
   const deviceMode=value=>run('(()=>{const s=document.querySelector("#cms-workspace .cms-preview-top select");s.value='+JSON.stringify(value)+';s.dispatchEvent(new Event("change"));})()');
+  await run('document.querySelectorAll(".cms-mobile-tabs button")[1].click()');
   await deviceMode('mobile');
   const heroPreview=previewDoc+'.querySelector("#jz-cleaning-intro .jz-cleaning-photo")';
   await until(heroPreview+'?.src.startsWith("blob:")');

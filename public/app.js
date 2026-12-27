@@ -1539,7 +1539,7 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
   function render(){
    if(!alive()||!ready||select.value==='history')return;
    const page=select.value==='media'?mediaPage.value:select.value;fitPreview();
-   document.dispatchEvent(new CustomEvent('jz-cms-render-preview',{detail:{frame,content:cmsDraft,page,groupId:groupSelect.value,imageUrl:previewImage,selectedId:itemSelect.value,showHidden:hiddenToggle.checked,onGroup:pickPreviewGroup,onPick:pickPreviewItem,onAdd:addCatalogItem,onService:pickServiceCard,onReorder:dragCatalog}}));
+   document.dispatchEvent(new CustomEvent('jz-cms-render-preview',{detail:{frame,portrait:device.value==='mobile',content:cmsDraft,page,groupId:groupSelect.value,imageUrl:previewImage,selectedId:itemSelect.value,showHidden:hiddenToggle.checked,onGroup:pickPreviewGroup,onPick:pickPreviewItem,onAdd:addCatalogItem,onService:pickServiceCard,onReorder:dragCatalog}}));
    fitPreview();
   }
   frame.addEventListener('load',render);
