@@ -807,8 +807,19 @@ function cmsCards(input,catalog){
 function filterCmsCards(content){
  if(content.cards&&content.catalog){const visible=new Set(content.catalog.map(r=>r.id));content.cards.items=Object.fromEntries(Object.entries(content.cards.items).filter(([id])=>visible.has(id)));}
 }
+function cmsGroupText(input){
+ const ids=cmsCatalogGroups.map(([id])=>id);
+ if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length!==ids.length)return null;
+ const result={};
+ for(const id of ids){
+  const value=input[id];
+  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==2||typeof value.name!=='string'||!value.name.trim()||value.name.length>60||typeof value.description!=='string'||value.description.length>500)return null;
+  result[id]={name:value.name,description:value.description};
+ }
+ return result;
+}
 function cmsValidate(input){
-  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!cmsPages.includes(k)&&k!=='catalog'&&k!=='media'&&k!=='cards'))return null;
+  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!cmsPages.includes(k)&&k!=='catalog'&&k!=='media'&&k!=='cards'&&k!=='groupText'))return null;
   const content={};
   for(const page of cmsPages){
     const value=input[page];
@@ -831,6 +842,7 @@ function cmsValidate(input){
     content.media=media;
   }
   if(Object.hasOwn(input,'cards')){const cards=cmsCards(input.cards,content.catalog);if(!cards)return null;content.cards=cards;}
+  if(Object.hasOwn(input,'groupText')){const groupText=cmsGroupText(input.groupText);if(!groupText)return null;content.groupText=groupText;}
   return Buffer.byteLength(JSON.stringify(content),'utf8')<=300000?content:null;
 }
 function cmsPublic(active,admin=false){
@@ -942,6 +954,7 @@ async function cmsAdmin(store,event,sub,now,media){
       }
     }
     if(!Object.hasOwn(content,'cards')){const previousCards=currentDraft?.content?.cards??active?.content?.cards;if(previousCards!==undefined){const cards=cmsCards(previousCards,content.catalog);if(!cards)return error(409,'VERSION_CONFLICT');content.cards=cards;}}
+    if(!Object.hasOwn(content,'groupText')){const previous=currentDraft?.content?.groupText??active?.content?.groupText;if(previous!==undefined){const groupText=cmsGroupText(previous);if(!groupText)return error(503,'CMS_STORAGE_INVALID');content.groupText=groupText;}}
     if(!cmsValidate(content))return error(400,'INVALID_CMS_CONTENT');
     if(!await cmsAssetsExist(store,content))return error(400,'INVALID_CMS_IMAGE_REFERENCE');
     const revision=body.draftRevision+1;

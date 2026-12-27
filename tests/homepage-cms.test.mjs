@@ -35,3 +35,11 @@ test('pure model extended rows use stable IDs, private visibility and filtered p
  assert.equal(projected.length,46);assert.equal(projected[0].id,id);assert.ok(projected.every(r=>!Object.hasOwn(r,'hidden')));
  c.catalog[0].hidden='false';assert.throws(()=>validateContent(c),/INVALID_CATALOG/);
 });
+
+test('category copy is optional for older versions and rejects missing or invalid IDs and text',()=>{
+ const c=content();c.groupText=Object.fromEntries(['common-regular','common-special','exterior','room'].map(id=>[id,{name:id,description:''}]));
+ c.groupText.room={name:'주택 맞춤 청소',description:'생활 공간 설명'};
+ assert.deepEqual(publicContent(createPublication({...args(),content:c})).content.groupText,c.groupText);
+ const old=structuredClone(c);delete old.groupText;assert.equal(validateContent(old).groupText,undefined);
+ c.groupText.room.name=' ';assert.throws(()=>validateContent(c),/INVALID_GROUP_TEXT/);
+});

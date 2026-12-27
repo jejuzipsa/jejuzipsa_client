@@ -263,3 +263,22 @@ test('card image settings and category order publish atomically, hidden photos s
  assert.equal((await f.call('GET /api/session/homepage-media/{id}',undefined,undefined,undefined,undefined,{pathParameters:{id:three}}))[0],404);
  const legacy=structuredClone(c);delete legacy.cards;assert.deepEqual((await post(f,save(1,1,legacy)))[1].content.cards,c.cards);
 });
+
+test('editable category copy preserves stable IDs, drafts, old clients and history',async()=>{
+ const f=fixture(),c=content();c.catalog=catalogFixture();
+ assert.equal((await post(f,save(0,0,c)))[0],200);assert.equal((await post(f,publish()))[0],200);
+ const next=structuredClone(c);
+ next.groupText=Object.fromEntries(['common-regular','common-special','exterior','room'].map(id=>[id,{name:id,description:''}]));
+ next.groupText.room={name:'주택 맞춤 청소',description:'생활 공간에 맞춘 청소 <텍스트>'};
+ for(const mutate of [
+  t=>{delete t.room;},t=>{t.unknown=t.room;},t=>{t.room.name=' ';},t=>{t.room.name='가'.repeat(61);},t=>{t.room.description='가'.repeat(501);},t=>{t.room.html='<script>';},t=>{t.room.description=5;}
+ ]){const invalid=structuredClone(next);mutate(invalid.groupText);assert.equal((await post(f,save(1,1,invalid)))[0],400);}
+ assert.equal((await post(f,save(1,1,next)))[0],200);assert.equal((await read(f))[1].content.groupText,undefined);
+ assert.deepEqual((await get(f))[1].draft.content.groupText,next.groupText);
+ assert.equal((await post(f,publish(1,2)))[0],200);assert.deepEqual((await read(f))[1].content.groupText,next.groupText);
+ assert.deepEqual((await read(f))[1].content.catalog,c.catalog);
+ assert.deepEqual((await post(f,save(2,2,c)))[1].content.groupText,next.groupText);
+ assert.equal((await post(f,{action:'restore',version:1,expectedVersion:2,confirm:true}))[0],200);
+ assert.equal((await read(f))[1].content.groupText,undefined);
+ assert.deepEqual((await post(f,{action:'restore',version:2,expectedVersion:3,confirm:true}))[1].content.groupText,next.groupText);
+});
