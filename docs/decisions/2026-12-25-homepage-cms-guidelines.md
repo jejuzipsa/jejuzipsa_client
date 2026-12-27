@@ -178,3 +178,10 @@
 ## 2026-12-28 03:01:20 KST — S3 이미지 업로드 거부 원인 확정
 - main 3d108e05, AWS website deploy 52148894593 / deploy job 161255214085: verify 성공, 운영 루트 HTTP 200, 첫 객체 assets/cleaning/common-regular-01.webp 업로드 AccessDenied. 안전 분류 로그: "missing allow in identity-based policy", "s3:PutObject". 즉 aws-site GitHub OIDC 배포 역할의 identity policy 허용 누락 확정. 새 이미지 경로부터 검사하므로 기존 공개 페이지/스크립트 교체 전 중단.
 - 해결 후보: 실제 AWS_SITE_ROLE_ARN 및 AWS_SITE_BUCKET 확인 후 8개 정적 객체의 s3:PutObject 허용만 추가하고 재실행. 이후 반복되는 정적 공개 안내 이미지에 대한 전용 prefix 정책은 사용자가 범위를 별도 승인할 경우 검토. 기존 CMS의 인증된 미디어 저장 경로는 해당 정적 배포와 별개. IAM 및 AWS 운영 데이터 변경 없음. 참고 AWS S3 공식 https://docs.aws.amazon.com/AmazonS3/latest/userguide/troubleshoot-403-errors.html .
+
+### 2026-12-28 03:05:17 KST — 청소 가격 표시 단위 명확화 검토
+
+- 사용자 질문: '1회'는 단발성 청소인지, '월간'은 한 달 전체 금액인지 불명확할 수 있다.
+- 현재 가격 표시 명칭 변경은 기존 저장 금액을 환산하지 않았으므로 월간 총액을 보장하지 않는다.
+- 제안: '1회 청소'와 '정기 청소'를 구분하고, 금액에 회당·월 합계·평당 등 실제 산정 단위를 명시한다. 정기 청소는 월 방문 횟수와 과금 단위를 별도로 표시할 수 있도록 검토한다.
+- 사용자 확인 전에는 가격 수치, 공개 화면 및 운영 환경을 변경하지 않는다. 이번 기록은 설계 검토 사항이다.
