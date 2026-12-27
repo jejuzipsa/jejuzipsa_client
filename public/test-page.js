@@ -91,6 +91,8 @@
  const catalogDefaults=cleaningGroups.flatMap(group=>group.items.map(([name,summary,note],i)=>({
   id:group.id+'-'+String(i+1).padStart(2,'0'),name,summary,note,oneTime:null,regular:null
  })));
+ // Approved illustrative defaults; CMS uploads remain higher priority by stable item ID.
+ const defaultItemPhotos=Object.fromEntries(Array.from({length:8},(_,i)=>{const id='common-regular-'+String(i+1).padStart(2,'0');return [id,'/assets/cleaning/'+id+'.webp?v=1'];}));
  const defaultGroupText=Object.fromEntries(cleaningGroups.map(({id,name,description})=>[id,{name,description}]));
  let publicGroupText=defaultGroupText;
  function validateGroupText(input){
@@ -99,7 +101,7 @@
   return input;
  }
  document.addEventListener('jz-catalog-defaults-request',event=>{
-  if(event.detail&&typeof event.detail==='object'){event.detail.catalog=structuredClone(catalogDefaults);event.detail.groupText=structuredClone(defaultGroupText);}
+  if(event.detail&&typeof event.detail==='object'){event.detail.catalog=structuredClone(catalogDefaults);event.detail.groupText=structuredClone(defaultGroupText);event.detail.itemPhotos={...defaultItemPhotos};}
  });
  const defaultCardOrder=cleaningGroups.map(g=>g.id);
  const emptyCards=()=>({order:[...defaultCardOrder],services:{},items:{}});
@@ -199,7 +201,9 @@
     question.setAttribute('aria-expanded',String(expanded));more.setAttribute('aria-expanded',String(expanded));more.textContent=expanded?'접기':'더보기';
    });}
    head.append(categoryIcon(group,'jz-item-icon'),title,question);
-   const image=settings.items[itemId],url=image&&imageUrl(image.asset),photo=cardImage(image,url,'jz-price-card-photo');if(photo){card.classList.add('jz-price-has-photo');photo.addEventListener('error',()=>{photo.remove();card.classList.remove('jz-price-has-photo');});card.append(photo);}
+   const image=settings.items[itemId],url=image&&imageUrl(image.asset),defaultUrl=defaultItemPhotos[itemId||group.id+'-'+String(index+1).padStart(2,'0')];
+   const custom=Boolean(image&&url),photo=custom?cardImage(image,url,'jz-price-card-photo'):defaultUrl?cardImage({x:50,y:50,flip:false},defaultUrl,'jz-price-card-photo'):null;
+   if(photo){if(!custom)photo.alt='AI 생성 서비스 안내용 예시 이미지';card.classList.add('jz-price-has-photo');photo.addEventListener('error',()=>{photo.remove();card.classList.remove('jz-price-has-photo');});card.append(photo);}
    const prices=make('div',null,'jz-prices');prices.append(priceBox(perPyeong?'1회 청소 (평당)':'1회 청소',oneTime,'jz-price-once'),priceBox('월간 청소',regular,'jz-price-regular'));
    card.append(head,prices,description,more);
    if(editing){card.draggable=true;card.dataset.cmsCatalogId=itemId;card.tabIndex=0;card.setAttribute('aria-label',(name||'새 청소 항목')+' 편집');if(hidden){card.classList.add('jz-cms-catalog-hidden');card.prepend(make('span','숨김 · 고객에게 미표시','jz-cms-catalog-hidden-label'));}}

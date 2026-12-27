@@ -1,3 +1,11 @@
+assets/cleaning/common-regular-01.webp
+assets/cleaning/common-regular-02.webp
+assets/cleaning/common-regular-03.webp
+assets/cleaning/common-regular-04.webp
+assets/cleaning/common-regular-05.webp
+assets/cleaning/common-regular-06.webp
+assets/cleaning/common-regular-07.webp
+assets/cleaning/common-regular-08.webp
 app.js
 assets/brand/dolhareubang-borderless.svg
 assets/brand/dolhareubang-head.svg

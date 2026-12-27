@@ -42,7 +42,7 @@ test('all test page assets are allowlisted and local',()=>{
  assert.doesNotMatch(css,/https?:\/\//);
  assert.match(ci,/fill="#ffffff" stroke="#111111"/);
 });
-test('public cleaning catalog retains four approved categories, no photos or draft prices, and local SVG symbols',()=>{
+test('public cleaning catalog retains four approved categories, no draft prices, and local SVG symbols',()=>{
  const html=read('public/test_page'),shell=read('scripts/test-page-shell.html'),script=read('public/test-page.js');
  const groupSource=script.slice(script.indexOf(' const cleaningGroups=['),script.indexOf(' const catalog=by('));
  const names=['common-regular','common-special','exterior','room'];
@@ -200,4 +200,12 @@ test('public home footer links to existing administrator entry without changing 
  assert.match(app,/if\(hostedAdminEntry\)\{await launchHostedAdmin\(\);return;\}/);
  assert.match(app,/await startAwsLogin\(true\)/);
  assert.match(app,/hostedAdminIntent=pending.adminOnly===true/);
+});
+
+test('eight indoor cleaning default photos are local, lightweight, and CMS overrides retain priority',()=>{
+ const assets=read('scripts/aws-website-assets.txt').split(/\r?\n/);
+ for(let i=1;i<=8;i++){const path='assets/cleaning/common-regular-'+String(i).padStart(2,'0')+'.webp';const bytes=readFileSync(new URL('../public/'+path,import.meta.url));assert.ok(assets.includes(path));assert.equal(bytes.subarray(8,12).toString(),'WEBP');assert.ok(bytes.length<80000);}
+ const script=read('public/test-page.js');
+ assert.match(script,/custom=Boolean\(image&&url\)/);
+ assert.match(script,/defaultItemPhotos/);
 });

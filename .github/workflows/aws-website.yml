@@ -84,6 +84,12 @@ jobs:
               echo "Website asset upload failed: $object"
               exit 1
             }
+            # Check new illustrative photos before publishing the page that uses them.
+            case "$object" in assets/cleaning/common-regular-0[1-8].webp)
+              curl --fail --silent --retry 3 --dump-header "$RUNNER_TEMP/indoor-photo-headers.txt" --output "$RUNNER_TEMP/indoor-photo.webp" "${SITE_URL%/}/$object?v=1"
+              grep -Eiq "^content-type:[[:space:]]*image/webp" "$RUNNER_TEMP/indoor-photo-headers.txt"
+              cmp --silent "public/$object" "$RUNNER_TEMP/indoor-photo.webp" || { echo "Indoor photo HTTPS mismatch: $object"; exit 1; };;
+            esac
           done < <(grep -vx index.html scripts/aws-website-assets.txt; printf 'index.html\n')
           curl --fail --silent --retry 3 --output "$RUNNER_TEMP/site.html" "$SITE_URL"
           cmp --silent public/index.html "$RUNNER_TEMP/site.html"

@@ -203,6 +203,9 @@ try{
   }
   await run('document.querySelector(".jz-intro-price-link").click()');
   await until('!document.getElementById("jz-catalog").hidden && document.querySelectorAll(".jz-price-card").length===9');
+  await until('document.querySelectorAll(".jz-price-card-photo").length===8');
+  assert.deepEqual(await run('[...document.querySelectorAll(".jz-price-card-photo")].map(img=>img.getAttribute("src"))'),Array.from({length:8},(_,i)=>'/assets/cleaning/common-regular-'+String(i+1).padStart(2,'0')+'.webp?v=1'));
+  assert.equal(await run('document.querySelectorAll(".jz-price-card")[8].querySelector(".jz-price-card-photo")===null'),true);
   assert.equal(await run('getComputedStyle(document.querySelector(".jz-category-button[aria-current=true]")).backgroundColor'),'rgb(223, 232, 241)');
   await back();await until('!document.getElementById("jz-cleaning-intro").hidden');
   await forward();await until('!document.getElementById("jz-catalog").hidden');
@@ -211,7 +214,7 @@ try{
   assert.deepEqual(await run('[...document.querySelectorAll(".jz-category-button")].map(a=>a.textContent)'),['건물 정기청소','건물 특별청소','건물 외부청소','주택 청소']);
   assert.equal(await run('getComputedStyle(document.getElementById("jz-price-grid")).gridTemplateColumns.split(" ").length'),width<740?1:3);
   assert.equal(await run('getComputedStyle(document.getElementById("jz-categories")).gridTemplateColumns.split(" ").length'),width<740?2:4);
-  assert.ok(await run('document.documentElement.scrollWidth<=innerWidth && [...document.querySelectorAll(".jz-price strong")].every(el=>el.textContent==="협의") && !document.querySelector("#jz-catalog img")'));
+  assert.ok(await run('document.documentElement.scrollWidth<=innerWidth && [...document.querySelectorAll(".jz-price strong")].every(el=>el.textContent==="협의") && document.querySelectorAll("#jz-catalog img").length===8'));
   assert.ok(await run('[...document.querySelectorAll(".jz-category-icon use,.jz-item-icon use")].every(el=>el.getBBox().width>0)'));
   assert.equal(await run('getComputedStyle(document.querySelector(".jz-price-description")).display==="none"'),width<740);
   await run('document.querySelector(".jz-price-more").click()');

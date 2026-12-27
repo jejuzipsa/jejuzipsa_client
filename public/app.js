@@ -1474,7 +1474,7 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
     cmsDraft[key]={title:read(root,'h2')||cmsLabels[key],headline:read(root,'.jz-cleaning-lead'),description:read(root,'.jz-cleaning-description')};
    }
   }
-  const defaultsRequest=new CustomEvent('jz-catalog-defaults-request',{detail:{catalog:null}});
+  const defaultsRequest=new CustomEvent('jz-catalog-defaults-request',{detail:{catalog:null,itemPhotos:{}}});
   document.dispatchEvent(defaultsRequest);
   const defaultCatalog=defaultsRequest.detail.catalog;
   const defaultGroupText=defaultsRequest.detail.groupText||Object.fromEntries(cmsPriceGroups.map(([id,name],i)=>[id,{name,description:['건물의 공용공간을 정기적으로 관리합니다.','일상 관리만으로 해결하기 어려운 건물 공용공간의 오염을 관리합니다.','건물 외부의 일반 오염을 현장 조건에 맞춰 관리합니다.','입실·퇴실 및 생활 공간에 필요한 청소를 안내합니다.'][i]}]));
@@ -1554,7 +1554,7 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
    for(const [label,field] of [['사진 변경 (자동 WebP 압축)',file],['가로 위치',x],['세로 위치',y],['좌우 반전',flip]]){const l=make('label','',label);l.append(field);box.append(l);}
    box.prepend(image);box.append(reset);parent.append(box);
    const map=()=>cmsDraft.cards[kind],current=()=>map()[getId()];
-   function refresh(){const row=current();image.hidden=!row||!image.hasAttribute('src');if(image.dataset.asset!==(row?.asset||''))showMediaImage(image,row?.asset);else if(row&&image.hasAttribute('src'))image.hidden=false;image.style.objectPosition=row?((row.flip?100-row.x:row.x)+'% '+row.y+'%'):'';image.style.transform=row?.flip?'scaleX(-1)':'none';x.value=row?.x??50;y.value=row?.y??50;flip.checked=Boolean(row?.flip);control();}
+   function refresh(){const row=current(),fallback=kind==='items'?defaultsRequest.detail.itemPhotos?.[getId()]||'':'';image.hidden=!image.hasAttribute('src');if(image.dataset.asset!==(row?.asset||'')||(!row&&image.dataset.defaultSrc!==fallback)){showMediaImage(image,row?.asset,fallback);image.dataset.defaultSrc=fallback;}else if(image.hasAttribute('src'))image.hidden=false;image.style.objectPosition=row?((row.flip?100-row.x:row.x)+'% '+row.y+'%'):'';image.style.transform=row?.flip?'scaleX(-1)':'none';x.value=row?.x??50;y.value=row?.y??50;flip.checked=Boolean(row?.flip);control();}
    function control(){const disabled=busy||!ready||!getId();file.disabled=disabled;for(const el of [reset,x,y,flip])el.disabled=disabled||!current();}
    function changed(){dirty=true;refresh();render();statusText();controls();}
    file.addEventListener('change',()=>{const selected=file.files[0],id=getId();file.value='';if(!selected||!id)return;uploadMedia(selected,kind==='services'?[1280,200000,320000]:[720,80000,120000],asset=>{map()[id]={asset,x:50,y:50,flip:false};changed();});});
