@@ -466,13 +466,23 @@ try{
   await setCatalogField('oneTime','25000');await setCatalogField('regular','15000');await setCatalogField('summary','가격표 검수 설명');
   await until(previewDoc+'.querySelector("#jz-price-grid .jz-price-once strong")?.textContent==="25,000원"');
   assert.equal(await run(previewDoc+'.querySelector(".jz-price-once span").textContent'),'1회 청소');
-  assert.equal(await run(previewDoc+'.querySelector(".jz-price-regular span").textContent'),'월간 청소');
+  assert.equal(await run(previewDoc+'.querySelector(".jz-price-regular span").textContent'),'정기 청소 (회당)');
   await run('document.getElementById("cms-catalog-per-pyeong").click()');
   assert.equal(await run(previewDoc+'.querySelector(".jz-price-once span").textContent'),'1회 청소 (평당)');
   await run('document.getElementById("cms-catalog-per-pyeong").click()');
   assert.equal(await run(previewDoc+'.querySelector(".jz-price-once span").textContent'),'1회 청소');
   await run('document.getElementById("cms-catalog-per-pyeong").click()');
   assert.equal((await (await fetch(origin+'/api/session/homepage-content')).json()).content.catalog[0].perPyeong,undefined);
+  await run('document.getElementById("cms-price-contract-enabled").click()');
+  await setCatalogField('contract','10000');
+  assert.equal(await run(previewDoc+'.querySelector(".jz-price-contract strong").textContent'),'10,000원');
+  assert.equal(await run(previewDoc+'.querySelector(".jz-price-contract").classList.contains("jz-price-wide")'),true);
+  await run('document.getElementById("cms-price-oneTime-enabled").click();document.getElementById("cms-price-regular-enabled").click()');
+  assert.equal(await run(previewDoc+'.querySelectorAll(".jz-price-card:first-child .jz-price").length'),1);
+  await run('document.getElementById("cms-price-contract-enabled").click()');
+  assert.equal(await run(previewDoc+'.querySelector(".jz-price-card:first-child .jz-price span").textContent'),'별도 견적 문의');
+  await run('document.getElementById("cms-price-oneTime-enabled").click();document.getElementById("cms-price-regular-enabled").click()');
+  assert.equal(await run('document.getElementById("cms-catalog-contract").value'),'10000');
   // The real price card and category navigation drive the left editor; changes never publish automatically.
   await run('document.querySelectorAll(".cms-mobile-tabs button")[1].click();'+previewDoc+'.querySelectorAll(".jz-category-button")[3].click()');
   assert.equal(await run('document.getElementById("cms-catalog-group").value'),"room");
@@ -627,7 +637,7 @@ try{
   await run('location.hash="#division-2-category-common-regular"');
   await until('document.querySelector(".jz-price-once strong")?.textContent==="25,000원"');
   assert.equal(await run('document.querySelector(".jz-price-once span").textContent'),'1회 청소 (평당)');
-  assert.equal(await run('document.querySelector(".jz-price-regular span").textContent'),'월간 청소');
+  assert.equal(await run('document.querySelector(".jz-price-regular span").textContent'),'정기 청소 (회당)');
   assert.equal(await run('document.querySelector(".jz-price-regular strong").textContent'),'15,000원');
   assert.equal(await run('document.querySelector(".jz-price-summary").textContent'),'가격표 검수 설명');
   assert.equal(await run('document.querySelectorAll(".jz-price-card")[1].querySelector(".jz-price-once strong").textContent'),'협의');

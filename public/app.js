@@ -1580,22 +1580,40 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
    if(groupSelect.selectedOptions[0])groupSelect.selectedOptions[0].textContent=row.name||'(이름 입력)';
    render();catalogEdited();
   });
-  const catalogFields={};
+  const catalogFields={},priceFields={};
   const perPyeong=make('input');perPyeong.type='checkbox';perPyeong.id='cms-catalog-per-pyeong';
-  for(const [key,label,max] of [['name','항목명',120],['summary','간단 설명',500],['note','상세 설명',500],['oneTime','1회 청소 (원)',10],['regular','월간 청소 (원)',10]]){
-   const wrapper=make('label','',label),field=make(['summary','note'].includes(key)?'textarea':'input');field.id='cms-catalog-'+key;field.maxLength=max;field.style.width='100%';
-   if(key==='oneTime'||key==='regular'){field.inputMode='numeric';field.placeholder='공란 = 협의';}
-   if(key==='oneTime'){
-    const block=make('div','cms-price-unit-field'),heading=make('div','cms-price-unit-heading'),priceLabel=make('label','',label),unitLabel=make('label','cms-price-unit-toggle','평당');
-    priceLabel.htmlFor=field.id;unitLabel.prepend(perPyeong);heading.append(priceLabel,unitLabel);block.append(heading,field);catalogEditor.append(block);
-   }else{wrapper.append(field);catalogEditor.append(wrapper);}
-   catalogFields[key]=field;
+  const defaultPriceOptions=row=>({
+   contract:{enabled:false,label:'장기 정기계약',unit:'회당',condition:'',amount:null},
+   oneTime:{enabled:true,label:'1회 청소',unit:row?.perPyeong?'평당':'회당',condition:''},
+   regular:{enabled:true,label:'정기 청소',unit:'회당',condition:''}
+  });
+  for(const [key,label,max] of [['name','항목명',120],['summary','간단 설명',500],['note','상세 설명',500]]){
+   const wrapper=make('label','',label),field=make(key==='name'?'input':'textarea');field.id='cms-catalog-'+key;field.maxLength=max;field.style.width='100%';wrapper.append(field);catalogEditor.append(wrapper);catalogFields[key]=field;
+  }
+  const pricingSection=make('div','cms-price-options');
+  pricingSection.append(make('h3','','가격표 구성'),make('p','muted','가격 칸을 끄면 고객에게 표시되지 않으며 입력값은 보존됩니다.'));
+  catalogEditor.append(pricingSection);
+  for(const [key,title] of [['contract','강조 가격 · 장기 정기계약'],['oneTime','1회 청소'],['regular','정기 청소']]){
+   const block=make('div','cms-price-option'),heading=make('div','cms-price-unit-heading'),enabled=make('input'),toggle=make('label','cms-price-unit-toggle','표시');
+   enabled.type='checkbox';enabled.id='cms-price-'+key+'-enabled';toggle.prepend(enabled);heading.append(make('b','',title),toggle);block.append(heading);
+   const label=make('input'),amount=make('input'),condition=make('input');
+   label.maxLength=30;label.id='cms-price-'+key+'-label';
+   amount.id='cms-catalog-'+key;amount.inputMode='numeric';amount.maxLength=10;amount.placeholder='공란 = 협의';
+   condition.id='cms-price-'+key+'-condition';condition.maxLength=100;condition.placeholder='예: 1년 계약, 월 2회';
+   const addField=(name,field)=>{const l=make('label','',name);l.append(field);block.append(l);};
+   addField('표시 명칭',label);addField('금액 (원)',amount);
+   let unit;
+   if(key==='oneTime'){unit=perPyeong;const unitLabel=make('label','cms-price-unit-toggle','평당');unitLabel.prepend(unit);block.append(unitLabel);}
+   else {unit=make('select');unit.id='cms-price-'+key+'-unit';for(const val of ['회당','평당','월간']){const o=make('option','',val);o.value=val;unit.append(o);}addField('가격 단위',unit);}
+   addField('계약 조건 (선택)',condition);
+   pricingSection.append(block);priceFields[key]={enabled,label,amount,unit,condition};
   }
   const itemCardEditor=makeCardEditor(catalogEditor,'items',()=>itemSelect.value);
   const catalogRow=()=>cmsDraft.catalog?.find(row=>row.id===itemSelect.value);
   const catalogRows=()=>cmsDraft.catalog?.filter(row=>row.id.startsWith(groupSelect.value+'-'))||[];
   const priceValid=value=>value===null||Number.isSafeInteger(value)&&value>=0&&value<=1000000000;
-  const catalogValid=()=>Object.values(cmsDraft.groupText).every(row=>row.name.trim()&&row.name.length<=60&&row.description.length<=500)&&(!cmsDraft.catalog||(cmsDraft.catalog.length<=200&&cmsDraft.catalog.every(row=>row.name.trim()&&priceValid(row.oneTime)&&priceValid(row.regular))));
+  const priceOptionsValid=row=>!row.priceOptions||Object.entries(row.priceOptions).every(([key,o])=>o.label.trim()&&o.label.length<=30&&o.condition.length<=100&&(key!=='contract'||priceValid(o.amount)));
+  const catalogValid=()=>Object.values(cmsDraft.groupText).every(row=>row.name.trim()&&row.name.length<=60&&row.description.length<=500)&&(!cmsDraft.catalog||(cmsDraft.catalog.length<=200&&cmsDraft.catalog.every(row=>row.name.trim()&&priceValid(row.oneTime)&&priceValid(row.regular)&&priceOptionsValid(row))));
   const catalogActions=make('div','cms-catalog-actions'),addItem=make('button','secondary','+ 항목 추가'),toggleItem=make('button','secondary'),deleteItem=make('button','secondary cms-delete-item','항목 삭제'),upItem=make('button','secondary','↑ 위로'),downItem=make('button','secondary','↓ 아래로');
   for(const button of [addItem,toggleItem,deleteItem,upItem,downItem])button.type='button';
   addItem.id='cms-catalog-add';toggleItem.id='cms-catalog-visibility';deleteItem.id='cms-catalog-delete';upItem.id='cms-catalog-up';downItem.id='cms-catalog-down';
@@ -1613,7 +1631,11 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
   function loadCatalogItem(){
    const row=catalogRow();itemCardEditor.refresh();
    for(const [key,field] of Object.entries(catalogFields))field.value=row?.[key]??'';
-   perPyeong.checked=row?.perPyeong===true;
+   const options=row?.priceOptions||defaultPriceOptions(row);
+   for(const [key,fields] of Object.entries(priceFields)){
+    const o=options[key];fields.enabled.checked=o.enabled;fields.label.value=o.label;fields.condition.value=o.condition;fields.amount.value=(key==='contract'?o.amount:row?.[key])??'';
+    if(key==='oneTime')fields.unit.checked=o.unit==='평당';else fields.unit.value=o.unit;
+   }
    if(row)renderCatalogPreview();else render();
    if(ready)controls();
   }
@@ -1671,7 +1693,7 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
    const row=catalogRow(),rows=catalogRows(),index=rows.indexOf(row),disabled=busy||!ready;
    addItem.disabled=disabled||!cmsDraft.catalog||cmsDraft.catalog.length>=200;
    for(const field of Object.values(catalogFields))field.disabled=disabled||!row;
-   itemSelect.disabled=disabled||!rows.length;perPyeong.disabled=disabled||!row;
+   itemSelect.disabled=disabled||!rows.length;for(const fields of Object.values(priceFields))for(const field of Object.values(fields))field.disabled=disabled||!row;
    deleteItem.disabled=toggleItem.disabled=disabled||!row;upItem.disabled=disabled||index<=0;downItem.disabled=disabled||index<0||index>=rows.length-1;
    toggleItem.textContent=row?.hidden?'다시 표시':'항목 숨기기';visibilityStatus.textContent=!row?'이 분류에 항목이 없습니다. 항목 추가로 등록할 수 있어요.':row.hidden?'숨김 · 게시 후 고객에게 표시되지 않음':'공개 · 게시 후 고객에게 표시';
    hiddenToggle.disabled=disabled;itemCardEditor.control();serviceEditor.control();serviceSelect.disabled=disabled;
@@ -1689,12 +1711,24 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
    loadCatalog(next?.id||'');catalogEdited();
   });
   upItem.addEventListener('click',()=>shiftCatalogItem(-1));downItem.addEventListener('click',()=>shiftCatalogItem(1));
-  perPyeong.addEventListener('change',()=>{const row=catalogRow();if(!row||busy||!ready)return;row.perPyeong=perPyeong.checked;renderCatalogPreview();catalogEdited();});
+  for(const [key,fields] of Object.entries(priceFields)){
+   const update=fieldName=>{
+    const row=catalogRow();if(!row||busy||!ready)return;
+    const opts=row.priceOptions||defaultPriceOptions(row),o=opts[key],field=fields[fieldName];
+    if(fieldName==='amount'){
+     const value=field.value.trim(),amount=value===''?null:/^\d+$/.test(value)&&priceValid(Number(value))?Number(value):value;
+     if(key==='contract'){o.amount=amount;row.priceOptions=opts;}else row[key]=amount;
+    }else{
+     o[fieldName]=fieldName==='enabled'?field.checked:fieldName==='unit'&&key==='oneTime'?(field.checked?'평당':'회당'):field.value;
+     if(fieldName==='unit'&&key==='oneTime')row.perPyeong=field.checked;
+     row.priceOptions=opts;
+    }
+    renderCatalogPreview();catalogEdited();
+   };
+   for(const name of ['enabled','label','amount','unit','condition'])fields[name].addEventListener(['enabled','unit'].includes(name)?'change':'input',()=>update(name));
+  }
   for(const [key,field] of Object.entries(catalogFields))field.addEventListener('input',()=>{
-   const row=catalogRow();if(!row)return;
-   const value=field.value.trim();
-   row[key]=key==='oneTime'||key==='regular'?(value===''?null:/^\d+$/.test(value)&&priceValid(Number(value))?Number(value):value):field.value;
-   renderCatalogPreview();catalogEdited();
+   const row=catalogRow();if(!row||busy||!ready)return;row[key]=field.value;renderCatalogPreview();catalogEdited();
   });
   const mediaEditor=make('div');mediaEditor.hidden=true;editor.append(mediaEditor);
   const mediaPage=make('select');mediaPage.id='cms-media-page';mediaPage.setAttribute('aria-label','미디어 페이지');

@@ -4,7 +4,7 @@ import {readFile,writeFile} from 'node:fs/promises';
 import {verifyCmsRelease,verifyLegacySession,curlRequest} from '../scripts/verify-cms-release.mjs';
 
 const origin='https://jejuzipsa.kr';
-const json=(data,status=200,cache='no-store')=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json','cache-control':cache}});
+const json=(data,status=200,cache='no-store')=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json','cache-control':cache,'x-jz-catalog-pricing':'tiers-v1'}});
 function fixture(overrides={}){
  const calls=[];
  const request=async(url,options)=>{
@@ -25,6 +25,7 @@ test('release gate accepts empty or published CMS with ready protected API and h
 });
 test('release gate refuses stale backend, leaked draft response, cacheable data or missing authorization',async()=>{
  for(const [path,res] of [
+  ['/api/session/homepage-content',new Response(JSON.stringify({version:0,content:null}),{headers:{'content-type':'application/json','cache-control':'no-store'}})],
   ['/api/session/homepage-content',json({},404)],
   ['/api/session/homepage-content',json({version:0,content:null,draft:{}})],
   ['/api/session/homepage-content',json({version:0,content:null},200,'public')],

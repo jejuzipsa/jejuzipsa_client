@@ -60,3 +60,20 @@ test('optional per-pyeong unit is strictly boolean, public, and backward compati
  delete c.catalog[0].perPyeong;assert.equal(validateContent(c).catalog[0].perPyeong,undefined);
  for(const v of ['true',1,null]){c.catalog[0].perPyeong=v;assert.throws(()=>validateContent(c),/INVALID_CATALOG/);}
 });
+
+test('configurable tiers preserve draft amounts and redact disabled public prices',()=>{
+ const c=content();c.catalogMode='editable';
+ const row={id:'room-01',name:'입주청소',summary:'',note:'',oneTime:12000,regular:9000,hidden:false,priceOptions:{
+  contract:{enabled:true,label:'연간 정기계약',unit:'회당',condition:'월 2회',amount:8000},
+  oneTime:{enabled:false,label:'1회 청소',unit:'평당',condition:'비공개 조건'},
+  regular:{enabled:true,label:'정기 청소',unit:'월간',condition:''}
+ }};
+ c.catalog=[row];const saved=validateContent(c).catalog[0];assert.deepEqual(saved,row);
+ const published=publicContent(createPublication({...args(),content:c})).content.catalog[0];
+ assert.equal(published.oneTime,null);assert.equal(published.priceOptions.oneTime.condition,'');assert.equal(published.priceOptions.contract.amount,8000);assert.equal(published.regular,9000);
+ row.priceOptions.contract.enabled=false;assert.equal(publicContent(createPublication({...args(),content:c})).content.catalog[0].priceOptions.contract.amount,null);
+ assert.equal(validateContent(c).catalog[0].priceOptions.contract.amount,8000);
+ for(const invalid of [{...row.priceOptions,other:{}},{...row.priceOptions,contract:{...row.priceOptions.contract,amount:-1}},{...row.priceOptions,regular:{...row.priceOptions.regular,enabled:'yes'}}]){
+  row.priceOptions=invalid;assert.throws(()=>validateContent(c),/INVALID_CATALOG/);
+ }
+});

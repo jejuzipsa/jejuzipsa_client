@@ -260,3 +260,9 @@ body:has(#operations.cms-active:not([hidden])) > main{width:min(1760px,100%);pad
 #cms-workspace .cms-price-unit-heading label{margin:0}
 #cms-workspace .cms-price-unit-heading .cms-price-unit-toggle{display:flex;flex-direction:row;align-items:center;gap:5px;white-space:nowrap;cursor:pointer}
 #cms-workspace .cms-price-unit-toggle input{width:16px;height:16px;margin:0;padding:0;accent-color:#687b8e}
+
+#cms-workspace .cms-price-options{display:grid;gap:10px;margin:16px 0}
+#cms-workspace .cms-price-options h3,#cms-workspace .cms-price-options p{margin:0}
+#cms-workspace .cms-price-option{border:1px solid var(--line,#d9dde2);border-radius:10px;padding:12px;min-width:0}
+#cms-workspace .cms-price-option label{margin-bottom:9px}
+#cms-workspace .cms-price-option label:last-child{margin-bottom:0}

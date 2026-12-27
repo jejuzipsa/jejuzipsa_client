@@ -43,6 +43,7 @@ export async function verifyCmsRelease(site, request=fetch) {
  const get=path=>request(new URL(path,base),{method:'GET',redirect:'error',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(12000)});
  const content=await get('/api/session/homepage-content');
  if(content.status!==200||!content.headers.get('content-type')?.includes('application/json')||!content.headers.get('cache-control')?.includes('no-store'))throw new CheckError('Published CMS API not ready');
+ if(content.headers.get('x-jz-catalog-pricing')!=='tiers-v1')throw new CheckError('Pricing tiers backend not ready');
  const data=await content.json();
  if(!data||Object.keys(data).length!==2||!Object.hasOwn(data,'content')||!Number.isSafeInteger(data.version)||data.version<0||
    (data.version===0?data.content!==null:(!data.content||typeof data.content!=='object'||Array.isArray(data.content))))throw new CheckError('Unexpected public CMS response shape');

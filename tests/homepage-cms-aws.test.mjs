@@ -344,3 +344,22 @@ test('optional per-pyeong price remains private until publication, survives old 
  assert.equal((await post(f,{action:'restore',version:2,expectedVersion:3,confirm:true}))[0],200);
  assert.equal((await read(f))[1].content.catalog[0].perPyeong,true);
 });
+
+test('pricing tiers survive old editors, publish only enabled prices and restore',async()=>{
+ const f=fixture(),c=content();c.catalog=catalogFixture();c.catalog[0].oneTime=50000;c.catalog[0].regular=40000;
+ assert.equal((await post(f,save(0,0,c)))[0],200);assert.equal((await post(f,publish()))[0],200);
+ const next=structuredClone(c);next.catalog[0].priceOptions={
+  contract:{enabled:true,label:'연간 정기계약',unit:'회당',condition:'1년 계약',amount:30000},
+  oneTime:{enabled:false,label:'1회 청소',unit:'회당',condition:'비공개'},
+  regular:{enabled:true,label:'정기 청소',unit:'회당',condition:''}
+ };
+ const invalid=structuredClone(next);invalid.catalog[0].priceOptions.contract.amount=-1;
+ assert.equal((await post(f,save(1,1,invalid)))[0],400);
+ assert.equal((await post(f,save(1,1,next)))[0],200);
+ assert.equal((await read(f))[1].content.catalog[0].oneTime,50000);
+ assert.equal((await post(f,publish(1,2)))[0],200);
+ let row=(await read(f))[1].content.catalog[0];assert.equal(row.oneTime,null);assert.equal(row.priceOptions.oneTime.condition,'');assert.equal(row.priceOptions.contract.amount,30000);
+ const saved=(await post(f,save(2,2,c)))[1].content.catalog[0];assert.equal(saved.oneTime,50000);assert.deepEqual(saved.priceOptions,next.catalog[0].priceOptions);
+ assert.equal((await post(f,{action:'restore',version:1,expectedVersion:2,confirm:true}))[0],200);
+ row=(await read(f))[1].content.catalog[0];assert.equal(row.oneTime,50000);assert.equal(row.priceOptions,undefined);
+});
