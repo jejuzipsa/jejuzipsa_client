@@ -667,6 +667,7 @@ async function compressPhoto(file,profile){
    canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio));canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio));
    const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
    let blob;for(const q of [startQ,.72,.64,.56,.48]){blob=await canvasWebP(canvas,q);if(blob.size<=target)break;}
+   if(blob.size>limit&&edge<=720&&edge>480&&target===80000)return make(Math.max(480,Math.floor(edge*.8)),target,limit,startQ);
    if(blob.size>limit)throw Error('압축 후에도 사진이 너무 큽니다.');
    return blob;
   }
@@ -1476,8 +1477,9 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
   const defaultsRequest=new CustomEvent('jz-catalog-defaults-request',{detail:{catalog:null}});
   document.dispatchEvent(defaultsRequest);
   const defaultCatalog=defaultsRequest.detail.catalog;
+  const defaultGroupText=defaultsRequest.detail.groupText||Object.fromEntries(cmsPriceGroups.map(([id,name],i)=>[id,{name,description:['건물의 공용공간을 정기적으로 관리합니다.','일상 관리만으로 해결하기 어려운 건물 공용공간의 오염을 관리합니다.','건물 외부의 일반 오염을 현장 조건에 맞춰 관리합니다.','입실·퇴실 및 생활 공간에 필요한 청소를 안내합니다.'][i]}]));
   if(!cmsDraft.catalog&&Array.isArray(defaultCatalog))cmsDraft.catalog=structuredClone(defaultCatalog);
-  if(!cmsDraft.media)cmsDraft.media=cmsEmptyMedia();if(!cmsDraft.cards)cmsDraft.cards=cmsEmptyCards();
+  if(!cmsDraft.media)cmsDraft.media=cmsEmptyMedia();if(!cmsDraft.cards)cmsDraft.cards=cmsEmptyCards();if(!cmsDraft.groupText)cmsDraft.groupText=structuredClone(defaultGroupText);
   const initialDraft=structuredClone(cmsDraft);
   const dialog=make('section','cms-workspace');cmsDialog=dialog;dialog.id='cms-workspace';dialog.setAttribute('aria-label','홈페이지 관리');
   const cmsStatus=make('p','muted','저장된 내용을 불러오는 중…');cmsStatus.setAttribute('role','status');
@@ -1555,7 +1557,7 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
    function refresh(){const row=current();image.hidden=!row||!image.hasAttribute('src');if(image.dataset.asset!==(row?.asset||''))showMediaImage(image,row?.asset);else if(row&&image.hasAttribute('src'))image.hidden=false;image.style.objectPosition=row?((row.flip?100-row.x:row.x)+'% '+row.y+'%'):'';image.style.transform=row?.flip?'scaleX(-1)':'none';x.value=row?.x??50;y.value=row?.y??50;flip.checked=Boolean(row?.flip);control();}
    function control(){const disabled=busy||!ready||!getId();file.disabled=disabled;for(const el of [reset,x,y,flip])el.disabled=disabled||!current();}
    function changed(){dirty=true;refresh();render();statusText();controls();}
-   file.addEventListener('change',()=>{const selected=file.files[0],id=getId();file.value='';if(!selected||!id)return;uploadMedia(selected,kind==='services'?[1280,200000,320000]:[960,150000,240000],asset=>{map()[id]={asset,x:50,y:50,flip:false};changed();});});
+   file.addEventListener('change',()=>{const selected=file.files[0],id=getId();file.value='';if(!selected||!id)return;uploadMedia(selected,kind==='services'?[1280,200000,320000]:[720,80000,120000],asset=>{map()[id]={asset,x:50,y:50,flip:false};changed();});});
    reset.addEventListener('click',()=>{delete map()[getId()];changed();});
    for(const field of [x,y,flip])field.addEventListener('input',()=>{const row=current();if(!row)return;row.x=Number(x.value);row.y=Number(y.value);row.flip=flip.checked;changed();});
    return {refresh,control};
@@ -1568,6 +1570,16 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
   for(const [key,label] of cmsPriceGroups){const option=make('option','',label);option.value=key;groupSelect.append(option);}
   const itemSelect=make('select');itemSelect.id='cms-catalog-item';itemSelect.setAttribute('aria-label','청소 항목');
   const groupLabel=make('label','','대분류'),itemLabel=make('label','','청소 항목');groupLabel.append(groupSelect);itemLabel.append(itemSelect);catalogEditor.append(groupLabel,itemLabel);
+  const groupFields={};
+  for(const [key,label,max] of [['name','대분류 이름',60],['description','대분류 설명',500]]){
+   const wrapper=make('label','',label),field=make(key==='description'?'textarea':'input');field.id='cms-group-'+key;field.maxLength=max;field.style.width='100%';wrapper.append(field);catalogEditor.insertBefore(wrapper,itemLabel);groupFields[key]=field;
+  }
+  for(const [key,field] of Object.entries(groupFields))field.addEventListener('input',()=>{
+   const row=cmsDraft.groupText[groupSelect.value];if(!row||busy||!ready)return;
+   row[key]=field.value;
+   if(groupSelect.selectedOptions[0])groupSelect.selectedOptions[0].textContent=row.name||'(이름 입력)';
+   render();catalogEdited();
+  });
   const catalogFields={};
   for(const [key,label,max] of [['name','항목명',120],['summary','간단 설명',500],['note','상세 설명',500],['oneTime','단발 가격 (원)',10],['regular','정기 가격 (원)',10]]){
    const wrapper=make('label','',label),field=make(['summary','note'].includes(key)?'textarea':'input');field.id='cms-catalog-'+key;field.maxLength=max;field.style.width='100%';
@@ -1578,7 +1590,7 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
   const catalogRow=()=>cmsDraft.catalog?.find(row=>row.id===itemSelect.value);
   const catalogRows=()=>cmsDraft.catalog?.filter(row=>row.id.startsWith(groupSelect.value+'-'))||[];
   const priceValid=value=>value===null||Number.isSafeInteger(value)&&value>=0&&value<=1000000000;
-  const catalogValid=()=>!cmsDraft.catalog||(cmsDraft.catalog.length<=200&&cmsDraft.catalog.every(row=>row.name.trim()&&priceValid(row.oneTime)&&priceValid(row.regular)));
+  const catalogValid=()=>Object.values(cmsDraft.groupText).every(row=>row.name.trim()&&row.name.length<=60&&row.description.length<=500)&&(!cmsDraft.catalog||(cmsDraft.catalog.length<=200&&cmsDraft.catalog.every(row=>row.name.trim()&&priceValid(row.oneTime)&&priceValid(row.regular))));
   const catalogActions=make('div','cms-catalog-actions'),addItem=make('button','secondary','+ 항목 추가'),toggleItem=make('button','secondary'),upItem=make('button','secondary','↑ 위로'),downItem=make('button','secondary','↓ 아래로');
   for(const button of [addItem,toggleItem,upItem,downItem])button.type='button';
   addItem.id='cms-catalog-add';toggleItem.id='cms-catalog-visibility';upItem.id='cms-catalog-up';downItem.id='cms-catalog-down';
@@ -1586,7 +1598,7 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
   catalogActions.append(addItem,toggleItem,upItem,downItem);catalogEditor.insertBefore(catalogActions,itemLabel.nextSibling);catalogEditor.insertBefore(visibilityStatus,catalogActions.nextSibling);
   const extendedCatalog=()=>{for(const row of cmsDraft.catalog)if(!Object.hasOwn(row,'hidden'))row.hidden=false;};
   function catalogEdited(){
-   dirty=true;statusText(catalogValid()?undefined:'항목명과 가격을 확인해 주세요. 가격은 0~10억 원 정수 또는 공란만 가능합니다.');controls();
+   dirty=true;statusText(catalogValid()?undefined:'대분류 이름, 항목명과 가격을 확인해 주세요. 가격은 0~10억 원 정수 또는 공란만 가능합니다.');controls();
   }
   function renderCatalogPreview(){
    const row=catalogRow();if(!row)return;
@@ -1600,7 +1612,8 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
    if(ready)controls();
   }
   function loadCatalog(selected=itemSelect.value){
-   const group=groupSelect.value;groupSelect.replaceChildren();for(const id of cmsDraft.cards.order){const option=make('option','',cmsPriceGroups.find(([key])=>key===id)[1]);option.value=id;groupSelect.append(option);}if(cmsDraft.cards.order.includes(group))groupSelect.value=group;
+   const group=groupSelect.value;groupSelect.replaceChildren();for(const id of cmsDraft.cards.order){const option=make('option','',cmsDraft.groupText[id].name||'(이름 입력)');option.value=id;groupSelect.append(option);}if(cmsDraft.cards.order.includes(group))groupSelect.value=group;
+   const groupText=cmsDraft.groupText[groupSelect.value];for(const [key,field] of Object.entries(groupFields))field.value=groupText?.[key]??'';
    itemSelect.replaceChildren();
    for(const row of catalogRows()){const option=make('option','',(row.hidden?'[숨김] ':'')+(row.name||'(이름 입력)'));option.value=row.id;itemSelect.append(option);}
    if([...itemSelect.options].some(o=>o.value===selected))itemSelect.value=selected;
@@ -1878,7 +1891,7 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
   let publishedVersion=0,draftRevision=0,ready=false,busy=false,dirty=false;
   const alive=()=>cmsDialog===dialog&&dialog.isConnected&&account?.role==='site_admin';
   function controls(){
-   for(const field of [...Object.values(fields),select,device,groupSelect,itemSelect,...Object.values(catalogFields)])field.disabled=busy||!ready;
+   for(const field of [...Object.values(fields),select,device,groupSelect,itemSelect,...Object.values(groupFields),...Object.values(catalogFields)])field.disabled=busy||!ready;
    for(const [key,button] of Object.entries(menuButtons))button.disabled=busy||!ready||(key==='catalog'&&!cmsDraft.catalog);
    mediaControls();catalogControls();close.disabled=busy;
    save.disabled=busy||!ready||!catalogValid()||!mediaValid()||(!dirty&&draftRevision>0);
@@ -1895,7 +1908,7 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
     publishedVersion=data.published.version;draftRevision=data.draft?.revision||0;
     cmsDraft=structuredClone(data.draft?.content||data.published?.content||initialDraft);
     if(!cmsDraft.catalog&&Array.isArray(defaultCatalog))cmsDraft.catalog=structuredClone(defaultCatalog);
-    if(!cmsDraft.media)cmsDraft.media=cmsEmptyMedia();if(!cmsDraft.cards)cmsDraft.cards=cmsEmptyCards();
+    if(!cmsDraft.media)cmsDraft.media=cmsEmptyMedia();if(!cmsDraft.cards)cmsDraft.cards=cmsEmptyCards();if(!cmsDraft.groupText)cmsDraft.groupText=structuredClone(defaultGroupText);
     ready=true;dirty=false;failedImages.clear();load();statusText();
   });}
   for(const field of Object.values(fields))field.addEventListener('input',()=>{dirty=true;statusText();controls();});

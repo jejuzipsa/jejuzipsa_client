@@ -528,6 +528,14 @@ try{
   await run('document.getElementById("cms-services-card-flip").click()');
   await until(previewDoc+'.querySelector(".jz-custom-service-image")?.style.transform==="scaleX(-1)"');
   await run('(()=>{const s=document.querySelector("#cms-workspace .cms-page-select");s.value="catalog";s.dispatchEvent(new Event("change"));const g=document.getElementById("cms-catalog-group");g.value="room";g.dispatchEvent(new Event("change"));})()');
+  // Renaming a group updates the live category heading, menu and intro without changing its URL.
+  const editGroup=(key,value)=>run('(()=>{const f=document.getElementById('+JSON.stringify('cms-group-'+key)+');f.value='+JSON.stringify(value)+';f.dispatchEvent(new Event("input",{bubbles:true}));})()');
+  await editGroup('name',' ');assert.equal(await run(cmsButton('초안 저장')+'.disabled'),true);
+  await editGroup('name','주택 맞춤 청소');await editGroup('description','주택별 맞춤 청소 <검수>');
+  await until(previewDoc+'.querySelector("#jz-category-title").textContent==="주택 맞춤 청소"');
+  assert.equal(await run(previewDoc+'.querySelector("#jz-category-description").textContent'),'주택별 맞춤 청소 <검수>');
+  assert.equal(await run('document.querySelector("#cms-catalog-group").selectedOptions[0].textContent'),'주택 맞춤 청소');
+  assert.equal(await run(previewDoc+'.querySelector(".jz-category-button[aria-current=true]").getAttribute("href")'),'#division-2-category-room');
   await run(cmsButton('분류 맨 앞')+'.click()');
   await until(previewDoc+'.querySelector(".jz-category-button").getAttribute("href")==="#division-2-category-room"');
   await run('(()=>{const g=document.getElementById("cms-catalog-group");g.value="common-regular";g.dispatchEvent(new Event("change"));const i=document.getElementById("cms-catalog-item");i.value='+JSON.stringify(initialCatalog[0].id)+';i.dispatchEvent(new Event("change"));})()');
@@ -535,12 +543,14 @@ try{
   await until(previewDoc+'.querySelector(".jz-price-card-photo")?.src.startsWith("blob:")');
   await until('!document.getElementById("cms-items-card-reset").disabled');
   const cardIds=[...cmsImages.keys()].filter(id=>![mediaId,importedId,portfolioId].includes(id));assert.equal(cardIds.length,2);
+  const pricePhoto=cmsImages.get(cardIds[1]);assert.ok(Math.max(...portal.webpSize(pricePhoto))<=720);assert.ok(pricePhoto.length<=120000);
   for(const id of cardIds)assert.equal((await fetch(origin+'/api/session/homepage-media/'+id)).status,404);
   await until(cmsButton('초안 저장')+'?.disabled===false');
   await run(cmsButton('초안 저장')+'.click()');
   await until(cmsButton('게시')+'?.disabled===false');
   assert.equal((await (await fetch(origin+'/api/session/homepage-content')).json()).content.home.title,'제주집사');
   assert.equal((await (await fetch(origin+'/api/session/homepage-content')).json()).content.catalog[0].oneTime,null);
+  assert.equal((await (await fetch(origin+'/api/session/homepage-content')).json()).content.groupText.room.name,'주택 청소');
   await run(cmsButton('게시')+'.click()');
   await until('document.querySelector('+JSON.stringify(cmsDialog)+'+" [role=status]").textContent.includes("게시 완료 · v2")');
   await cdp('Page.navigate',{url:origin+'/'});
@@ -562,6 +572,11 @@ try{
   await run('location.hash="#division-2"');
   await until('document.querySelector("#jz-detail .jz-cms-video-link")?.href.endsWith("AbCdEfGhIjK")');
   assert.equal(await run('document.querySelector(".jz-intro-price-link").getAttribute("href")'),'#division-2-category-room');
+  assert.equal(await run('document.querySelector(".jz-intro-price-link b").textContent'),'주택 맞춤 청소');
+  await run('location.hash="#division-2-category-room"');
+  await until('document.querySelector("#jz-category-title").textContent==="주택 맞춤 청소"');
+  assert.equal(await run('document.querySelector("#jz-category-description").textContent'),'주택별 맞춤 청소 <검수>');
+
   for(const id of cardIds)assert.equal((await fetch(origin+'/api/session/homepage-media/'+id)).status,200);
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+mediaId)).status,200);
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+importedId)).status,200);
@@ -578,6 +593,7 @@ try{
   await until('document.querySelector('+JSON.stringify(cmsDialog)+'+" [role=status]").textContent.includes("복원 완료 · v3")');
   assert.equal((await (await fetch(origin+'/api/session/homepage-content')).json()).content.home.title,'제주집사');
   assert.deepEqual((await (await fetch(origin+'/api/session/homepage-content')).json()).content.catalog,initialCatalog);
+  assert.equal((await (await fetch(origin+'/api/session/homepage-content')).json()).content.groupText.room.name,'주택 청소');
   await run(cmsButton('운영 관리로')+'.click()');
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+mediaId)).status,404);
   assert.equal((await fetch(origin+'/api/session/homepage-media/'+importedId)).status,404);

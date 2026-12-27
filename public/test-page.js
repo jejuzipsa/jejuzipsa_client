@@ -91,8 +91,15 @@
  const catalogDefaults=cleaningGroups.flatMap(group=>group.items.map(([name,summary,note],i)=>({
   id:group.id+'-'+String(i+1).padStart(2,'0'),name,summary,note,oneTime:null,regular:null
  })));
+ const defaultGroupText=Object.fromEntries(cleaningGroups.map(({id,name,description})=>[id,{name,description}]));
+ let publicGroupText=defaultGroupText;
+ function validateGroupText(input){
+  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length!==cleaningGroups.length)return null;
+  for(const {id} of cleaningGroups){const row=input[id];if(!row||typeof row!=='object'||Array.isArray(row)||Object.keys(row).length!==2||typeof row.name!=='string'||!row.name.trim()||row.name.length>60||typeof row.description!=='string'||row.description.length>500)return null;}
+  return input;
+ }
  document.addEventListener('jz-catalog-defaults-request',event=>{
-  if(event.detail&&typeof event.detail==='object')event.detail.catalog=structuredClone(catalogDefaults);
+  if(event.detail&&typeof event.detail==='object'){event.detail.catalog=structuredClone(catalogDefaults);event.detail.groupText=structuredClone(defaultGroupText);}
  });
  const defaultCardOrder=cleaningGroups.map(g=>g.id);
  const emptyCards=()=>({order:[...defaultCardOrder],services:{},items:{}});
@@ -121,9 +128,9 @@
    const img=cardImage(row,url,'jz-custom-service-image');if(img){img.addEventListener('error',()=>{if(node.querySelector('.jz-custom-service-image')===img){img.remove();node.classList.remove('jz-custom-service');}});node.prepend(img);}
   }
  }
- function orderIntro(root,settings){
+ function orderIntro(root,settings,groupText=publicGroupText){
   const list=root.querySelector('#jz-intro-groups');if(!list)return;
-  for(const id of settings.order){const link=[...list.children].find(n=>n.getAttribute('href')==='#division-2-category-'+id);if(link)list.append(link);}
+  for(const id of settings.order){const link=[...list.children].find(n=>n.getAttribute('href')==='#division-2-category-'+id);if(link){const name=groupText[id].name||'(이름 입력)';link.querySelector('b').textContent=name;link.setAttribute('aria-label',name+' 가격 보기');list.append(link);}}
  }
  const formatCatalogPrice=price=>price===null?undefined:price.toLocaleString('ko-KR')+'원';
  const catalogBaselineIds=new Set(catalogDefaults.map(row=>row.id));
@@ -166,17 +173,17 @@
   const box=make('div',null,'jz-price '+cls);box.append(make('span',label),make('strong',price||'협의'));return box;
  }
  let renderedGroup=null;
- function renderCatalog(group,root=document,groups=orderedGroups(publicCards),editing=false,settings=publicCards,imageUrl=cmsMediaPath){
+ function renderCatalog(group,root=document,groups=orderedGroups(publicCards),editing=false,settings=publicCards,imageUrl=cmsMediaPath,groupText=publicGroupText){
   if(root===document){if(renderedGroup===group)return;renderedGroup=group;}
   const find=id=>root.querySelector('#'+id);
   const categories=find('jz-categories');categories.replaceChildren();
   for(const item of groups){
    const link=make('a',null,'jz-category-button');link.href=groupHash(item);
    if(item===group)link.setAttribute('aria-current','true');if(editing)link.draggable=true;
-   link.append(categoryIcon(item,'jz-category-icon'),make('span',item.name));categories.append(link);
+   link.append(categoryIcon(item,'jz-category-icon'),make('span',groupText[item.id].name||'(이름 입력)'));categories.append(link);
   }
-  find('jz-category-title').textContent=group.name;
-  find('jz-category-description').textContent=group.description;
+  find('jz-category-title').textContent=groupText[group.id].name||'(이름 입력)';
+  find('jz-category-description').textContent=groupText[group.id].description;
   find('jz-category-watermark').replaceChildren(categoryIcon(group,'jz-watermark-icon'));
   const grid=find('jz-price-grid');grid.replaceChildren();
   for(const [index,[name,summary,note,oneTime,regular,itemId,hidden]] of group.items.entries()){
@@ -301,9 +308,10 @@
   const rows=Object.hasOwn(content,'catalog')?validatedCatalog(content.catalog):catalogDefaults;
   const media=Object.hasOwn(content,'media')?validatedMedia(content.media):cmsEmptyMedia();
   const cards=Object.hasOwn(content,'cards')?validateCards(content.cards,rows||[]):emptyCards();
-  if(!rows||!media||!cards)return false;
+  const groupText=Object.hasOwn(content,'groupText')?validateGroupText(content.groupText):defaultGroupText;
+  if(!rows||!media||!cards||!groupText)return false;
   for(const [node,value] of updates)node.textContent=value;
-  const changed=JSON.stringify(cards)!==JSON.stringify(publicCards);publicCards=cards;
+  const changed=JSON.stringify(cards)!==JSON.stringify(publicCards)||JSON.stringify(groupText)!==JSON.stringify(publicGroupText);publicCards=cards;publicGroupText=groupText;
   applyCatalog(rows);applyCmsMedia(media);applyServiceCards(document,cards,cmsMediaPath);orderIntro(document,cards);
   if(changed&&renderedGroup){const current=renderedGroup;renderedGroup=null;if(!catalog.hidden)renderCatalog(current);}
   return true;
@@ -354,15 +362,15 @@
   for(const [key,id] of Object.entries({trust:'jz-management-intro',cleaning:'jz-cleaning-intro',facility:'jz-facility-intro',catalog:'jz-catalog'}))find(id).hidden=key!==page;
   for(const link of find('jz-service-nav').querySelectorAll('a')){if(link.getAttribute('href')==='#division-'+active)link.setAttribute('aria-current','true');else link.removeAttribute('aria-current');}
   if(state.page!==page){state.page=page;doc.defaultView.scrollTo(0,0);find('jz-menu-toggle').setAttribute('aria-expanded','false');find('jz-service-nav').classList.remove('jz-menu-open');}
-  const cards=content.cards||emptyCards();orderIntro(root,cards);if(isHome)applyServiceCards(root,cards,imageUrl);
+  const cards=content.cards||emptyCards(),groupText=content.groupText||defaultGroupText;orderIntro(root,cards,groupText);if(isHome)applyServiceCards(root,cards,imageUrl);
   if(isCatalog){
    const rows=content.catalog||catalogDefaults;
    const urls=new Map(rows.filter(r=>r.id.startsWith(groupId+'-')&&(showHidden||r.hidden!==true)&&cards.items[r.id]).map(r=>{const asset=cards.items[r.id].asset;return [asset,imageUrl(asset)];}));
-   const serial=JSON.stringify([rows,Boolean(showHidden),cards,[...urls]]);
+   const serial=JSON.stringify([rows,Boolean(showHidden),cards,groupText,[...urls]]);
    if(state.catalog!==serial||state.group!==groupId){
     const groups=orderedGroups(cards).map(g=>({...g,items:rows.filter(r=>r.id.startsWith(g.id+'-')&&(showHidden||r.hidden!==true)).map(catalogItem)}));
     const groupChanged=state.group!==groupId;
-    renderCatalog(groups.find(g=>g.id===groupId)||groups[0],root,groups,true,cards,id=>urls.get(id));state.catalog=serial;state.group=groupId;
+    renderCatalog(groups.find(g=>g.id===groupId)||groups[0],root,groups,true,cards,id=>urls.get(id),groupText);state.catalog=serial;state.group=groupId;
     if(groupChanged)doc.defaultView.scrollTo(0,0);
    }
    for(const card of root.querySelectorAll('[data-cms-catalog-id]')){
