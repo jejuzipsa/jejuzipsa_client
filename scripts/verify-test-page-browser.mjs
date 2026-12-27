@@ -13,6 +13,7 @@ const buildings=Array.from({length:6},(_,i)=>({id:i?'fixture'+i:'fixture',buildi
 let sessionValid=false,buildingRequests=0,restoreRequests=0,sessionRequests=0,restoreGate=null,release;
 // Run CMS requests through the real AWS route handler with an isolated memory store.
 const cmsItems=new Map(),cmsImages=new Map(),constructionImages=new Map(),cmsId=k=>k.pk+'/'+k.sk;
+let rejectNextPublish=false,rejectNextDraft=false;const cmsWrites=[];
 const fixturePhoto='a'.repeat(32),fixtureSite='b'.repeat(32),fixtureLog='c'.repeat(32),fixtureSitePhoto='d'.repeat(32);
 const fixtureReport={schemaVersion:1,revision:1,payload:{posts:[{id:'fixture-report',day:'2026-12-25',kind:'청소',status:'완료',title:'검수 보고서',body:'테스트',room:'',writer:'fixture',created:'2026-12-25T00:00:00Z',video:'',photos:[fixturePhoto]}]}};
 const cmsHandler=portal.createHandler({
@@ -51,6 +52,14 @@ const fixture=http.createServer(async(req,res)=>{
  if(mediaPath||['/api/session/homepage-cms','/api/session/homepage-content','/api/session/construction'].includes(path)){
   let body='';for await(const chunk of req)body+=chunk;
   const authenticated=req.headers.authorization==='Bearer fixture.token.signature';
+  if(path==='/api/session/homepage-cms'&&body&&authenticated){
+   const action=JSON.parse(body).action;
+   if(['save-draft','publish'].includes(action)){
+    cmsWrites.push(JSON.parse(body));
+    if(action==='save-draft'&&rejectNextDraft){rejectNextDraft=false;return json({error:'FIXTURE_SAVE_FAILED'},503);}
+    if(action==='publish'&&rejectNextPublish){rejectNextPublish=false;return json({error:'FIXTURE_PUBLISH_FAILED'},503);}
+   }
+  }
   const result=await cmsHandler({routeKey:req.method+' '+(mediaPath?'/api/session/homepage-media/{id}':path),pathParameters:mediaPath?{id:mediaPath[1]}:undefined,queryStringParameters:Object.fromEntries(new URL(req.url,'http://localhost').searchParams),body,headers:{origin:'https://jejuzipsa.kr'},requestContext:authenticated?{authorizer:{jwt:{claims:{sub:'fixture',token_use:'access'}}}}:{}});
   if(body&&JSON.parse(body).action==='upload-image'){const bytes=Buffer.from(JSON.parse(body).image,'base64');console.log('CMS FIXTURE UPLOAD',result.statusCode,bytes.length,bytes.subarray(0,42).toString('hex'));}
   res.writeHead(result.statusCode,result.headers);return res.end(result.isBase64Encoded?Buffer.from(result.body,'base64'):result.body);
@@ -420,10 +429,19 @@ try{
   await run('document.querySelectorAll(".cms-mobile-tabs button")[0].click()');
   await back();await until('!document.getElementById("operations").classList.contains("cms-active")');
   await forward();await until('document.getElementById("operations").classList.contains("cms-active")');
-  await run(cmsButton('초안 저장')+'.click()');
   await until(cmsButton('게시')+'?.disabled===false');
+  const writesBefore=cmsWrites.length;
+  await run('window.confirm=()=>false;'+cmsButton('게시')+'.click()');
+  assert.equal(cmsWrites.length,writesBefore);
+  rejectNextDraft=true;
   await run('window.confirm=()=>true;'+cmsButton('게시')+'.click()');
+  await until(cmsButton('게시')+'?.disabled===false');
+  assert.deepEqual(cmsWrites.slice(writesBefore).map(x=>x.action),['save-draft']);
+  assert.ok((await run('document.querySelector('+JSON.stringify(cmsDialog)+'+" [role=status]").textContent')).includes('초안 저장 실패'));
+  assert.equal(await run('(()=>{const b='+cmsButton('게시')+';b.click();const blocked=b.disabled&&getComputedStyle(b).cursor==="wait";b.click();return blocked})()'),true);
   await until('document.querySelector('+JSON.stringify(cmsDialog)+'+" [role=status]").textContent.includes("게시 완료 · v1")');
+  assert.deepEqual(cmsWrites.slice(writesBefore).map(x=>x.action),['save-draft','save-draft','publish']);
+  assert.equal(cmsWrites.at(-1).draftRevision,1);
   const initialCatalog=(await (await fetch(origin+'/api/session/homepage-content')).json()).content.catalog;
   assert.equal(initialCatalog.length,46);assert.ok(initialCatalog.every(r=>r.oneTime===null&&r.regular===null));
   await run('(()=>{const dialog=document.querySelector('+JSON.stringify(cmsDialog)+'),input=dialog.querySelector("label input");input.value="제주집사 CMS 검수";input.dispatchEvent(new Event("input",{bubbles:true}));})()');
@@ -441,6 +459,7 @@ try{
   await run('(()=>{const s=document.getElementById("cms-catalog-group");s.value="common-regular";s.dispatchEvent(new Event("change"));})()');
   const setCatalogField=(id,value)=>run('(()=>{const e=document.getElementById('+JSON.stringify('cms-catalog-'+id)+');e.value='+JSON.stringify(value)+';e.dispatchEvent(new Event("input",{bubbles:true}));})()');
   await setCatalogField('oneTime','invalid');assert.equal(await run(cmsButton('초안 저장')+'.disabled'),true);
+  assert.equal(await run('(()=>{const b='+cmsButton('게시')+';return b.disabled&&getComputedStyle(b).cursor==="not-allowed"})()'),true);
   await setCatalogField('oneTime','25000');await setCatalogField('regular','15000');await setCatalogField('summary','가격표 검수 설명');
   await until(previewDoc+'.querySelector("#jz-price-grid .jz-price-once strong")?.textContent==="25,000원"');
   // The real price card and category navigation drive the left editor; changes never publish automatically.
@@ -547,12 +566,24 @@ try{
   for(const id of cardIds)assert.equal((await fetch(origin+'/api/session/homepage-media/'+id)).status,404);
   await until(cmsButton('초안 저장')+'?.disabled===false');
   await run(cmsButton('초안 저장')+'.click()');
+  await until(cmsButton('초안 저장')+'?.disabled===true&&'+cmsButton('게시')+'?.disabled===false');
+  // A further edit requires the direct publish flow to save a new revision.
+  await editGroup('description','건물의 공용공간을 정기적으로 관리합니다.');
   await until(cmsButton('게시')+'?.disabled===false');
+  rejectNextPublish=true;
+  const dirtyWrites=cmsWrites.length;
+  await run(cmsButton('게시')+'.click()');
+  await until('document.querySelector('+JSON.stringify(cmsDialog)+'+" [role=status]").textContent.includes("게시 실패")');
+  assert.deepEqual(cmsWrites.slice(dirtyWrites).map(x=>x.action),['save-draft','publish']);
+  assert.equal(cmsWrites.at(-1).draftRevision,cmsWrites.at(-2).draftRevision+1);
+  assert.equal(await run(cmsButton('초안 저장')+'.disabled'),true);
+  assert.equal(await run(cmsButton('게시')+'.disabled'),false);
   assert.equal((await (await fetch(origin+'/api/session/homepage-content')).json()).content.home.title,'제주집사');
   assert.equal((await (await fetch(origin+'/api/session/homepage-content')).json()).content.catalog[0].oneTime,null);
   assert.equal((await (await fetch(origin+'/api/session/homepage-content')).json()).content.groupText.room.name,'주택 청소');
   await run(cmsButton('게시')+'.click()');
   await until('document.querySelector('+JSON.stringify(cmsDialog)+'+" [role=status]").textContent.includes("게시 완료 · v2")');
+  assert.deepEqual(cmsWrites.slice(dirtyWrites).map(x=>x.action),['save-draft','publish','publish']);
   await cdp('Page.navigate',{url:origin+'/'});
   await until('document.querySelector(".jz-brand-copy h1").textContent==="제주집사 CMS 검수"');
   await run('location.hash="#division-2-category-common-regular"');

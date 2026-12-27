@@ -244,3 +244,7 @@ body:has(#operations.cms-active:not([hidden])) > main{width:min(1760px,100%);pad
 #jz-detail .jz-cms-catalog-add{width:100%;min-height:72px;border:1px dashed #9aaec3;background:#f1f3f6;color:#4e5764;border-radius:12px;padding:15px}
 #jz-detail .jz-cms-catalog-add:hover{background:#dfe8f1}
 #jz-detail .jz-catalog-empty{grid-column:1/-1;color:var(--muted);padding:16px 0}
+
+/* CMS disabled controls are not necessarily waiting for a request. */
+#cms-workspace button:disabled{cursor:not-allowed}
+#cms-workspace.cms-busy button:disabled{cursor:wait}

@@ -1894,8 +1894,11 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
    for(const field of [...Object.values(fields),select,device,groupSelect,itemSelect,...Object.values(groupFields),...Object.values(catalogFields)])field.disabled=busy||!ready;
    for(const [key,button] of Object.entries(menuButtons))button.disabled=busy||!ready||(key==='catalog'&&!cmsDraft.catalog);
    mediaControls();catalogControls();close.disabled=busy;
-   save.disabled=busy||!ready||!catalogValid()||!mediaValid()||(!dirty&&draftRevision>0);
-   publish.disabled=busy||!ready||dirty||!draftRevision;
+   const valid=catalogValid()&&mediaValid();
+   save.disabled=busy||!ready||!valid||(!dirty&&draftRevision>0);
+   publish.disabled=busy||!ready||!valid;
+   dialog.classList.toggle('cms-busy',busy);
+   publish.title=busy?'처리 중':!ready?'내용을 불러오는 중':!valid?'입력 항목을 확인해 주세요':dirty||!draftRevision?'현재 변경을 저장하고 공개 홈페이지에 게시':'저장된 초안을 공개 홈페이지에 게시';
    version.disabled=restore.disabled=busy||!ready||dirty||!publishedVersion;
    version.max=String(publishedVersion);reload.disabled=busy;
   }
@@ -1912,16 +1915,42 @@ function updateConstructionEntry(){constructionEntry.hidden=!constructionAllowed
     ready=true;dirty=false;failedImages.clear();load();statusText();
   });}
   for(const field of Object.values(fields))field.addEventListener('input',()=>{dirty=true;statusText();controls();});
+  async function saveDraft(){
+    statusText('초안 저장 중…');
+    let result;
+    try{result=await request('/api/session/homepage-cms',{action:'save-draft',expectedVersion:publishedVersion,draftRevision,content:cmsDraft});}
+    catch(err){
+     if(alive())statusText('초안 저장 실패 · 현재 화면의 수정 내용 유지 · '+(err.status===409?'다른 변경이 먼저 저장되었습니다. 다시 불러오기 전 수정 내용을 확인해 주세요.':err.message||'다시 시도해 주세요.'));
+     return false;
+    }
+    if(!alive())return false;
+    draftRevision=result.revision;dirty=false;statusText();return true;
+  }
   save.addEventListener('click',()=>run(async()=>{
-    if(!catalogValid()||!mediaValid())return;
-    const result=await request('/api/session/homepage-cms',{action:'save-draft',expectedVersion:publishedVersion,draftRevision,content:cmsDraft});
-    if(!alive())return;draftRevision=result.revision;dirty=false;statusText();
+    if(!ready||!catalogValid()||!mediaValid())return;
+    await saveDraft();
   }));
-  publish.addEventListener('click',()=>{if(!confirm('저장한 초안을 공개 홈페이지에 게시할까요?'))return;run(async()=>{
-    const result=await request('/api/session/homepage-cms',{action:'publish',expectedVersion:publishedVersion,draftRevision,confirm:true});
-    if(!alive())return;publishedVersion=result.version;statusText('게시 완료 · v'+publishedVersion);
-    document.dispatchEvent(new Event('jz-homepage-published'));
-  });});
+  publish.addEventListener('click',()=>{
+    if(busy||!ready||!catalogValid()||!mediaValid())return;
+    const needsSave=dirty||!draftRevision;
+    if(!confirm(needsSave?'현재 변경 내용을 저장하고 공개 홈페이지에 게시할까요?':'저장한 초안을 공개 홈페이지에 게시할까요?'))return;
+    run(async()=>{
+     if(needsSave&&!await saveDraft())return;
+     if(!alive())return;
+     statusText('게시 중…');
+     let result;
+     try{result=await request('/api/session/homepage-cms',{action:'publish',expectedVersion:publishedVersion,draftRevision,confirm:true});}
+     catch(err){
+      if(alive()){
+       const reason=err.status===409?'다른 변경이 먼저 저장되었습니다. 다시 불러온 후 확인해 주세요.':err.message||'홈페이지 관리 연결에 실패했습니다.';
+       statusText('초안 v'+draftRevision+' 저장됨 · 게시 실패: '+reason);
+      }
+      return;
+     }
+     if(!alive())return;publishedVersion=result.version;statusText('게시 완료 · v'+publishedVersion);
+     document.dispatchEvent(new Event('jz-homepage-published'));
+    });
+  });
   restore.addEventListener('click',()=>{const target=Number(version.value);if(!Number.isSafeInteger(target)||target<1||target>publishedVersion){statusText('복원할 기존 버전을 입력해 주세요.');return;}if(!confirm('게시본 v'+target+'을 새 버전으로 복원할까요? 기존 초안은 그대로 유지됩니다.'))return;run(async()=>{
     const result=await request('/api/session/homepage-cms',{action:'restore',expectedVersion:publishedVersion,version:target,confirm:true});
     if(!alive())return;publishedVersion=result.version;statusText('복원 완료 · v'+publishedVersion+' · 기존 초안 유지');
