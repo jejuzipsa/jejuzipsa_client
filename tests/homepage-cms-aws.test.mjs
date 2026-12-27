@@ -282,3 +282,21 @@ test('editable category copy preserves stable IDs, drafts, old clients and histo
  assert.equal((await read(f))[1].content.groupText,undefined);
  assert.deepEqual((await post(f,{action:'restore',version:2,expectedVersion:3,confirm:true}))[1].content.groupText,next.groupText);
 });
+
+test('portrait hero asset is validated, stays private until publish and survives older editor saves',async()=>{
+ const f=fixture(),bytes=await readFile(new URL('../public/test-page-cleaning.webp',import.meta.url));
+ const [status,asset]=await post(f,{action:'upload-image',approved:true,image:bytes.toString('base64')});assert.equal(status,201);
+ const id=asset.id,fetchImage=()=>f.call('GET /api/session/homepage-media/{id}',undefined,undefined,undefined,undefined,{pathParameters:{id}});
+ const c=content();c.media=Object.fromEntries(Object.keys(c).map(p=>[p,{hero:null,sections:[]}]));
+ c.media.cleaning.heroPortrait='b'.repeat(32);assert.equal((await post(f,save(0,0,c)))[0],400);
+ c.media.cleaning.heroPortrait=id;c.media.cleaning.portraitPosition={x:101,y:50};assert.equal((await post(f,save(0,0,c)))[0],400);
+ c.media.cleaning.portraitPosition={x:55,y:65};c.media.cleaning.heroPosition={x:25,y:80};
+ assert.equal((await post(f,save(0,0,c)))[0],200);assert.equal((await fetchImage())[0],404);
+ const old=structuredClone(c);delete old.media.cleaning.heroPortrait;delete old.media.cleaning.heroPosition;delete old.media.cleaning.portraitPosition;
+ const [code,saved]=await post(f,save(0,1,old));assert.equal(code,200);assert.equal(saved.content.media.cleaning.heroPortrait,id);
+ assert.equal((await post(f,publish(0,2)))[0],200);assert.deepEqual(await fetchImage(),[200,bytes]);
+ assert.deepEqual((await read(f))[1].content.media.cleaning.portraitPosition,{x:55,y:65});
+ c.media.cleaning.heroPortrait=null;c.media.cleaning.portraitPosition=null;
+ assert.equal((await post(f,save(1,2,c)))[0],200);assert.equal((await post(f,publish(1,3)))[0],200);
+ assert.equal((await fetchImage())[0],404);
+});

@@ -780,14 +780,17 @@ function cmsMedia(input){
  const validId=id=>typeof id==='string'&&/^[a-f0-9]{32}$/.test(id);
  for(const page of ['home','trust','cleaning','facility']){
   const value=input[page];
-  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==2||!(value.hero===null||validId(value.hero))||!Array.isArray(value.sections)||value.sections.length>(page==='home'?0:6))return null;
+  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!['hero','sections','heroPortrait','heroPosition','portraitPosition'].includes(k))||!(value.hero===null||validId(value.hero))||!Array.isArray(value.sections)||value.sections.length>(page==='home'?0:6))return null;
+  if(Object.hasOwn(value,'heroPortrait')&&value.heroPortrait!==null&&!validId(value.heroPortrait))return null;
+  const positionValid=p=>p===null||p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).length===2&&['x','y'].every(k=>Number.isInteger(p[k])&&p[k]>=0&&p[k]<=100);
+  if(['heroPosition','portraitPosition'].some(k=>Object.hasOwn(value,k)&&!positionValid(value[k])))return null;
   const sections=[];
   for(const row of value.sections){
    if(!row||typeof row!=='object'||Array.isArray(row)||Object.keys(row).length!==5||!validId(row.id)||seen.has(row.id)||!['photo','video','text'].includes(row.type)||typeof row.title!=='string'||row.title.length>120||typeof row.caption!=='string'||row.caption.length>1000)return null;
    if(row.type==='photo'?!validId(row.asset):row.type==='video'?!/^[A-Za-z0-9_-]{11}$/.test(row.asset)||typeof row.asset!=='string':row.asset!==''||!(row.title.trim()||row.caption.trim()))return null;
    seen.add(row.id);sections.push({id:row.id,type:row.type,title:row.title,caption:row.caption,asset:row.asset});
   }
-  result[page]={hero:value.hero,sections};
+  result[page]={hero:value.hero,sections,...Object.fromEntries(['heroPortrait','heroPosition','portraitPosition'].filter(k=>Object.hasOwn(value,k)).map(k=>[k,value[k]]))};
  }
  return result;
 }
@@ -853,7 +856,7 @@ function cmsPublic(active,admin=false){
   return {version:active.revision,content};
 }
 function cmsAssetIds(content){
- return [...new Set(Object.values(content?.media||{}).flatMap(p=>[p.hero,...p.sections.filter(r=>r.type==='photo').map(r=>r.asset)]).concat(Object.values(content?.cards?.services||{}).map(p=>p.asset),Object.values(content?.cards?.items||{}).map(p=>p.asset)).filter(Boolean))];
+ return [...new Set(Object.values(content?.media||{}).flatMap(p=>[p.hero,p.heroPortrait,...p.sections.filter(r=>r.type==='photo').map(r=>r.asset)]).concat(Object.values(content?.cards?.services||{}).map(p=>p.asset),Object.values(content?.cards?.items||{}).map(p=>p.asset)).filter(Boolean))];
 }
 async function cmsAssetsExist(store,content){
  const ids=cmsAssetIds(content);
@@ -952,6 +955,11 @@ async function cmsAdmin(store,event,sub,now,media){
         if(!savedMedia)return error(503,'CMS_STORAGE_INVALID');
         content.media=savedMedia;
       }
+    }
+    // Older editors may omit orientation fields; preserve existing values unless explicitly reset.
+    const previousMedia=currentDraft?.content?.media??active?.content?.media;
+    if(content.media&&previousMedia)for(const page of Object.keys(content.media)){
+     for(const k of ['heroPortrait','heroPosition','portraitPosition'])if(!Object.hasOwn(content.media[page],k)&&Object.hasOwn(previousMedia[page]||{},k))content.media[page][k]=previousMedia[page][k];
     }
     if(!Object.hasOwn(content,'cards')){const previousCards=currentDraft?.content?.cards??active?.content?.cards;if(previousCards!==undefined){const cards=cmsCards(previousCards,content.catalog);if(!cards)return error(409,'VERSION_CONFLICT');content.cards=cards;}}
     if(!Object.hasOwn(content,'groupText')){const previous=currentDraft?.content?.groupText??active?.content?.groupText;if(previous!==undefined){const groupText=cmsGroupText(previous);if(!groupText)return error(503,'CMS_STORAGE_INVALID');content.groupText=groupText;}}
